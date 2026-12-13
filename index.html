@@ -65,10 +65,23 @@
     padding: 6px 10px; display: none; gap: 6px; align-items: center; z-index: 5; }
   #selbar .nm { color: #ffd98a; font-size: 12px; margin-right: 4px; }
   #selbar .ro { color: #8b93a1; font-size: 11px; margin: 0 6px; }
+  /* Wave 3 seamless top mode-switcher (shared with map.html) */
+  #modeswitch { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 6;
+    display: flex; gap: 2px; background: rgba(16,18,22,.92); border: 1px solid #2a2f38; border-radius: 999px;
+    padding: 3px; backdrop-filter: blur(6px); }
+  #modeswitch a { color: #8b93a1; text-decoration: none; font-size: 11px; letter-spacing: .04em;
+    padding: 5px 13px; border-radius: 999px; white-space: nowrap; }
+  #modeswitch a:hover { color: #dfe4ea; }
+  #modeswitch a.on { background: #27436b; color: #fff; }
 </style>
 </head>
 <body>
 <div id="app"></div>
+<nav id="modeswitch">
+  <a href="./map.html">Map View · 1543 Pearl St</a>
+  <a href="./index.html" class="on">Grand Hall Designer</a>
+  <a href="./billiards.html">Billiards Lounge (2nd Fl)</a>
+</nav>
 <div class="panel" id="panel">
   <h1>ODD FELLOWS · EVENT ROOM DESIGNER</h1>
   <div class="row"><label class="t">CAMERA PRESETS</label>
@@ -93,6 +106,8 @@
     <button data-sku="big_stage_deck">Big Stage</button>
     <button data-sku="stage_truss_rig">Truss Rig</button>
     <button data-sku="projection_screen">Proj Screen</button>
+    <button data-sku="fabric_drape_wall">Drape Wall</button>
+    <button data-sku="fabric_canopy_swag">Fabric Swag</button>
   </div>
   <div class="row"><label class="t">+ ADD ASSET · SOUND</label>
     <button data-sku="pa_speaker_stack">PA Stack</button>
@@ -106,6 +121,16 @@
   <div class="row"><label class="t">INSTRUMENTS</label>
     <button data-sku="drum_kit">Drum Kit</button>
     <button data-sku="synth_guitar_rig">Synth+Amp</button>
+  </div>
+  <div class="row"><label class="t">EXPERIENCE BOOTHS</label>
+    <button data-sku="story_booth_compact">Story Booth</button>
+    <button data-sku="exit_story_kiosk">Exit Kiosk</button>
+  </div>
+  <div class="row"><label class="t">+ PEOPLE (1:1 SCALE)</label>
+    <button data-sku="guest_figure_a">Guest A</button>
+    <button data-sku="guest_figure_b">Guest B</button>
+    <button data-sku="guest_figure_c">Guest C</button>
+    <button data-sku="guest_group_3">Social Trio</button>
   </div>
   <div class="row"><label class="t">OPTIONAL FURNITURE</label>
     <button data-sku="round_60">60&quot; Round</button>

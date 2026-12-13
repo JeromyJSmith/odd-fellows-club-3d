@@ -137,12 +137,12 @@ function setWireframe(on) {
 
 const PRESETS = [
   // Iso Cutaway frames BOTH the hall and the full bright staging yard behind it.
-  { name: 'Iso Cutaway', key: 'iso_cutaway', pos: [16.5, 18.0, 31.0], tgt: [0, 0.6, 8.2], ceil: true },
+  { name: 'Iso Cutaway', key: 'iso_cutaway', pos: [18.0, 20.5, 34.5], tgt: [0, 0.6, 10.0], ceil: true },   // reframed for 4-row mat
   // camera INSIDE the hall on the balcony side (+Z), looking at the glazing wall (-Z)
   { name: 'Stained-Glass Wall', key: 'stained_glass', pos: [0, 2.2, 3.8], tgt: [0, 2.5, -5.0], ceil: false },
   { name: 'Stage Diagonal', key: 'stage_diagonal', pos: [6.8, 2.2, 3.6], tgt: [-6.5, 1.6, -0.5], ceil: false },
   { name: 'Rear Reverse', key: 'rear_reverse', pos: [-6.8, 2.0, 0.6], tgt: [7.9, 2.2, 0], ceil: false },
-  { name: 'Top-Down Floorplan', key: 'top_down', pos: [0, 41.0, 8.0], tgt: [0, 0, 8.0], ceil: true },
+  { name: 'Top-Down Floorplan', key: 'top_down', pos: [0, 46.5, 10.0], tgt: [0, 0, 10.0], ceil: true },     // reframed for 4-row mat
 ];
 function applyPreset(i) {
   const p = PRESETS[i];
@@ -279,16 +279,17 @@ function applyShellTextures() {
 
 // ---------------------------------------------------------------- Exterior Staging Yard
 // Bright architectural studio mat: X [-12,12], Z [6.2,20.8]. Dark gear pops on #dce3ec.
-const YARD = { x0: -12.0, x1: 12.0, z0: 6.2, z1: 20.8, y: -0.02 };
+const YARD = { x0: -12.0, x1: 12.0, z0: 6.2, z1: 24.4, y: -0.02 };   // 4-row bright mat (Job 306)
 // Header banner strips sit cleanly ABOVE each item row (zero overlap).
 const YARD_ROWS = [
   { strip: [6.50, 7.35], itemZ: 10.25, accent: '#fbbf24', label: 'ROW 1 · RESIZABLE STAGE & RIGS (CLICK TO RESIZE W / D / H)' },
   { strip: [12.75, 13.55], itemZ: 15.05, accent: '#7dd3fc', label: 'ROW 2 · SOUND & STAGE LIGHTING (1:1 TRUE SCALE · LOCKED)' },
   { strip: [16.15, 16.95], itemZ: 19.00, accent: '#34d399', label: 'ROW 3 · INSTRUMENTS & EVENT FURNITURE (1:1 TRUE SCALE · LOCKED)' },
+  { strip: [20.65, 21.45], itemZ: 22.85, accent: '#fb7185', label: 'ROW 4 · EXPERIENCE BOOTHS, RESIZABLE FABRICS & 1:1 PEOPLE' },
 ];
 function buildYard() {
   const W = YARD.x1 - YARD.x0, D = YARD.z1 - YARD.z0;
-  const cw = 2048, ch = 1280;                      // high-res crisp canvas
+  const cw = 2048, ch = Math.round((cw * D) / W);  // high-res crisp canvas (square texels)
   const px = cw / W, py = ch / D;                  // px per metre per axis
   const cv = document.createElement('canvas');
   cv.width = cw; cv.height = ch;
@@ -328,13 +329,15 @@ buildYard();
 // Dedicated bright overhead studio lighting over the yard — NEVER dimmed by indoor moods.
 {
   const yardKey = new THREE.DirectionalLight(0xffffff, 1.4);
-  yardKey.position.set(6, 18, 22);
-  yardKey.target.position.set(0, 0, 13.5);
+  yardKey.position.set(6, 18, 24);
+  yardKey.target.position.set(0, 0, 15.3);         // covers Z 6..24.4 (4-row mat)
   scene.add(yardKey, yardKey.target);
-  for (const sx of [-6, 6]) {
-    const fill = new THREE.PointLight(0xf8fafc, 28, 32, 1.0);
-    fill.position.set(sx, 9, 13.5);
-    scene.add(fill);
+  for (const fz of [13.5, 21.5]) {
+    for (const sx of [-6, 6]) {
+      const fill = new THREE.PointLight(0xf8fafc, 28, 32, 1.0);
+      fill.position.set(sx, 9, fz);
+      scene.add(fill);
+    }
   }
 }
 
@@ -350,6 +353,15 @@ const CATALOG_FALLBACK = {
   floor_uplight:    { label: 'Floor Uplight',   group: 'Lights',      seated: 0, standing: 0, radius: 0.25, scale_mode: 'locked' },
   drum_kit:         { label: 'Drum Kit',        group: 'Instruments', seated: 0, standing: 0, radius: 0.80, scale_mode: 'locked' },
   synth_guitar_rig: { label: 'Synth+Amp',       group: 'Instruments', seated: 0, standing: 1, radius: 0.70, scale_mode: 'locked' },
+  // ---- Wave 3B (Job 306): experience booths, resizable fabrics, 1:1 people ----
+  story_booth_compact: { label: 'Story Booth',  group: 'Booths',     seated: 0, standing: 1, radius: 0.95, scale_mode: 'locked', allow_on_stage: false, category: 'booth' },
+  exit_story_kiosk:    { label: 'Exit Kiosk',   group: 'Booths',     seated: 0, standing: 1, radius: 0.55, scale_mode: 'locked', allow_on_stage: false, category: 'booth' },
+  fabric_drape_wall:   { label: 'Drape Wall',   group: 'Resizable',  seated: 0, standing: 0, radius: 1.0,  scale_mode: 'resizable', w_ft: 12, d_ft: 0.5, h_ft: 10,  allow_on_stage: true, category: 'experimental' },
+  fabric_canopy_swag:  { label: 'Fabric Swag',  group: 'Resizable',  seated: 0, standing: 0, radius: 1.0,  scale_mode: 'resizable', w_ft: 10, d_ft: 3,   h_ft: 2.5, allow_on_stage: true, category: 'experimental' },
+  guest_figure_a: { label: 'Guest A',     group: 'People', seated: 0, standing: 1, radius: 0.35, scale_mode: 'locked', allow_on_stage: true, category: 'people' },
+  guest_figure_b: { label: 'Guest B',     group: 'People', seated: 0, standing: 1, radius: 0.35, scale_mode: 'locked', allow_on_stage: true, category: 'people' },
+  guest_figure_c: { label: 'Guest C',     group: 'People', seated: 0, standing: 1, radius: 0.35, scale_mode: 'locked', allow_on_stage: true, category: 'people' },
+  guest_group_3:  { label: 'Social Trio', group: 'People', seated: 0, standing: 3, radius: 0.75, scale_mode: 'locked', allow_on_stage: true, category: 'people' },
   // resizable experimental rigs
   big_stage_deck:    { label: 'Big Stage Deck',    group: 'Resizable', seated: 0, standing: 0, radius: 1.0, scale_mode: 'resizable', w_ft: 20, d_ft: 12, h_ft: 2 },
   stage_truss_rig:   { label: 'Stage Truss Rig',   group: 'Resizable', seated: 0, standing: 0, radius: 1.0, scale_mode: 'resizable', w_ft: 24, d_ft: 2,  h_ft: 6 },
@@ -450,7 +462,20 @@ function footprintBox(item) { return new THREE.Box3().setFromObject(item); }
 const inDais = (x, z) => x >= DAIS.x0 && x <= DAIS.x1 && z >= DAIS.z0 && z <= DAIS.z1;
 const isYard = (item) => item.position.z > YARD_LINE;
 
+// Row-4 home slots (Job 306): booths / fabrics / people park on the new bright strip.
+const HOME_SLOTS = {
+  story_booth_compact: { x: -10.2, z: 22.85 },
+  exit_story_kiosk:    { x: -7.6,  z: 22.85, rot: 90 },
+  fabric_drape_wall:   { x: -3.4,  z: 22.85, rot: 90 },
+  fabric_canopy_swag:  { x: 1.4,   z: 22.85, rot: 90 },
+  guest_figure_a:      { x: 5.0,   z: 22.85 },
+  guest_figure_b:      { x: 6.4,   z: 22.85 },
+  guest_figure_c:      { x: 7.8,   z: 22.85 },
+  guest_group_3:       { x: 10.0,  z: 22.85 },
+};
 function homeSlot(sku) {
+  const fixed = HOME_SLOTS[sku];
+  if (fixed) return fixed;
   const grp = metaOf(sku)?.group || 'Furniture';
   const row = grp === 'Resizable' ? 0 : (grp === 'Sound' || grp === 'Lights') ? 1 : 2;
   const n = yardRowCounters[row]++;
@@ -681,6 +706,7 @@ function returnToYard() {
   if (!selected) return;
   const slot = homeSlot(selected.userData.sku);
   selected.position.set(slot.x, YARD.y, slot.z);
+  if (slot.rot != null) selected.rotation.y = THREE.MathUtils.degToRad(slot.rot);
   if (selRing) selRing.position.set(slot.x, 0.03, slot.z);
   updateInspector();
   refreshStats();
@@ -848,6 +874,13 @@ function evaluateG5() {
     boxes[i].warn = false;
     for (let j = i + 1; j < boxes.length; j++) {
       const a = boxes[i], c = boxes[j];
+      // 1:1 people & experimental fabrics never false-alarm on tight social spacing
+      // or stage placement (ADA doorway egress arcs still guard indoors below).
+      const softCat = (it) => {
+        const m = metaOf(it.userData.sku);
+        return m?.category === 'people' || m?.category === 'experimental' || m?.group === 'People';
+      };
+      if (softCat(a.it) || softCat(c.it)) continue;
       // Stacked rigging is intentional: deck + anything resting on it (or truss) never warns.
       const isDeck = (it) => it.userData.sku === 'big_stage_deck';
       if (isDeck(a.it) !== isDeck(c.it) || (isDeck(a.it) && isDeck(c.it))) {

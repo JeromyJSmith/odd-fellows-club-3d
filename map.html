@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" href="data:," />
+<title>Odd Fellows Club — 1543 Pearl St · Georeferenced 3D Map</title>
+<!-- MapLibre GL JS v4.7.1 (BSD-2-Clause) from unpkg — zero API keys -->
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<!-- Vendored Three.js r170 ES modules (MIT) — single core instance via import map -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.js",
+    "three/addons/": "./vendor/jsm/"
+  }
+}
+</script>
+<style>
+  html, body { margin: 0; height: 100%; background: #101216; color: #e8eaee;
+    font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; overflow: hidden; }
+  #map { position: fixed; inset: 0; }
+  /* Wave 3 seamless top mode-switcher (shared with index.html) */
+  #modeswitch { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 6;
+    display: flex; gap: 2px; background: rgba(16,18,22,.92); border: 1px solid #2a2f38; border-radius: 999px;
+    padding: 3px; backdrop-filter: blur(6px); }
+  #modeswitch a { color: #8b93a1; text-decoration: none; font-size: 11px; letter-spacing: .04em;
+    padding: 5px 13px; border-radius: 999px; white-space: nowrap; }
+  #modeswitch a:hover { color: #dfe4ea; }
+  #modeswitch a.on { background: #27436b; color: #fff; }
+  .panel { position: fixed; top: 52px; left: 10px; width: 268px; max-height: calc(100% - 70px);
+    overflow-y: auto; background: rgba(16,18,22,.9); border: 1px solid #2a2f38; border-radius: 8px;
+    padding: 10px 12px; backdrop-filter: blur(6px); z-index: 5; }
+  .panel h1 { font-size: 12px; margin: 0 0 8px; letter-spacing: .06em; color: #9fd0ff; }
+  .row { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+  .row label.t { width: 100%; color: #8b93a1; font-size: 11px; letter-spacing: .05em; }
+  button { background: #1c2129; color: #dfe4ea; border: 1px solid #333a45; border-radius: 5px;
+    padding: 4px 7px; font: 11px ui-monospace, Menlo, monospace; cursor: pointer; }
+  button:hover { background: #262d38; }
+  button.on { background: #27436b; border-color: #4d7ec7; color: #fff; }
+  button.peek { background: #3a2a12; border-color: #7a5a1e; color: #ffd98a; }
+  button.peek.on { background: #6b4d16; border-color: #c79a3d; color: #fff; }
+  #status { margin-top: 8px; color: #8b93a1; font-size: 11px; white-space: pre-wrap; }
+  #status.ok { color: #7dffb0; }
+  #status.warn { color: #ffd98a; }
+  .addr { color: #8b93a1; font-size: 11px; margin-bottom: 6px; }
+  .maplibregl-ctrl-attrib { font-size: 10px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<nav id="modeswitch">
+  <a href="./map.html" class="on">Map View · 1543 Pearl St</a>
+  <a href="./index.html">Grand Hall Designer</a>
+  <a href="./billiards.html">Billiards Lounge (2nd Fl)</a>
+</nav>
+<div class="panel" id="panel">
+  <h1>ODD FELLOWS · 1543 PEARL ST</h1>
+  <div class="addr">IOOF Boulder Lodge #9 · 1899 · Downtown Boulder, CO</div>
+  <div class="row"><label class="t">MAP CAMERA PRESETS</label>
+    <button data-preset="0" class="on">Pearl &amp; 16th Corner</button>
+    <button data-preset="1">Pearl St Facade</button>
+    <button data-preset="2">16th St Stained Glass</button>
+    <button data-preset="3">Downtown Aerial</button>
+    <button data-preset="4">3rd-Floor Cutaway</button>
+  </div>
+  <div class="row"><label class="t">LODGE HALL</label>
+    <button id="btn-peek" class="peek">Peek Inside (Roof Cutaway)</button>
+  </div>
+  <div id="status">booting map…</div>
+</div>
+<script type="module" src="./map.js"></script>
+</body>
+</html>

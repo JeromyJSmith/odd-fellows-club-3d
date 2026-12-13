@@ -1,10 +1,24 @@
-# Odd Fellows Club (Boulder, CO) — Interactive 3D Event Room Designer
+# Odd Fellows Club (Boulder, CO) — 3D Event Designer, Venue Map & Billiards Lounge
 
-Interactive Three.js WebGPU / WebGL2 event room and stage designer for the Main Lodge Hall (IOOF Boulder Lodge #9, 1543 Pearl St).
+Three static, subpath-safe spaces of the historic 1899 Odd Fellows Hall (IOOF Boulder Lodge #9, 1543 Pearl St, Boulder, CO 80302):
 
-## Live App
+## Live Apps
 
-Open **`https://jeromyjsmith.github.io/odd-fellows-club-3d/`**
+- **Interactive Event Room Designer (Grand Hall):** **`https://jeromyjsmith.github.io/odd-fellows-club-3d/`** (`index.html`)
+- **Georeferenced 1543 Pearl St 3D Map View (Exterior):** **`https://jeromyjsmith.github.io/odd-fellows-club-3d/map.html`**
+- **2nd-Floor Billiards / Pool Lounge:** **`https://jeromyjsmith.github.io/odd-fellows-club-3d/billiards.html`**
+
+## Georeferenced 3D Map View (`map.html`)
+
+MapLibre GL JS + OpenFreeMap Liberty 3D buildings of downtown Boulder with the Odd Fellows Hall georeferenced at `[-105.2750747, 40.0191658]` (OSM Way 242146685, street-grid tilt +13.4° CCW). Includes a **Peek Inside** mode (roof cutaway revealing the nested Main Lodge Hall shell) and 5 camera presets. Exterior massing loads `./models/exterior/odd_fellows_exterior.glb`.
+
+## 2nd-Floor Billiards / Pool Lounge (`billiards.html`)
+
+Sculta-built billiards room (4510c9be ground truth): 15.10 x 7.20 x 3.55 m interior, 4 tripartite Pearl St windows (IOOF Rebekahs seal decal on #2 via `./textures/billiards_ioof_seal.png`), 3 covered 9-ft tables, 12 bowl pendants.
+
+## Interactive Event Room Designer (`index.html`)
+
+Interactive Three.js WebGPU / WebGL2 event room and stage designer for the Main Lodge Hall.
 
 ## Features
 - **Empty Hall + Exterior Staging Yard (Default):** Clean hall interior with all 21 items organized in 3 labeled rows outside the walls.

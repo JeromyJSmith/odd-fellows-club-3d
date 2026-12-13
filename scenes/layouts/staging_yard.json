@@ -1,15 +1,16 @@
 {
   "layout": "staging_yard",
-  "title": "Empty Hall + Exterior Staging Yard (DEFAULT HERO PRESET)",
-  "description": "Hall interior 100% empty; 21 rig items staged spaciously in 3 exterior yard rows beyond the +Z balcony wall, with dedicated uncluttered header banner strips.",
+  "title": "Empty Hall + Exterior Staging Yard (DEFAULT HERO PRESET) — 4-ROW SPACIOUS MAT",
+  "description": "Hall interior 100% empty; 29 rig items staged spaciously in 4 exterior yard rows beyond the +Z balcony wall on a bright studio mat X[-12,+12] Z[6.2,24.4], with dedicated uncluttered header banner strips. Row 4 carries the Job 306 experience booths, resizable fabrics & 1:1 people.",
   "lighting_mood": "daylight",
   "frame": "glTF Y-up metres; hall inner envelope X[-7.628,7.628] Z[-4.738,4.738]",
-  "yard_apron": {"x": [-12.0, 12.0], "z": [6.2, 20.8]},
-  "header_strips_keep_clear": [[6.50, 7.35], [12.75, 13.55], [16.15, 16.95]],
+  "yard_apron": {"x": [-12.0, 12.0], "z": [6.2, 24.4]},
+  "header_strips_keep_clear": [[6.50, 7.35], [12.75, 13.55], [16.15, 16.95], [20.65, 21.45]],
   "rows": {
     "row1_resizable_stage_rigs_z_10_25": ["big_stage_deck", "stage_truss_rig", "projection_screen"],
     "row2_true_scale_sound_lighting_z_15_05": ["pa_speaker_stack x2", "stage_monitor x2", "foh_console", "led_light_tower x2", "floor_uplight x4"],
-    "row3_true_scale_instruments_essentials_z_19_00": ["drum_kit", "synth_guitar_rig", "dj_booth_pa", "bar_8ft", "round_60_8chairs", "rect_8ft", "vip_lounge_pod"]
+    "row3_true_scale_instruments_essentials_z_19_00": ["drum_kit", "synth_guitar_rig", "dj_booth_pa", "bar_8ft", "round_60_8chairs", "rect_8ft", "vip_lounge_pod"],
+    "row4_experience_booths_fabrics_people_z_22_85": ["story_booth_compact", "exit_story_kiosk", "fabric_drape_wall", "fabric_canopy_swag", "guest_figure_a", "guest_figure_b", "guest_figure_c", "guest_group_3"]
   },
   "items": [
     {"id": "big_stage_1", "sku": "big_stage_deck", "x": -7.2, "y": 0.0, "z": 10.25, "rot_deg": 90,
@@ -37,6 +38,15 @@
     {"sku": "bar_8ft", "x": 0.4, "y": 0.0, "z": 19.00, "rot_deg": 0, "zone": "yard"},
     {"sku": "round_60_8chairs", "x": 3.8, "y": 0.0, "z": 19.00, "rot_deg": 0, "zone": "yard"},
     {"sku": "rect_8ft", "x": 6.8, "y": 0.0, "z": 19.00, "rot_deg": 0, "zone": "yard"},
-    {"sku": "vip_lounge_pod", "x": 10.1, "y": 0.0, "z": 19.00, "rot_deg": 0, "zone": "yard"}
+    {"sku": "vip_lounge_pod", "x": 10.1, "y": 0.0, "z": 19.00, "rot_deg": 0, "zone": "yard"},
+
+    {"sku": "story_booth_compact", "x": -10.2, "y": 0.0, "z": 22.85, "rot_deg": 0, "zone": "yard"},
+    {"sku": "exit_story_kiosk", "x": -7.6, "y": 0.0, "z": 22.85, "rot_deg": 90, "zone": "yard"},
+    {"sku": "fabric_drape_wall", "x": -3.4, "y": 0.0, "z": 22.85, "rot_deg": 90, "zone": "yard"},
+    {"sku": "fabric_canopy_swag", "x": 1.4, "y": 0.0, "z": 22.85, "rot_deg": 90, "zone": "yard"},
+    {"sku": "guest_figure_a", "x": 5.0, "y": 0.0, "z": 22.85, "rot_deg": 0, "zone": "yard"},
+    {"sku": "guest_figure_b", "x": 6.4, "y": 0.0, "z": 22.85, "rot_deg": 0, "zone": "yard"},
+    {"sku": "guest_figure_c", "x": 7.8, "y": 0.0, "z": 22.85, "rot_deg": 0, "zone": "yard"},
+    {"sku": "guest_group_3", "x": 10.0, "y": 0.0, "z": 22.85, "rot_deg": 0, "zone": "yard"}
   ]
 }
