@@ -1,0 +1,50 @@
+{
+  "id": "cocktail_mixer",
+  "name": "Cocktail Mixer",
+  "lighting_mood": 1,
+  "camera": "stage_diagonal",
+  "items": [
+    {
+      "sku": "bar_8ft",
+      "x": 4.6,
+      "z": 0.0,
+      "rot_deg": 0
+    },
+    {
+      "sku": "highboy_30",
+      "x": -0.9,
+      "z": -2.6,
+      "rot_deg": 0
+    },
+    {
+      "sku": "highboy_30",
+      "x": -0.9,
+      "z": 2.6,
+      "rot_deg": 0
+    },
+    {
+      "sku": "highboy_30",
+      "x": 1.8,
+      "z": 0.0,
+      "rot_deg": 0
+    },
+    {
+      "sku": "vip_lounge_pod",
+      "x": -3.4,
+      "z": -2.6,
+      "rot_deg": 180
+    },
+    {
+      "sku": "vip_lounge_pod",
+      "x": -3.4,
+      "z": 2.6,
+      "rot_deg": 180
+    },
+    {
+      "sku": "round_60_8chairs",
+      "x": 4.9,
+      "z": -2.5,
+      "rot_deg": 0
+    }
+  ]
+}

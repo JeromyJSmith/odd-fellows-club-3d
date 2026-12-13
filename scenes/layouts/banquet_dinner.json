@@ -1,0 +1,58 @@
+{
+  "id": "banquet_dinner",
+  "name": "Banquet Dinner",
+  "lighting_mood": 1,
+  "camera": "iso_cutaway",
+  "items": [
+    {
+      "sku": "rect_8ft",
+      "x": -2.6,
+      "z": -2.2,
+      "rot_deg": 0
+    },
+    {
+      "sku": "rect_8ft",
+      "x": -2.6,
+      "z": 2.2,
+      "rot_deg": 0
+    },
+    {
+      "sku": "rect_8ft",
+      "x": 1.4,
+      "z": -2.2,
+      "rot_deg": 0
+    },
+    {
+      "sku": "rect_8ft",
+      "x": 1.4,
+      "z": 2.2,
+      "rot_deg": 0
+    },
+    {
+      "sku": "round_60_8chairs",
+      "x": 5.0,
+      "z": -2.3,
+      "rot_deg": 0
+    },
+    {
+      "sku": "round_60_8chairs",
+      "x": 5.0,
+      "z": 2.3,
+      "rot_deg": 0
+    },
+    {
+      "sku": "highboy_30",
+      "x": -4.6,
+      "z": 0.0,
+      "rot_deg": 90,
+      "note": "nudged from (\u00b1/-4.6,\u00b13.6) step-up straddle to clear floor flanks"
+    },
+    {
+      "sku": "highboy_30",
+      "x": 5.9,
+      "z": 0.0,
+      "rot_deg": 90,
+      "note": "nudged from (\u00b1/-4.6,\u00b13.6) step-up straddle to clear floor flanks"
+    }
+  ]
+}

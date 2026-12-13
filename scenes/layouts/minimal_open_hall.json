@@ -1,0 +1,86 @@
+{
+  "id": "minimal_open_hall",
+  "name": "Minimal Open Hall",
+  "lighting_mood": 0,
+  "camera": "iso_cutaway",
+  "items": [
+    {
+      "sku": "pa_speaker_stack",
+      "x": -6.2,
+      "z": -2.0,
+      "rot_deg": 90
+    },
+    {
+      "sku": "pa_speaker_stack",
+      "x": -6.2,
+      "z": 2.0,
+      "rot_deg": 90
+    },
+    {
+      "sku": "stage_monitor",
+      "x": -5.6,
+      "z": -1.2,
+      "rot_deg": 90
+    },
+    {
+      "sku": "stage_monitor",
+      "x": -5.6,
+      "z": 1.2,
+      "rot_deg": 90
+    },
+    {
+      "sku": "drum_kit",
+      "x": -6.3,
+      "z": 0.0,
+      "rot_deg": 90
+    },
+    {
+      "sku": "synth_guitar_rig",
+      "x": -5.8,
+      "z": 2.2,
+      "rot_deg": 0
+    },
+    {
+      "sku": "foh_console",
+      "x": 7.15,
+      "z": 0.0,
+      "rot_deg": 0
+    },
+    {
+      "sku": "led_light_tower",
+      "x": -4.5,
+      "z": 4.25,
+      "rot_deg": 180
+    },
+    {
+      "sku": "led_light_tower",
+      "x": 4.5,
+      "z": -4.25,
+      "rot_deg": 0
+    },
+    {
+      "sku": "floor_uplight",
+      "x": -3.0,
+      "z": -4.5,
+      "rot_deg": 180
+    },
+    {
+      "sku": "floor_uplight",
+      "x": -1.0,
+      "z": -4.5,
+      "rot_deg": 180
+    },
+    {
+      "sku": "floor_uplight",
+      "x": 1.0,
+      "z": -4.5,
+      "rot_deg": 180
+    },
+    {
+      "sku": "floor_uplight",
+      "x": 3.0,
+      "z": -4.5,
+      "rot_deg": 180
+    }
+  ]
+}

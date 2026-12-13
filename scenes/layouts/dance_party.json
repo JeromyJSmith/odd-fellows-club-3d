@@ -1,0 +1,46 @@
+{
+  "id": "dance_party",
+  "name": "Dance Party",
+  "lighting_mood": 2,
+  "camera": "iso_cutaway",
+  "items": [
+    {
+      "sku": "dj_booth_pa",
+      "x": -6.0,
+      "z": 0.0,
+      "rot_deg": 0,
+      "y": 0.457,
+      "note": "on stage dais (auto-surface needs full dais containment)"
+    },
+    {
+      "sku": "highboy_30",
+      "x": 2.0,
+      "z": -3.3,
+      "rot_deg": 0
+    },
+    {
+      "sku": "highboy_30",
+      "x": 2.0,
+      "z": 3.3,
+      "rot_deg": 0
+    },
+    {
+      "sku": "highboy_30",
+      "x": 5.6,
+      "z": -3.3,
+      "rot_deg": 0
+    },
+    {
+      "sku": "highboy_30",
+      "x": 5.6,
+      "z": 3.3,
+      "rot_deg": 0
+    },
+    {
+      "sku": "vip_lounge_pod",
+      "x": 5.3,
+      "z": 0.0,
+      "rot_deg": -90
+    }
+  ]
+}

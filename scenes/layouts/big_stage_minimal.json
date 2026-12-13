@@ -1,0 +1,165 @@
+{
+  "layout": "big_stage_minimal",
+  "title": "Big Stage + Perimeter Sound/Lights/Instruments",
+  "description": "20ft x 12ft big stage deck at the stage end with truss overhead, perimeter sound/lights, instruments on deck; overflow gear parked in the exterior staging yard.",
+  "lighting_mood": "club",
+  "frame": "glTF Y-up metres; big-stage deck top y=0.610; dais top y=0.457",
+  "items": [
+    {
+      "sku": "big_stage_deck",
+      "x": -5.6,
+      "y": 0.0,
+      "z": 0.0,
+      "rot_deg": 0,
+      "custom_w_m": 6.096,
+      "custom_d_m": 3.658,
+      "custom_h_m": 0.61
+    },
+    {
+      "sku": "stage_truss_rig",
+      "x": -6.6,
+      "y": 0.61,
+      "z": 0.0,
+      "rot_deg": 0,
+      "custom_w_m": 6.096,
+      "custom_d_m": 1.2,
+      "custom_h_m": 3.658,
+      "note": "overhead gantry over deck rear; top 4.268 m < cornice 4.969 m"
+    },
+    {
+      "sku": "pa_speaker_stack",
+      "x": -3.45,
+      "y": 0.0,
+      "z": -3.1,
+      "rot_deg": 0,
+      "note": "x nudged -3.55 -> -3.45 to clear the deck edge by 2 cm"
+    },
+    {
+      "sku": "pa_speaker_stack",
+      "x": -3.45,
+      "y": 0.0,
+      "z": 3.1,
+      "rot_deg": 0
+    },
+    {
+      "sku": "stage_monitor",
+      "x": -4.1,
+      "y": 0.61,
+      "z": -1.3,
+      "rot_deg": 0
+    },
+    {
+      "sku": "stage_monitor",
+      "x": -4.1,
+      "y": 0.61,
+      "z": 1.3,
+      "rot_deg": 0
+    },
+    {
+      "sku": "drum_kit",
+      "x": -6.1,
+      "y": 0.61,
+      "z": -1.1,
+      "rot_deg": 0
+    },
+    {
+      "sku": "synth_guitar_rig",
+      "x": -6.0,
+      "y": 0.61,
+      "z": 1.35,
+      "rot_deg": 0
+    },
+    {
+      "sku": "foh_console",
+      "x": 3.6,
+      "y": 0.0,
+      "z": 3.05,
+      "rot_deg": 180
+    },
+    {
+      "sku": "floor_uplight",
+      "x": -4.55,
+      "y": 0.0,
+      "z": -3.58,
+      "rot_deg": 0
+    },
+    {
+      "sku": "floor_uplight",
+      "x": -1.52,
+      "y": 0.0,
+      "z": -3.58,
+      "rot_deg": 0
+    },
+    {
+      "sku": "floor_uplight",
+      "x": 1.52,
+      "y": 0.0,
+      "z": -3.58,
+      "rot_deg": 0
+    },
+    {
+      "sku": "floor_uplight",
+      "x": 4.55,
+      "y": 0.0,
+      "z": -3.58,
+      "rot_deg": 0
+    },
+    {
+      "sku": "projection_screen",
+      "x": 7.4,
+      "y": 0.0,
+      "z": 10.25,
+      "rot_deg": 90,
+      "custom_w_m": 4.877,
+      "custom_d_m": 0.4,
+      "custom_h_m": 3.243,
+      "zone": "yard",
+      "note": "re-slotted into expanded yard rows (Z=10.25/15.05/19.00)"
+    },
+    {
+      "sku": "led_light_tower",
+      "x": 0.6,
+      "y": 0.0,
+      "z": 15.05,
+      "rot_deg": 0,
+      "zone": "yard",
+      "note": "re-slotted into expanded yard rows (Z=10.25/15.05/19.00)"
+    },
+    {
+      "sku": "led_light_tower",
+      "x": 2.6,
+      "y": 0.0,
+      "z": 15.05,
+      "rot_deg": 0,
+      "zone": "yard",
+      "note": "re-slotted into expanded yard rows (Z=10.25/15.05/19.00)"
+    },
+    {
+      "sku": "bar_8ft",
+      "x": 0.4,
+      "y": 0.0,
+      "z": 19.0,
+      "rot_deg": 0,
+      "zone": "yard",
+      "note": "re-slotted into expanded yard rows (Z=10.25/15.05/19.00)"
+    },
+    {
+      "sku": "round_60_8chairs",
+      "x": 3.8,
+      "y": 0.0,
+      "z": 19.0,
+      "rot_deg": 0,
+      "zone": "yard",
+      "note": "re-slotted into expanded yard rows (Z=10.25/15.05/19.00)"
+    },
+    {
+      "sku": "rect_8ft",
+      "x": 6.8,
+      "y": 0.0,
+      "z": 19.0,
+      "rot_deg": 0,
+      "zone": "yard",
+      "note": "re-slotted into expanded yard rows (Z=10.25/15.05/19.00)"
+    }
+  ]
+}

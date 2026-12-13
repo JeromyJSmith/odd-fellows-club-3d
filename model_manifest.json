@@ -1,0 +1,32 @@
+{
+  "models": [
+    "./models/furniture/bar_8ft.glb",
+    "./models/furniture/big_stage_deck.glb",
+    "./models/furniture/catalog.json",
+    "./models/furniture/dj_booth_pa.glb",
+    "./models/furniture/drum_kit.glb",
+    "./models/furniture/floor_uplight.glb",
+    "./models/furniture/foh_console.glb",
+    "./models/furniture/highboy_30.glb",
+    "./models/furniture/led_light_tower.glb",
+    "./models/furniture/pa_speaker_stack.glb",
+    "./models/furniture/projection_screen.glb",
+    "./models/furniture/rect_6ft.glb",
+    "./models/furniture/rect_8ft.glb",
+    "./models/furniture/round_60_8chairs.glb",
+    "./models/furniture/stage_monitor.glb",
+    "./models/furniture/stage_truss_rig.glb",
+    "./models/furniture/synth_guitar_rig.glb",
+    "./models/furniture/vip_lounge_pod.glb",
+    "./models/main_lodge_hall/shell.glb"
+  ],
+  "textures": [
+    "./textures/checkered_tile.png",
+    "./textures/hardwood_floor.png",
+    "./textures/lodge_banner.png",
+    "./textures/stained_glass_1.png",
+    "./textures/stained_glass_2.png",
+    "./textures/stained_glass_3.png",
+    "./textures/stained_glass_4.png"
+  ]
+}

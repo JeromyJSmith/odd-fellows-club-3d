@@ -1,0 +1,42 @@
+{
+  "layout": "staging_yard",
+  "title": "Empty Hall + Exterior Staging Yard (DEFAULT HERO PRESET)",
+  "description": "Hall interior 100% empty; 21 rig items staged spaciously in 3 exterior yard rows beyond the +Z balcony wall, with dedicated uncluttered header banner strips.",
+  "lighting_mood": "daylight",
+  "frame": "glTF Y-up metres; hall inner envelope X[-7.628,7.628] Z[-4.738,4.738]",
+  "yard_apron": {"x": [-12.0, 12.0], "z": [6.2, 20.8]},
+  "header_strips_keep_clear": [[6.50, 7.35], [12.75, 13.55], [16.15, 16.95]],
+  "rows": {
+    "row1_resizable_stage_rigs_z_10_25": ["big_stage_deck", "stage_truss_rig", "projection_screen"],
+    "row2_true_scale_sound_lighting_z_15_05": ["pa_speaker_stack x2", "stage_monitor x2", "foh_console", "led_light_tower x2", "floor_uplight x4"],
+    "row3_true_scale_instruments_essentials_z_19_00": ["drum_kit", "synth_guitar_rig", "dj_booth_pa", "bar_8ft", "round_60_8chairs", "rect_8ft", "vip_lounge_pod"]
+  },
+  "items": [
+    {"id": "big_stage_1", "sku": "big_stage_deck", "x": -7.2, "y": 0.0, "z": 10.25, "rot_deg": 90,
+     "custom_w_m": 4.877, "custom_d_m": 3.658, "custom_h_m": 0.610, "zone": "yard"},
+    {"sku": "stage_truss_rig", "x": 0.2, "y": 0.0, "z": 10.25, "rot_deg": 90,
+     "custom_w_m": 5.486, "custom_d_m": 1.20, "custom_h_m": 3.962, "zone": "yard"},
+    {"sku": "projection_screen", "x": 7.4, "y": 0.0, "z": 10.25, "rot_deg": 90,
+     "custom_w_m": 4.877, "custom_d_m": 0.40, "custom_h_m": 3.243, "zone": "yard"},
+
+    {"sku": "pa_speaker_stack", "x": -10.2, "y": 0.0, "z": 15.05, "rot_deg": 0, "zone": "yard"},
+    {"sku": "pa_speaker_stack", "x": -8.4, "y": 0.0, "z": 15.05, "rot_deg": 0, "zone": "yard"},
+    {"sku": "stage_monitor", "x": -6.4, "y": 0.0, "z": 15.05, "rot_deg": 0, "zone": "yard"},
+    {"sku": "stage_monitor", "x": -4.8, "y": 0.0, "z": 15.05, "rot_deg": 0, "zone": "yard"},
+    {"sku": "foh_console", "x": -2.4, "y": 0.0, "z": 15.05, "rot_deg": 90, "zone": "yard"},
+    {"sku": "led_light_tower", "x": 0.6, "y": 0.0, "z": 15.05, "rot_deg": 0, "zone": "yard"},
+    {"sku": "led_light_tower", "x": 2.6, "y": 0.0, "z": 15.05, "rot_deg": 0, "zone": "yard"},
+    {"sku": "floor_uplight", "x": 4.8, "y": 0.0, "z": 15.05, "rot_deg": 0, "zone": "yard"},
+    {"sku": "floor_uplight", "x": 6.2, "y": 0.0, "z": 15.05, "rot_deg": 0, "zone": "yard"},
+    {"sku": "floor_uplight", "x": 7.6, "y": 0.0, "z": 15.05, "rot_deg": 0, "zone": "yard"},
+    {"sku": "floor_uplight", "x": 9.0, "y": 0.0, "z": 15.05, "rot_deg": 0, "zone": "yard"},
+
+    {"sku": "drum_kit", "x": -9.8, "y": 0.0, "z": 19.00, "rot_deg": 0, "zone": "yard"},
+    {"sku": "synth_guitar_rig", "x": -7.0, "y": 0.0, "z": 19.00, "rot_deg": 0, "zone": "yard"},
+    {"sku": "dj_booth_pa", "x": -3.4, "y": 0.0, "z": 19.00, "rot_deg": 90, "zone": "yard"},
+    {"sku": "bar_8ft", "x": 0.4, "y": 0.0, "z": 19.00, "rot_deg": 0, "zone": "yard"},
+    {"sku": "round_60_8chairs", "x": 3.8, "y": 0.0, "z": 19.00, "rot_deg": 0, "zone": "yard"},
+    {"sku": "rect_8ft", "x": 6.8, "y": 0.0, "z": 19.00, "rot_deg": 0, "zone": "yard"},
+    {"sku": "vip_lounge_pod", "x": 10.1, "y": 0.0, "z": 19.00, "rot_deg": 0, "zone": "yard"}
+  ]
+}
