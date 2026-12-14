@@ -48,14 +48,16 @@
   .num-strip {
     display: flex; align-items: stretch; height: 100%;
     border-right: 1px solid var(--line); overflow-x: auto; scrollbar-width: none;
+    /* Job 801: all 7 CAD modes must fit cleanly at 1280px — strip flexes, readout never clips */
+    flex: 1 1 0; min-width: 0;
   }
   .num-strip::-webkit-scrollbar { display: none; }
   .demo-btn {
     appearance: none; border: 0; border-right: 1px solid var(--line); background: transparent;
-    color: var(--mute); padding: 0 11px; height: 100%;
-    display: inline-flex; align-items: center; gap: 6px;
-    font: 500 11px/1 var(--mono); font-variant-numeric: tabular-nums;
-    letter-spacing: 0.06em; cursor: pointer; white-space: nowrap;
+    color: var(--mute); padding: 0 9px; height: 100%;
+    display: inline-flex; align-items: center; gap: 5px;
+    font: 500 10.5px/1 var(--mono); font-variant-numeric: tabular-nums;
+    letter-spacing: 0.05em; cursor: pointer; white-space: nowrap;
     transition: background 0.12s, color 0.12s; position: relative;
   }
   .demo-btn:last-child { border-right: 0; }
@@ -66,6 +68,7 @@
   #mode-readout {
     margin-left: auto; padding: 0 14px; font: 500 10.5px/1 var(--mono);
     letter-spacing: 0.14em; color: var(--mute); text-transform: uppercase; white-space: nowrap;
+    flex: 0 0 auto;
   }
   #mode-readout b { color: var(--accent); font-weight: 600; }
 
@@ -109,8 +112,10 @@
   .sched-row .st span { display: block; font: 400 10px/1.4 var(--mono); letter-spacing: 0.06em; color: var(--mute); text-transform: uppercase; }
   .sched-row.active { background: rgba(232, 93, 4, 0.14); }
   .sched-row.active .sn { color: var(--accent); }
-  @media (max-width: 720px) {
+  @media (max-width: 1180px) {
     .demo-btn .t { display: none; }
+  }
+  @media (max-width: 720px) {
     #mode-readout { display: none; }
   }
 </style>
@@ -217,6 +222,21 @@ function clearSweep() {
   for (const it of sweepItems) it.mesh.material = it.orig;
 }
 
+// Job 801: real sculta-draw SVG blueprint floorplate for the flat/card modes
+const bpPlate = new THREE.Mesh(
+  new THREE.PlaneGeometry(34, 34),
+  new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+);
+bpPlate.rotation.x = -Math.PI / 2;
+bpPlate.position.y = 0.05;
+bpPlate.visible = false;
+scene.add(bpPlate);
+new THREE.TextureLoader().load(blueprintUrl('exterior_blueprint.svg'), (t) => {
+  t.colorSpace = THREE.SRGBColorSpace;
+  bpPlate.material.map = t;
+  bpPlate.material.needsUpdate = true;
+});
+
 // glowing scan / section plane
 const scanPlane = new THREE.Mesh(
   new THREE.PlaneGeometry(46, 46),
@@ -298,6 +318,8 @@ function resetAll() {
   b.setSectionY(1e6);
   b.setColorMix(0);
   scanPlane.visible = false;
+  bpPlate.visible = false;
+  bpPlate.material.opacity = 0;
   b.lights.sun.position.set(18, 26, 14);
   camera.fov = 42;
   camera.updateProjectionMatrix();
@@ -307,7 +329,7 @@ function resetAll() {
 
 const MODES = [
   {
-    n: '01', label: 'EXPLODED BUILDING', note: 'SCROLL TO DECOMPOSE THE 1899 SHELL',
+    n: '01', label: 'EXPLODED BUILDING', short: 'EXPLODED', note: 'SCROLL TO DECOMPOSE THE 1899 SHELL',
     enter() { resetAll(); },
     apply(p) {
       const k = smooth(0.04, 0.96, p);
@@ -316,7 +338,7 @@ const MODES = [
     },
   },
   {
-    n: '02', label: 'SECTION SWEEP', note: 'CLIPPING PLANE DESCENDS THROUGH THE HALL',
+    n: '02', label: 'SECTION SWEEP', short: 'SECTION', note: 'CLIPPING PLANE DESCENDS THROUGH THE HALL',
     enter() { resetAll(); },
     apply(p) {
       const k = smooth(0.06, 0.94, p);
@@ -329,7 +351,7 @@ const MODES = [
     },
   },
   {
-    n: '03', label: 'OPEN SECTION', note: 'ROOF LIFTED · DWELL INSIDE THE CUT',
+    n: '03', label: 'OPEN SECTION', short: 'OPEN CUT', note: 'ROOF LIFTED · DWELL INSIDE THE CUT',
     enter() {
       resetAll();
       b.setSectionY(5.6);
@@ -343,7 +365,7 @@ const MODES = [
     },
   },
   {
-    n: '04', label: 'BUILD TIME-LAPSE', note: 'FLOORS RISE IN CONSTRUCTION ORDER',
+    n: '04', label: 'BUILD TIME-LAPSE', short: 'BUILD LAPSE', note: 'FLOORS RISE IN CONSTRUCTION ORDER',
     enter() {
       resetAll();
       // hide everything geometric, then raise floor-by-floor (lights stay on)
@@ -376,7 +398,7 @@ const MODES = [
     },
   },
   {
-    n: '05', label: 'SCHEDULE BUILD', note: 'CAMERA WALKS THE ROOM SCHEDULE',
+    n: '05', label: 'SCHEDULE BUILD', short: 'SCHEDULE', note: 'CAMERA WALKS THE ROOM SCHEDULE',
     enter() { resetAll(); scheduleEl.classList.add('on'); b.setExplode(0.10); },
     apply(p) {
       const seg = clamp01(p) * (SCHEDULE.length - 1);
@@ -392,7 +414,7 @@ const MODES = [
     },
   },
   {
-    n: '06', label: 'CARD MODEL', note: 'INK SWEEP — CARD MODEL TO PHOTO-FORENSIC PBR',
+    n: '06', label: 'CARD MODEL', short: 'CARD MODEL', note: 'INK SWEEP — CARD MODEL TO PHOTO-FORENSIC PBR',
     enter() { resetAll(); },
     apply(p) {
       const k = smooth(0.04, 0.96, p);
@@ -401,12 +423,15 @@ const MODES = [
       scanPlane.visible = true;
       scanPlane.position.y = Math.min(h, 16.5);
       scanPlane.material.opacity = 0.22;
+      // Job 801: the flat sculta-draw floorplate reads under the ink sweep, then fades as PBR lands
+      bpPlate.visible = k < 0.92;
+      bpPlate.material.opacity = 0.85 * (1 - smooth(0.45, 0.85, k));
       b.setColorMix(smooth(0.35, 1, p) * 0.6);
       orbit(lerp(30, 62, k), 16, 48, 0, 7, 2);
     },
   },
   {
-    n: '07', label: 'SUNLIT ELEVATION', note: 'SUN TRACKS EAST → WEST OVER THE PEARL ST FACE',
+    n: '07', label: 'SUNLIT ELEVATION', short: 'SUNLIT ELEV', note: 'SUN TRACKS EAST → WEST OVER THE PEARL ST FACE',
     enter() {
       resetAll();
       camera.fov = 20;
@@ -425,7 +450,8 @@ const strip = document.getElementById('num-strip');
 MODES.forEach((m, i) => {
   const btn = document.createElement('button');
   btn.className = 'demo-btn' + (i === 0 ? ' active' : '');
-  btn.innerHTML = `<span class="n">${m.n}</span><span class="t">${m.label}</span>`;
+  btn.innerHTML = `<span class="n">${m.n}</span><span class="t">${m.short || m.label}</span>`;
+  btn.title = m.label;
   btn.addEventListener('click', () => setMode(i));
   strip.appendChild(btn);
 });

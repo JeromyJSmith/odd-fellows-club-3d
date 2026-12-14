@@ -47,6 +47,13 @@ export function texUrl(name) {
   return resolveBase().tex + String(name).replace(/^\.\//, '');
 }
 
+/** Curated real Odd Fellows venue photograph URL (scenes/showcase/photos/*.jpg).
+ *  Works locally (/scenes/showcase/photos/) AND hosted (/odd-fellows-club-3d/showcase/photos/)
+ *  because build_gh_pages.py copytrees the whole scenes/showcase/ tree. */
+export function photoUrl(name) {
+  return new URL('../photos/' + String(name).replace(/^\.\//, ''), import.meta.url).href;
+}
+
 /** 2D sculta-drawn blueprint SVG URL, e.g. blueprintUrl('grand_hall_blueprint.svg') */
 export function blueprintUrl(name) {
   return new URL('../blueprints/' + String(name).replace(/^\.\//, ''), import.meta.url).href;
@@ -108,7 +115,7 @@ const MAT_RULES = [
   { re: /fascia|sign_strip/i, kind: 'fascia' },
   { re: /brick|parapet|pier|pilaster|annex_ne_brick|belt_course|water_table|stone_/i, kind: 'brick' },
   { re: /stained|sg_glass/i, kind: 'stained' },
-  { re: /checker/i, kind: 'checker' },
+  { re: /step_up|checker/i, kind: 'checker' },
   { re: /floor|hardwood|oak|walnut/i, kind: 'hardwood' },
   { re: /glass|window|pane|glazing|transom/i, kind: 'glass' },
 ];
@@ -135,8 +142,9 @@ function recipeMaterial(kind) {
     }
     case 'stained': {
       const name = TEX.stained[_stainedIdx++ % TEX.stained.length];
+      // Job 801: single-wall glazing glows vividly from BOTH sides (DoubleSide + emissiveMap).
       return new THREE.MeshStandardMaterial({
-        map: loadTex(name), emissive: 0x223344, emissiveIntensity: 0.25,
+        map: loadTex(name), emissive: 0xffffff, emissiveIntensity: 0.65,
         emissiveMap: loadTex(name), roughness: 0.4, side: THREE.DoubleSide,
       });
     }
@@ -170,7 +178,117 @@ const NESTED = [
 ];
 
 // Inner-pane duplicates already glazed by the exterior shell — hidden by default.
-const DEFAULT_HIDE_INNER_PANES = [/^chamfer_(rear|stage)_glass$/i, /^borrowed_window_glass$/i];
+// Job 801: full duplicate-glazing kill list (shell window_pane_glass/stage + nested room
+// arch/window panes) so the SINGLE monumental sg_glass_1..4 set serves BOTH sides.
+const DEFAULT_HIDE_INNER_PANES = [
+  /^chamfer_(rear|stage)_glass$/i,
+  /^borrowed_window_glass$/i,
+  /^(window_pane_glass_[1-4]|window_pane_stage_[1-2]|arch_pane_(pearl|east)_\d+|window_pane_(pearl|east)_\d+)$/,
+];
+
+// ----------------------------------------------------------------------------
+// Job 801 photo-forensic UV toolkit — Sculta GLBs ship NO uv attribute, so every
+// mapped surface gets razor-sharp metric UVs instead of a flat 1-pixel smear.
+// (Ported from scenes/viewer/viewer.js + building_shared.js, de-indexed first.)
+// ----------------------------------------------------------------------------
+
+/** Per-triangle normal-dominant box projection in metres/tileU — brick, stone, steps. */
+export function boxProjectUV(mesh, tileU, tileV = tileU) {
+  let g = mesh.geometry;
+  if (!g?.attributes?.position) return;
+  if (g.index) g = mesh.geometry = g.toNonIndexed();
+  g.computeVertexNormals();
+  const pos = g.attributes.position;
+  const uv = new Float32Array(pos.count * 2);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const ab = new THREE.Vector3(), ac = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let t = 0; t + 2 < pos.count; t += 3) {
+    a.fromBufferAttribute(pos, t); b.fromBufferAttribute(pos, t + 1); c.fromBufferAttribute(pos, t + 2);
+    ab.subVectors(b, a); ac.subVectors(c, a); n.crossVectors(ab, ac);
+    const nx = Math.abs(n.x), ny = Math.abs(n.y), nz = Math.abs(n.z);
+    for (let k = t; k < t + 3; k++) {
+      let u, v;
+      if (nx >= ny && nx >= nz) { u = pos.getZ(k) / tileU; v = pos.getY(k) / tileV; }
+      else if (ny >= nz) { u = pos.getX(k) / tileU; v = pos.getZ(k) / tileV; }
+      else { u = pos.getX(k) / tileU; v = pos.getY(k) / tileV; }
+      uv[k * 2] = u; uv[k * 2 + 1] = v;
+    }
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
+/** Explicit-axis planar UVs across the geometry bbox (de-indexed first). */
+export function planarUVBox(mesh, axisU, axisV) {
+  let g = mesh.geometry;
+  if (!g?.attributes?.position) return;
+  if (g.index) g = mesh.geometry = g.toNonIndexed();
+  g.computeBoundingBox();
+  const bb = g.boundingBox;
+  const pos = g.attributes.position;
+  const uv = new Float32Array(pos.count * 2);
+  const gu = axisU === 0 ? 'getX' : axisU === 1 ? 'getY' : 'getZ';
+  const gv = axisV === 0 ? 'getX' : axisV === 1 ? 'getY' : 'getZ';
+  const su = Math.max(bb.max.getComponent(axisU) - bb.min.getComponent(axisU), 1e-6);
+  const sv = Math.max(bb.max.getComponent(axisV) - bb.min.getComponent(axisV), 1e-6);
+  for (let i = 0; i < pos.count; i++) {
+    uv[i * 2] = (pos[gu](i) - bb.min.getComponent(axisU)) / su;
+    uv[i * 2 + 1] = (pos[gv](i) - bb.min.getComponent(axisV)) / sv;
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
+/** Auto planar UVs on the two weakest bbox axes (signage plaques, crests, fascias). */
+export function autoPlanarUV(mesh) {
+  const g = mesh.geometry;
+  if (!g?.boundingBox) g?.computeBoundingBox();
+  const bb = g.boundingBox;
+  const sx = bb.max.x - bb.min.x, sy = bb.max.y - bb.min.y, sz = bb.max.z - bb.min.z;
+  const dims = [[sx, 0], [sy, 1], [sz, 2]].sort((a, b) => a[0] - b[0]);
+  planarUVBox(mesh, dims[1][1], dims[2][1]);
+}
+
+/** World-space XZ planar UVs with metric repeat (floors, checkered step-ups). */
+export function worldXZUV(object, tileM) {
+  object.updateWorldMatrix(true, true);
+  object.traverse((o) => {
+    if (!o.isMesh || !o.geometry?.attributes?.position) return;
+    let g = o.geometry;
+    if (g.index) g = o.geometry = g.toNonIndexed();
+    const pos = g.attributes.position;
+    const uv = new Float32Array(pos.count * 2);
+    const m = new THREE.Matrix4().copy(o.matrixWorld);
+    const v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m);
+      uv[i * 2] = v.x / tileM; uv[i * 2 + 1] = v.z / tileM;
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  });
+}
+
+/** Crisp IMAGINARIUM gold-on-espresso storefront fascia plaque (canvas, viewer.js style). */
+export function makeFasciaPlaqueTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = 1024; cv.height = 128;
+  const g = cv.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, 128);
+  grad.addColorStop(0, '#2b1c10'); grad.addColorStop(0.5, '#1d1309'); grad.addColorStop(1, '#2b1c10');
+  g.fillStyle = grad; g.fillRect(0, 0, 1024, 128);
+  g.strokeStyle = 'rgba(230,198,92,.55)'; g.lineWidth = 3;
+  g.strokeRect(10, 10, 1004, 108);
+  g.fillStyle = '#e6c65c';
+  g.font = '600 58px Georgia, serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const txt = 'I M A G I N A R I U M';
+  g.fillText(txt, 512, 56);
+  g.font = '500 20px ui-monospace, monospace';
+  g.fillStyle = 'rgba(230,198,92,.78)';
+  g.fillText('ODD FELLOWS HALL · IOOF BOULDER LODGE #9 · 1899', 512, 100);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
 
 /**
  * Loads the full Odd Fellows building into one origin-centered root group.
@@ -240,10 +358,32 @@ export async function loadImaginariumBuilding(scene, opts = {}) {
       if (!isExterior && hideRe.some((re) => re.test(nm))) { n.visible = false; return; }
       if (opts.textures === false || !n.material) return;
       const srcName = n.material.name || nm;
+      // Job 801 room-tone overrides BEFORE the generic rules:
+      // Billiards deep oxblood bands + muted olive-sage bands (cream picture rails untouched),
+      // Sky Lounge warm honey-oak floor.
+      if (/^wall_.*band_|_band_wall/i.test(nm) && /billiards/i.test(obj.name || '')) {
+        n.material = new THREE.MeshStandardMaterial({ color: 0x521d1d, roughness: 0.82, metalness: 0.02 });
+        n.material.name = nm + '_oxblood';
+        if (opts.renderer) n.material.clippingPlanes = clipPlanes;
+        return;
+      }
+      if (/sage_band/i.test(nm)) {
+        n.material = new THREE.MeshStandardMaterial({ color: 0x56634b, roughness: 0.85, metalness: 0.02 });
+        n.material.name = nm + '_sage';
+        if (opts.renderer) n.material.clippingPlanes = clipPlanes;
+        return;
+      }
       for (const rule of MAT_RULES) {
         if (rule.re.test(srcName)) {
+          // Job 801 photo-forensic UVs — Sculta GLBs ship no uv attribute!
+          if (rule.kind === 'brick') boxProjectUV(n, 2.0, 2.0);
+          else if (rule.kind === 'plaque' || rule.kind === 'crest' || rule.kind === 'cornice' || rule.kind === 'fascia' || rule.kind === 'bladeSign') autoPlanarUV(n);
+          else if (rule.kind === 'stained') planarUVBox(n, 2, 1);   // u <- Z, v <- Y (east facade)
+          else if (rule.kind === 'checker') boxProjectUV(n, 1.76, 1.76);  // crisp 0.22 m squares
+          else if (rule.kind === 'hardwood' && /floor_main|floor_oak|hardwood/i.test(nm)) worldXZUV(n, 2.0);
           const mat = recipeMaterial(rule.kind);
           if (mat) {
+            if (rule.kind === 'hardwood' && /floor_oak|sky/i.test(nm)) mat.color = new THREE.Color(0xf5d4a6); // honey-oak
             mat.name = srcName + '_forensic';
             if (opts.renderer) mat.clippingPlanes = clipPlanes;
             n.material = mat;
@@ -325,6 +465,42 @@ export async function loadImaginariumBuilding(scene, opts = {}) {
       sun.color.setHex(m.sun[0]); sun.intensity = m.sun[1];
     },
   };
+
+  // --- Job 801: crisp IMAGINARIUM gold-on-espresso fascia plaque over the Pearl St storefront ---
+  try {
+    const fasciaPlate = new THREE.Mesh(
+      new THREE.PlaneGeometry(9.2, 1.15),
+      new THREE.MeshStandardMaterial({ map: makeFasciaPlaqueTexture(), roughness: 0.55, metalness: 0.15 })
+    );
+    fasciaPlate.name = 'imaginarium_fascia_plaque';
+    // Pearl St front faces +Z in the recentred showcase frame; sit it proud of the fascia band.
+    fasciaPlate.position.set(0, 3.72, 15.47);
+    root.add(fasciaPlate);
+  } catch { /* canvas unavailable — graceful skip */ }
+
+  // --- Job 801: flush lodge_banner.png artwork inside the Grand Hall banner_frame ---
+  try {
+    const frameNode = root.getObjectByName('banner_frame') || root.getObjectByName('banner');
+    if (frameNode) {
+      const bb = new THREE.Box3().setFromObject(frameNode);
+      const size = bb.getSize(new THREE.Vector3());
+      const ctr = bb.getCenter(new THREE.Vector3());
+      const horiz = Math.max(size.x, size.z);
+      const art = new THREE.Mesh(
+        new THREE.PlaneGeometry(horiz > 0.4 ? horiz * 0.92 : 1.6, size.y > 0.4 ? size.y * 0.92 : 1.1),
+        new THREE.MeshBasicMaterial({ map: loadTex('lodge_banner.png'), toneMapped: false })
+      );
+      art.name = 'lodge_banner_art';
+      // face the building centre along the thinnest bbox axis
+      const thin = size.x <= size.y && size.x <= size.z ? 'x' : size.y <= size.z ? 'y' : 'z';
+      if (thin === 'z') art.rotation.y = ctr.z > 0 ? 0 : Math.PI;
+      else if (thin === 'x') art.rotation.y = ctr.x > 0 ? Math.PI / 2 : -Math.PI / 2;
+      art.position.copy(ctr);
+      if (thin === 'z') art.position.z += ctr.z > 0 ? 0.03 : -0.03;
+      if (thin === 'x') art.position.x += ctr.x > 0 ? 0.03 : -0.03;
+      root.add(art);
+    }
+  } catch { /* banner optional */ }
 
   api.setMood(opts.mood || 'day');
   scene.add(root);

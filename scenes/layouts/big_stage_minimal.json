@@ -166,6 +166,9 @@
       "zone": "yard",
       "pallet": "pallet5_experience_hospitality",
       "note": "Job 501 Wave 5: re-slotted onto West Ground Pallet 5, grounded Y=-4.30"
-    }
+    },
+
+    {"sku": "camera_360_rig", "x": -9.6, "y": -4.30, "z": 19.0, "rot_deg": 0, "zone": "yard", "pallet": "pallet1_stage_production", "note": "Job 803 Wave 8: 360 VR camera west of stage zone, clear of projection screen/LED towers"},
+    {"sku": "volumetric_cam_ring", "x": 0.6, "y": -4.30, "z": 17.0, "rot_deg": 0, "zone": "yard", "pallet": "pallet1_stage_production", "note": "Job 803 Wave 8: 4DGS cam arc south of projection screen, zero overlap"}
   ]
 }

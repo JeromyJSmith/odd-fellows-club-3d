@@ -127,6 +127,14 @@
   <figure class="fig"><img alt="Pediment crest" data-tex="ext_pediment_crest.png"><figcaption>Carved IOOF crest above the 1899 pediment plaque.</figcaption></figure>
   <figure class="fig"><img alt="Billiards lounge" data-tex="billiards_pearl_sky.png"><figcaption>Second-floor billiards lounge, bowl pendants lit.</figcaption></figure>
   <figure class="fig"><img alt="Sky lounge art" data-tex="sky_lounge_mountain_art.png"><figcaption>Third-floor sky lounge mountain art &amp; Pearl arches.</figcaption></figure>
+
+  <h3 style="margin-top:34px">Venue Photographs · 1543 Pearl St</h3>
+  <figure class="fig"><img alt="Pearl Street facade" data-photo="exterior_pearl.jpg"><figcaption>The Pearl St facade — cream fascia, arcade doors, IO 1899 OF pediment.</figcaption></figure>
+  <figure class="fig"><img alt="Grand Hall stained glass" data-photo="grand_hall_glass.jpg"><figcaption>Grand Hall east stained-glass wall — single monumental set of four arched windows.</figcaption></figure>
+  <figure class="fig"><img alt="Grand Hall stepped cove" data-photo="grand_hall_cove.jpg"><figcaption>The ~30 ft layered / stepped octagonal coved roof over the Grand Hall.</figcaption></figure>
+  <figure class="fig"><img alt="Grand Hall rear stage" data-photo="grand_hall_rear.jpg"><figcaption>Rear stage dais, balcony gallery and checkered step-up perimeter.</figcaption></figure>
+  <figure class="fig"><img alt="Billiards lounge" data-photo="billiards_lounge.jpg"><figcaption>Second-floor billiards lounge — oxblood bands, bowl pendants lit.</figcaption></figure>
+  <figure class="fig"><img alt="Sky lounge" data-photo="sky_lounge.jpg"><figcaption>Third-floor Sky Lounge — honey-oak floor under the Flatirons arches.</figcaption></figure>
 </aside>
 
 <section id="rsvp">
@@ -159,7 +167,7 @@
 
 <script type="module">
 import * as THREE from 'three';
-import { loadImaginariumBuilding, blueprintUrl, texUrl, mountStyleSwitcher, initLenisGsap } from '../shared/showcase_core.js';
+import { loadImaginariumBuilding, blueprintUrl, texUrl, photoUrl, mountStyleSwitcher, initLenisGsap } from '../shared/showcase_core.js';
 
 // ---------------------------------------------------------------------------
 // Lintel — 100% CLEAN-ROOM (zero fold-line-source): a 1:200 dark slate drafting
@@ -332,6 +340,7 @@ document.getElementById('drawer-close').addEventListener('click', () => {
   drawerBtn.setAttribute('aria-expanded', 'false');
 });
 document.querySelectorAll('#drawer img[data-tex]').forEach((img) => { img.src = texUrl(img.dataset.tex); });
+document.querySelectorAll('#drawer img[data-photo]').forEach((img) => { img.src = photoUrl(img.dataset.photo); });
 
 // --- Founders Gold Leaf RSVP stub (clean-room interactive) --------------------------
 let role = 'Volunteer';

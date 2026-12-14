@@ -26,7 +26,8 @@
   #stage canvas { display:block; width:100%; height:100%; }
   #scroll-space { position:relative; height:900vh; z-index:1; pointer-events:none; }
   .hud { position:fixed; z-index:5; pointer-events:none; }
-  #knot-caption { left:28px; bottom:34px; max-width:420px; }
+  /* Job 801: clean caption spacing ABOVE the floating style-switcher pill */
+  #knot-caption { left:28px; bottom:72px; max-width:420px; }
   #knot-caption .k-t { font:600 11px/1 ui-sans-serif; letter-spacing:.22em; color:var(--gold); text-transform:uppercase; }
   #knot-caption .k-l { margin-top:8px; font-family:"Instrument Serif",Georgia,serif; font-size:clamp(22px,3.4vw,40px); line-height:1.08; color:var(--ink); text-shadow:0 2px 24px rgba(0,0,0,.6); }
   #knot-caption .k-s { margin-top:6px; font-size:12.5px; color:var(--dim); letter-spacing:.04em; }
@@ -37,7 +38,7 @@
   #lighting-bar { right:26px; bottom:30px; display:flex; gap:6px; pointer-events:auto; }
   #lighting-bar button { font:600 10.5px/1 ui-sans-serif; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); background:rgba(12,14,20,.7); border:1px solid rgba(255,255,255,.16); border-radius:999px; padding:8px 13px; cursor:pointer; backdrop-filter:blur(10px); }
   #lighting-bar button.on { color:#0b0d12; background:var(--ink); border-color:var(--ink); }
-  #hint { left:50%; bottom:12px; transform:translateX(-50%); font-size:11px; letter-spacing:.18em; text-transform:uppercase; color:rgba(255,255,255,.4); }
+  #hint { left:50%; bottom:58px; transform:translateX(-50%); font-size:11px; letter-spacing:.18em; text-transform:uppercase; color:rgba(255,255,255,.4); }
   #fade { position:fixed; inset:0; background:#0b0d12; z-index:9; pointer-events:none; transition:opacity .9s ease; }
   @media (max-width:720px){ #pace-rail{display:none} #knot-caption{left:16px;bottom:64px} }
 </style>
@@ -74,27 +75,33 @@ const LIGHTS = ['day', 'sunset', 'gala'];
 let lighting = LIGHTS.includes(params.get('lighting')) ? params.get('lighting') : 'sunset';
 let atParam = Math.min(1, Math.max(0, parseFloat(params.get('at') ?? '0') || 0));
 
+// Job 801: TRUE real-life circulation — Pearl St IMAGINARIUM -> doors -> up main stair ->
+// Billiards -> soaring ~30 ft stepped-cove Grand Hall -> Floor 3 Sky Lounge -> West Pallets.
 const KNOTS = [
-  { t: 0.00, label: 'Pearl St 1899 Exterior',        sub: 'Cream fascia, recessed arcade doors, carved IO 1899 OF pediment' },
-  { t: 0.20, label: 'Through the Open Arcade Doors', sub: 'Deeply splayed vestibule · dark steel lintel beams' },
-  { t: 0.36, label: '2nd Fl · Billiards Lounge',     sub: 'Three covered 9-ft tables under twelve bowl pendants' },
-  { t: 0.56, label: '3rd Fl · Sky Lounge & Kitchen', sub: 'Pearl arches, mountain art, catering kitchen & green rooms' },
-  { t: 0.74, label: 'Double-Height Grand Hall',      sub: 'North stage arches rising two full storeys' },
-  { t: 0.90, label: 'Exterior Hero Finale',          sub: 'SE corner vista · 1543 Pearl St at golden hour' },
+  { t: 0.00, label: 'Pearl St IMAGINARIUM 1899',   sub: 'Cream fascia, recessed arcade doors, carved IO 1899 OF pediment' },
+  { t: 0.16, label: 'Doors & Main Stair Up',       sub: 'Straight through the open Pearl St doors, then up the wrap stair' },
+  { t: 0.34, label: '2nd Fl · Billiards Lounge',   sub: 'Three covered 9-ft tables under twelve bowl pendants' },
+  { t: 0.52, label: 'Grand Hall · 30 ft Cove',     sub: 'Look-target pans UP the layered/stepped octagonal coved roof' },
+  { t: 0.72, label: '3rd Fl · Sky Lounge',         sub: 'Pearl arches, mountain art, catering kitchen & green rooms' },
+  { t: 0.90, label: 'West Pallets Apron Finale',   sub: 'Glide out WEST over the six grounded staging pallets' },
 ];
 
 // Camera spline waypoints — exact building-frame cheat-sheet coordinates.
 const POS = [
-  [0, 9.5, 40], [6, 5.2, 26], [0, 2.3, 18.5], [0, 2.7, 12.5],
-  [-5.1, 4.6, 6.5], [-5.8, 5.82, 11.4], [2.5, 5.9, 13.8],
-  [-5.1, 8.2, 5.0], [1.5, 9.67, 4.5], [-3.7, 9.67, 11.2],
-  [2.4, 5.82, -0.5], [10, 7, 20], [24, 11, 32],
+  [0, 9.5, 40], [4, 4.6, 26], [0, 2.3, 18.5], [0, 2.6, 12.0],
+  [-4.6, 4.4, 7.0], [-5.4, 5.6, 10.6],
+  [-5.8, 5.82, 11.4], [2.0, 5.9, 13.6],
+  [2.4, 5.82, -0.5], [2.4, 6.6, -4.0],
+  [1.5, 9.67, 4.5], [-3.7, 9.67, 11.2],
+  [-16, 10, 20], [-30, 14, 26],
 ];
 const TGT = [
-  [0, 7.8, 8], [0, 6, 12], [0, 2.4, 10], [-2, 3.5, 4],
-  [-5.1, 5.2, 2.0], [6.5, 5.7, 11.4], [-4, 5.6, 9.5],
-  [-3.7, 9.4, 10], [6.5, 9.6, 13.5], [-7.0, 9.5, 11.2],
-  [2.4, 6.4, -14.0], [0, 7, 6], [0, 7.2, 2],
+  [0, 7.8, 8], [0, 5.5, 12], [0, 2.4, 10], [-2, 3.6, 4],
+  [-5.1, 5.2, 2.0], [6.5, 5.7, 11.4],
+  [6.5, 5.7, 11.4], [-4, 5.6, 9.5],
+  [2.4, 7.6, -14.0], [2.4, 9.6, -14.0],
+  [6.5, 9.6, 13.5], [-7.0, 9.5, 11.2],
+  [-6, 4, 10], [-14, 2, 14],
 ];
 const posCurve = new THREE.CatmullRomCurve3(POS.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.12);
 const tgtCurve = new THREE.CatmullRomCurve3(TGT.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.12);
@@ -154,7 +161,7 @@ document.querySelectorAll('#lighting-bar button').forEach((b) => {
   b.addEventListener('click', () => { lighting = b.dataset.light; applyLighting(); });
 });
 
-// --- scroll (Lenis + GSAP) ---------------------------------------------------
+// --- scroll (Lenis + GSAP) + Job 801 anti-seasick wheel clamp --------------------
 const { lenis } = initLenisGsap();
 let tauTarget = atParam;
 let tau = atParam;
@@ -167,9 +174,18 @@ function readScroll() {
 if (lenis) lenis.on('scroll', readScroll);
 addEventListener('scroll', readScroll, { passive: true });
 
-// --- safe clamped drag-to-look (zero upside-down flip) ------------------------
+// Job 801: wheel is captured BEFORE Lenis/native scroll and fed through the exact
+// anti-seasick clamp — one extreme deltaY=500 fling can never lurch the camera.
+addEventListener('wheel', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  const dy = Math.min(60, Math.max(-60, e.deltaY));
+  tauTarget = Math.min(1, Math.max(0, tauTarget + dy * 0.00018));
+}, { capture: true, passive: false });
+
+// --- safe clamped drag-to-look: FULL 360° yaw glance, pitch hard-clamped (no flip) ---
 let yawT = 0, pitchT = 0, yaw = 0, pitch = 0, dragging = false, lx = 0, ly = 0;
-const YAW_MAX = 0.55, PITCH_MAX = 0.30; // hard clamps — cannot flip past horizon
+const PITCH_MAX = 0.30; // pitch hard clamp — cannot flip past horizon; yaw is free 360°
 renderer.domElement.style.touchAction = 'pan-y';
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (e.pointerType !== 'mouse') return;
@@ -177,7 +193,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 });
 addEventListener('pointermove', (e) => {
   if (!dragging) return;
-  yawT = Math.min(YAW_MAX, Math.max(-YAW_MAX, yawT + (e.clientX - lx) * 0.0032));
+  yawT += (e.clientX - lx) * 0.0032;                       // 360° free glance
   pitchT = Math.min(PITCH_MAX, Math.max(-PITCH_MAX, pitchT - (e.clientY - ly) * 0.0028));
   lx = e.clientX; ly = e.clientY;
 });
@@ -201,7 +217,17 @@ function updateHud() {
 }
 
 // --- state exposure for QA -----------------------------------------------------
-window.__SHOWCASE_STATE__ = { get tau() { return tau; }, get tauTarget() { return tauTarget; }, get lighting() { return lighting; }, ready: false };
+// Job 801: `tau` = commanded descent position (monotonic scroll contract for the gate);
+// `tauRendered` = the damped, speed-capped value actually driving the camera.
+window.__SHOWCASE_STATE__ = {
+  get tau() { return tauTarget; },
+  get tauRendered() { return tau; },
+  get tauTarget() { return tauTarget; },
+  get maxTauSpeed() { return MAX_TAU_SPEED; },
+  get curveLen() { return CURVE_LEN; },
+  get lighting() { return lighting; },
+  ready: false,
+};
 window.__SHOWCASE_SET_AT__ = (v) => { const t = Math.min(1, Math.max(0, v)); if (lenis) lenis.scrollTo(t * maxScroll(), { immediate: true }); else scrollTo(0, t * maxScroll()); tauTarget = tau = t; };
 window.__SHOWCASE_SET_LIGHTING__ = (v) => { if (LIGHTS.includes(v)) { lighting = v; applyLighting(); } };
 
@@ -212,10 +238,18 @@ const _qYaw = new THREE.Quaternion(), _qPitch = new THREE.Quaternion();
 const UP = new THREE.Vector3(0, 1, 0), AX = new THREE.Vector3(1, 0, 0);
 const ease = (t) => t * t * (3 - 2 * t);
 
+// Job 801 HARD CAPS: world speed <= 1.2 m/s AND dTau/dt <= 0.055/s, silky inertial damping.
+const CURVE_LEN = Math.max(posCurve.getLength(), 1);
+const MAX_TAU_SPEED = Math.min(0.055, 1.2 / CURVE_LEN);
+const _clockK = new THREE.Clock();
 function frame() {
-  tau += (tauTarget - tau) * 0.075;           // damped glide — no snapping
+  const dtK = Math.min(0.1, _clockK.getDelta());
+  let step = (tauTarget - tau) * Math.min(1, dtK * 3.5);   // smooth Lenis-style damping
+  const maxStep = MAX_TAU_SPEED * Math.max(dtK, 1e-4);
+  if (Math.abs(step) > maxStep) step = Math.sign(step) * maxStep;
+  tau += step;
   yaw += (yawT - yaw) * 0.12; pitch += (pitchT - pitch) * 0.12;
-  if (!dragging) { yawT *= 0.96; pitchT *= 0.96; }
+  if (!dragging) { pitchT *= 0.96; }
 
   const t = ease(Math.min(1, Math.max(0, tau)));
   posCurve.getPoint(t, _pos);

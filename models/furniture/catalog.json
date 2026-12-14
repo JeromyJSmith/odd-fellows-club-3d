@@ -475,5 +475,33 @@
     "standing_capacity": 0,
     "allow_on_stage": false,
     "scale_mode": "locked"
+  },
+  {
+    "sku": "camera_360_rig",
+    "label": "360\u00b0 VR Camera on Carbon Tripod",
+    "category": "production",
+    "glb": "/models/furniture/camera_360_rig.glb",
+    "shape": "circle",
+    "width_m": 0.65,
+    "depth_m": 0.65,
+    "height_m": 2.1,
+    "seated_capacity": 0,
+    "standing_capacity": 0,
+    "allow_on_stage": true,
+    "scale_mode": "locked"
+  },
+  {
+    "sku": "volumetric_cam_ring",
+    "label": "4DGS Volumetric Multi-Camera Stage Arc",
+    "category": "stage",
+    "glb": "/models/furniture/volumetric_cam_ring.glb",
+    "shape": "rect",
+    "width_m": 2.8,
+    "depth_m": 1.1,
+    "height_m": 2.35,
+    "seated_capacity": 0,
+    "standing_capacity": 0,
+    "allow_on_stage": true,
+    "scale_mode": "resizable"
   }
 ]

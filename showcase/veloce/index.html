@@ -72,24 +72,26 @@
 
 <script type="module">
 import * as THREE from 'three';
-import { texUrl, mountStyleSwitcher, initLenisGsap } from '../shared/showcase_core.js';
+import { photoUrl, mountStyleSwitcher, initLenisGsap } from '../shared/showcase_core.js';
 
 // ---------------------------------------------------------------------------
 // Veloce Privé-inspired dark luxury editorial screening gallery (MIT clean rework).
 // Five wall-mounted rooms; scroll or click dollies the camera down a dark corridor.
 // ---------------------------------------------------------------------------
 
+// Job 801: REAL curated Odd Fellows venue photography (scenes/showcase/photos/*.jpg)
+// replaces every placeholder procedural frame.
 const ROOMS = [
-  { num: 'I',   title: 'Pearl St Facade',        tex: 'ext_storefront_fascia.png', extra: 'ext_blade_sign.png',
+  { num: 'I',   title: 'Pearl St Facade',          photo: 'exterior_pearl.jpg', extra: 'grand_hall_rear.jpg',
     cap: 'Cream fascia, dark steel lintel and the carved IO 1899 OF pediment above the recessed arcade doors of 1543 Pearl St.' },
-  { num: 'II',  title: 'Stained Glass East Light', tex: 'stained_glass_1.png', extra: 'stained_glass_2.png',
-    cap: 'Four glowing arched windows on the East 16th St wall pour coloured light across the billiards floor below.' },
-  { num: 'III', title: 'Billiards · Pearl & Sky', tex: 'billiards_pearl_sky.png', extra: null,
+  { num: 'II',  title: 'Grand Hall Stained Glass', photo: 'grand_hall_glass.jpg', extra: 'grand_hall_cove.jpg',
+    cap: 'Four glowing arched stained-glass windows on the East 16th St wall — single-wall glazing lit from both sides.' },
+  { num: 'III', title: 'Billiards · Pearl & Sky',  photo: 'billiards_lounge.jpg', extra: null,
     cap: 'Three covered nine-foot tables beneath twelve bowl pendants — the second-floor lounge after hours.' },
-  { num: 'IV',  title: 'Sky Lounge Mountain Art', tex: 'sky_lounge_mountain_art.png', extra: null,
+  { num: 'IV',  title: 'Sky Lounge Arches',        photo: 'sky_lounge.jpg', extra: null,
     cap: 'Third-floor sky lounge: Pearl arches framing the Flatirons, mountain art and quiet gala light.' },
-  { num: 'V',   title: 'Sundance Poster Gala',    tex: 'sky_lounge_poster.png', extra: null,
-    cap: 'The IMAGINARIUM Sundance Pass poster — gold leaf on slate, reserved for founders and friends.' },
+  { num: 'V',   title: 'Grand Hall Rear & Cove',   photo: 'grand_hall_rear.jpg', extra: 'grand_hall_cove.jpg',
+    cap: 'Stage dais, balcony gallery and the layered/stepped octagonal coved roof rising to ~30 ft.' },
 ];
 const SPACING = 26;
 
@@ -118,14 +120,50 @@ manager.onLoad = () => { loadedAll = true; };
 manager.onError = (u) => console.warn('[veloce] texture failed:', u);
 const tl = new THREE.TextureLoader(manager);
 function photoTex(name) {
-  const t = tl.load(texUrl(name));
+  const t = tl.load(photoUrl(name));
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return t;
 }
 
+// Job 801: animated Sundance screening / live-improv projection canvas wall.
+const projCanvas = document.createElement('canvas');
+projCanvas.width = 640; projCanvas.height = 360;
+const projCtx = projCanvas.getContext('2d');
+const projTex = new THREE.CanvasTexture(projCanvas);
+projTex.colorSpace = THREE.SRGBColorSpace;
+function drawProjection(tSec) {
+  const g = projCtx, W = 640, H = 360;
+  g.fillStyle = '#05070c'; g.fillRect(0, 0, W, H);
+  // rolling colour fields (screening reel feel)
+  for (let i = 0; i < 5; i++) {
+    const y = ((tSec * 26 + i * 90) % (H + 120)) - 60;
+    const grad = g.createLinearGradient(0, y, W, y + 60);
+    grad.addColorStop(0, 'rgba(201,162,39,0)');
+    grad.addColorStop(0.5, i % 2 ? 'rgba(201,162,39,.20)' : 'rgba(159,208,245,.14)');
+    grad.addColorStop(1, 'rgba(201,162,39,0)');
+    g.fillStyle = grad; g.fillRect(0, y, W, 60);
+  }
+  // film grain
+  g.fillStyle = 'rgba(255,255,255,.05)';
+  for (let i = 0; i < 90; i++) g.fillRect(Math.random() * W, Math.random() * H, 1.5, 1.5);
+  // marquee
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#e6c65c';
+  g.font = '600 34px Georgia, serif';
+  g.fillText('IMAGINARIUM', W / 2, H / 2 - 26);
+  g.font = '500 17px ui-monospace, monospace';
+  g.fillStyle = 'rgba(236,230,219,.85)';
+  const msg = 'LIVE IMPROV · SUNDANCE SCREENING · 1543 PEARL ST · ';
+  const off = (tSec * 60) % 420;
+  g.fillText(msg + msg, W / 2 - off + 210, H / 2 + 22);
+  g.strokeStyle = 'rgba(201,162,39,.6)'; g.lineWidth = 3;
+  g.strokeRect(14, 14, W - 28, H - 28);
+  projTex.needsUpdate = true;
+}
+
 // --- corridor + rooms ----------------------------------------------------------
-const hallLen = SPACING * (ROOMS.length - 1) + 40;
+const hallLen = SPACING * (ROOMS.length - 1) + 56;   // + projection chamber past Room V
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(hallLen, 30), floorMat);
 floor.rotation.x = -Math.PI / 2; floor.position.x = SPACING * (ROOMS.length - 1) / 2; scene.add(floor);
 const ceil = new THREE.Mesh(new THREE.PlaneGeometry(hallLen, 30), wallMat);
@@ -142,13 +180,13 @@ ROOMS.forEach((room, i) => {
     fin.position.set(x + side * (SPACING / 2 - 3), 3.7, 1.6); scene.add(fin);
   }
 
-  // hero frame
+  // hero frame — real curated venue photograph
   const fw = 7.2, fh = 4.4;
   const border = new THREE.Mesh(new THREE.BoxGeometry(fw + 0.5, fh + 0.5, 0.16), frameMat);
   border.position.set(x, 3.1, -2.92); scene.add(border);
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(fw + 1.6, fh + 1.6), glowMat);
   glow.position.set(x, 3.1, -3.05); scene.add(glow);
-  const photo = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh), new THREE.MeshBasicMaterial({ map: photoTex(room.tex), toneMapped: false }));
+  const photo = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh), new THREE.MeshBasicMaterial({ map: photoTex(room.photo), toneMapped: false }));
   photo.position.set(x, 3.1, -2.82); scene.add(photo);
   frames.push({ glow, photo, x });
 
@@ -168,6 +206,23 @@ ROOMS.forEach((room, i) => {
   wash.position.set(x, 1.2, 1.5); scene.add(wash);
 });
 scene.add(new THREE.AmbientLight(0x1a1712, 2.2));
+
+// Job 801: animated Sundance screening / live-improv projection wall — final chamber.
+{
+  const px = SPACING * (ROOMS.length - 1) + 15;
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(SPACING - 6, 7.4, 0.4), wallMat);
+  backWall.position.set(px, 3.7, -3.2); scene.add(backWall);
+  const pBorder = new THREE.Mesh(new THREE.BoxGeometry(10.6, 6.1, 0.16), frameMat);
+  pBorder.position.set(px, 3.4, -2.92); scene.add(pBorder);
+  const screen = new THREE.Mesh(
+    new THREE.PlaneGeometry(10.0, 5.6),
+    new THREE.MeshBasicMaterial({ map: projTex, toneMapped: false })
+  );
+  screen.position.set(px, 3.4, -2.82); scene.add(screen);
+  const projSpot = new THREE.SpotLight(0xcfe4ff, 260, 26, 0.7, 0.6, 1.6);
+  projSpot.position.set(px, 6.8, 3.4); projSpot.target.position.set(px, 3.2, -2.9);
+  scene.add(projSpot, projSpot.target);
+}
 
 // drifting dust motes for the luxury air
 const dustGeo = new THREE.BufferGeometry();
@@ -230,12 +285,14 @@ const clock = new THREE.Clock();
 function frame() {
   const dt = clock.getDelta();
   f += (fTarget - f) * Math.min(1, dt * 4.2);
-  const x = f * SPACING;
+  // Job 801: dolly spans all five photo rooms AND parks centred on the projection wall
+  const x = (f / (ROOMS.length - 1)) * (SPACING * (ROOMS.length - 1) + 15);
   camera.position.set(x, 1.75 + Math.sin(clock.elapsedTime * 0.4) * 0.05, 7.4);
   camera.lookAt(x + (fTarget - f) * 2.0, 2.9, -2.9);
   const pulse = 0.13 + Math.sin(clock.elapsedTime * 1.7) * 0.05;
   frames.forEach((fr, i) => { fr.glow.material.opacity = pulse + (Math.abs(i - f) < 0.5 ? 0.10 : 0); });
   dust.position.y = Math.sin(clock.elapsedTime * 0.3) * 0.12;
+  if ((frame._pt = (frame._pt || 0) + dt) > 0.08) { frame._pt = 0; drawProjection(clock.elapsedTime); }
   updateHud();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
