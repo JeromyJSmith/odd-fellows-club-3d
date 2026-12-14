@@ -326,6 +326,10 @@ function boxProjectUV(mesh, tileU, tileV = tileU) {
     }
   }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  for (const mm of mats) {
+    if (mm?.map) { mm.map.wrapS = mm.map.wrapT = THREE.RepeatWrapping; mm.map.needsUpdate = true; }
+  }
 }
 
 // Explicit-axis planar UVs (de-indexed first) across the geometry bbox.
@@ -428,10 +432,12 @@ function applyShellTextures() {
       worldXZUV(o, 2.0);
     }
     if (/^step_up_/i.test(o.name || '') && TEX.tile) {
+      TEX.tile.wrapS = TEX.tile.wrapT = THREE.RepeatWrapping;
+      TEX.tile.needsUpdate = true;
       o.material = texturedMat(TEX.tile, { roughness: 0.45 });
-      // Job 503B wave-5 polish: clean metric box-projected UVs @ 0.35 m tile scale —
-      // NO MORE stretched red/white candy-stripes on the Grand Hall risers.
-      boxProjectUV(o, 0.35);
+      // Clean Machine fix: 8x8 tile sheet @ 1.76 m repeat => razor-sharp 0.22 m x 0.22 m square tiles
+      // on both tops & risers (RepeatWrapping prevents ClampToEdge candy-stripes).
+      boxProjectUV(o, 1.76);
     }
   });
   applyMood(currentMood);

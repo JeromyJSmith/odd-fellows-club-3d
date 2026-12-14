@@ -254,16 +254,17 @@ async function buildRoom() {
       worldXZUV(floor, 2.2);
     }
   }
-  // Job 503B wave-5 polish: deep oxblood walls + muted olive-sage rail band (photo audit row 2).
+  // Clean Machine photo-audit polish: authentic deep oxblood-burgundy lower walls
+  // (wall_*_band_*) + muted olive-sage upper walls (sage_band_*), keeping cream picture rails crisp.
   roomRoot.traverse((o) => {
     if (!o.isMesh) return;
     const n = o.name || '';
-    if (/^wall_(east|west|north|south|interior)/i.test(n) && !/band|print|glass|pane|window/i.test(n)) {
+    if (/^wall_(east|west|north|south)_band_[12]$/i.test(n)) {
       const mats = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of mats) if (m && m.color) m.color.set(0x5a1e1e);
-    } else if (/(_band_[12]$|^picture_rail_|^chair_rail_|^dado$|^rail_band|^wainscot_cap)/i.test(n)) {
+      for (const m of mats) if (m && m.color) { m.color.set(0x521d1d); m.roughness = 0.72; }
+    } else if (/^sage_band_(east|west|north|south)_[12]$/i.test(n)) {
       const mats = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of mats) if (m && m.color) m.color.set(0x6b7a5a);
+      for (const m of mats) if (m && m.color) { m.color.set(0x56634b); m.roughness = 0.78; }
     }
   });
   // crisp transparent architectural glass on the open-aperture window panes

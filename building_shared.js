@@ -85,7 +85,7 @@ export async function applySkyLoungeFinishes(roomRoot, manifest) {
     const tex = await loadTex(texURL('hardwood_floor.png'));
     if (tex) {
       tex.colorSpace = THREE.SRGBColorSpace;
-      floor.material = new THREE.MeshStandardMaterial({ map: tex, color: 0xffecd2, roughness: 0.30, metalness: 0.04 });
+      floor.material = new THREE.MeshStandardMaterial({ map: tex, color: 0xf5d4a6, roughness: 0.32, metalness: 0.04 });
       worldXZUV(floor, 2.2);
     }
   }
@@ -320,17 +320,17 @@ export async function applyBilliardsFinishes(roomRoot, manifest, opts = {}) {
       worldXZUV(floor, 2.2);
     }
   }
-  // Job 503B wave-5 polish (photo audit row 2): deepen the lounge walls to authentic
-  // oxblood/maroon with a muted olive-sage picture-rail band — NOT salmon-red + mint.
+  // Clean Machine photo-audit polish: authentic deep oxblood-burgundy lower walls
+  // (wall_*_band_*) + muted olive-sage upper walls (sage_band_*), keeping cream picture rails crisp.
   roomRoot.traverse((o) => {
     if (!o.isMesh) return;
     const n = o.name || '';
-    if (/^wall_(east|west|north|south|interior|plaster|brick)/i.test(n) && !/band|print|glass|pane|window/i.test(n)) {
+    if (/^wall_(east|west|north|south)_band_[12]$/i.test(n)) {
       const mats = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of mats) if (m && m.color) m.color.set(0x5a1e1e);   // deep oxblood maroon
-    } else if (/(_band_[12]$|^picture_rail_|^chair_rail_|^dado$|^rail_band|^wainscot_cap)/i.test(n)) {
+      for (const m of mats) if (m && m.color) { m.color.set(0x521d1d); m.roughness = 0.72; }   // deep oxblood burgundy
+    } else if (/^sage_band_(east|west|north|south)_[12]$/i.test(n)) {
       const mats = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of mats) if (m && m.color) m.color.set(0x6b7a5a);   // muted olive-sage band
+      for (const m of mats) if (m && m.color) { m.color.set(0x56634b); m.roughness = 0.78; }   // muted olive-sage
     }
   });
   roomRoot.traverse((o) => {
