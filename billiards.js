@@ -161,16 +161,28 @@ async function loadManifest() {
   } catch { /* graceful */ }
 }
 function rootBaseFromLocation() {
-  const i = location.pathname.indexOf('./');
-  return i >= 0 ? location.origin + location.pathname.slice(0, i) + '/' : '/';
+  const marker = '/scenes/' + 'viewer/';
+  const i = location.pathname.indexOf(marker);
+  if (i >= 0) return location.origin + location.pathname.slice(0, i) + '/';
+  const dir = location.pathname.endsWith('/') ? location.pathname : location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);
+  return location.origin + dir;
 }
 async function resolveAsset(rootRelPath) {
-  const cands = [new URL('../../' + rootRelPath, import.meta.url).href];
+  const rel = String(rootRelPath || '').replace(/^\/+/, '');
+  const cands = [];
+  const push = (u) => { if (u && !cands.includes(u)) cands.push(u); };
   if (MANIFEST?.models) {
-    const hit = MANIFEST.models.find((m) => m.endsWith('/' + rootRelPath));
-    if (hit) cands.push(rootBaseFromLocation() + hit.slice(1));
+    const hit = MANIFEST.models.find((m) => m.endsWith('/' + rel) || m === './' + rel || m === rel);
+    if (hit) {
+      push(hit.startsWith('./') || hit.startsWith('../')
+        ? new URL(hit, import.meta.url).href
+        : new URL(hit, location.origin).href);
+    }
   }
-  cands.push('/' + rootRelPath);
+  push(new URL('./' + rel, import.meta.url).href);
+  if (location.pathname.includes('/scenes/' + 'viewer/')) {
+    push(new URL('../../' + rel, import.meta.url).href);
+  }
   for (const u of cands) {
     try { const r = await fetch(u, { cache: 'no-cache' }); if (r.ok) return { url: u, buf: await r.arrayBuffer() }; } catch {}
   }

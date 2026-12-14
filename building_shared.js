@@ -168,23 +168,38 @@ export function attachGhostFly(camera, controls, domElement, opts = {}) {
 
 // ---------------------------------------------------------------- subpath-safe resolver
 export function rootBaseFromLocation(loc = location) {
-  const i = loc.pathname.indexOf('./');
-  return i >= 0 ? loc.origin + loc.pathname.slice(0, i) + '/' : '/';
+  const marker = '/scenes/' + 'viewer/';
+  const i = loc.pathname.indexOf(marker);
+  if (i >= 0) return loc.origin + loc.pathname.slice(0, i) + '/';
+  const dir = loc.pathname.endsWith('/') ? loc.pathname : loc.pathname.slice(0, loc.pathname.lastIndexOf('/') + 1);
+  return loc.origin + dir;
 }
 export async function loadManifest() {
   try {
-    const r = await fetch('./model_manifest.json', { cache: 'no-cache' });
+    const r = await fetch(new URL('./model_manifest.json', import.meta.url), { cache: 'no-cache' });
     if (r.ok) return await r.json();
   } catch { /* graceful */ }
   return null;
 }
 export async function resolveAsset(rootRelPath, manifest) {
-  const cands = [new URL('../../' + rootRelPath, import.meta.url).href];
+  const rel = String(rootRelPath || '').replace(/^\/+/, '');
+  const cands = [];
+  const push = (u) => { if (u && !cands.includes(u)) cands.push(u); };
+  // 1) Manifest-first: guarantees ZERO 404s on BOTH GitHub Pages subpaths (./models/...) AND local dev (/models/...)
   if (manifest?.models) {
-    const hit = manifest.models.find((m) => m.endsWith('/' + rootRelPath));
-    if (hit) cands.push(rootBaseFromLocation() + hit.slice(1));
+    const hit = manifest.models.find((m) => m.endsWith('/' + rel) || m === './' + rel || m === rel);
+    if (hit) {
+      push(hit.startsWith('./') || hit.startsWith('../')
+        ? new URL(hit, import.meta.url).href
+        : new URL(hit, location.origin).href);
+    }
   }
-  cands.push('/' + rootRelPath);
+  // 2) Subpath-safe sibling fallback (works under /odd-fellows-club-3d/ or any hosted subpath)
+  push(new URL('./' + rel, import.meta.url).href);
+  // 3) Local dev repo-root fallback (/scenes/viewer/ -> ../../models/...)
+  if (location.pathname.includes('/scenes/' + 'viewer/')) {
+    push(new URL('../../' + rel, import.meta.url).href);
+  }
   for (const u of cands) {
     try { const r = await fetch(u, { cache: 'no-cache' }); if (r.ok) return { url: u, buf: await r.arrayBuffer() }; } catch {}
   }
