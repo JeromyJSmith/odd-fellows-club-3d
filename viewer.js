@@ -2,14 +2,16 @@
 // Zero build step: plain ES module against vendored Three.js r170 (see index.html importmap).
 // Y-up metres per research/master-plan.md §2.2: X ±7.93 (stage -X / rear +X),
 // Z ±5.04 (stained glass -Z / balcony +Z), Y 0 floor .. ~5.57 ceiling vault.
-// Exterior Staging Yard pad lives outside the +Z wall at Z [5.8, 14.2], Y = -0.02.
+// Job 503 Wave 5: 6 distinct labeled WEST GROUND staging pallets at Y=-4.30 (ground level),
+// X[-10.5,+22.3] Z[14.50,34.70] — 4.15 m clear WEST of the west masonry & NW tower (Z=+10.35).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
   MODES, EXTERIOR_REL, BILLIARDS_REL, BILLIARDS_NEST, SKY_LOUNGE_REL, SKY_LOUNGE_NEST, UNIFIED_INVERSE,
+  WRAP_STAIRCASE_REL, FLOOR2_BATHS_REL, FLOOR3_KITCHEN_REL, hideDuplicateGlazing, DUP_GLAZING_SHELL_RE,
   exteriorVis, roomsVis, setExteriorGroups, makeXRayController, makeShellCeilingToggle,
-  applyBilliardsFinishes, applySkyLoungeFinishes, attachGhostFly, createGuidedTour, loadGLB, loadTex as loadTexShared, texURL,
+  applyBilliardsFinishes, applySkyLoungeFinishes, attachGhostFly, applyCalmControls, loadGLB, loadTex as loadTexShared, texURL,
 } from './building_shared.js';
 
 const $ = (s) => document.querySelector(s);
@@ -21,6 +23,41 @@ const warn = (t) => { bannerEl.style.display = 'block'; bannerEl.textContent = t
 const q = new URLSearchParams(location.search);
 const MODE = window.__VIEWER_MODE__ || 'webgl';
 const FT = 0.3048;   // metres per foot
+
+// ---------------------------------------------------------------- Wave 5 collaboration state (Job 503)
+// Sundance nights + crew roles + localStorage persistence for calendar signups and spatial
+// Role/Task pins. Custom props serialize inside layout items (sku 'custom_prop_standee').
+const SUNDANCE_NIGHTS = [
+  { id: 'thu', short: 'THU', label: 'Thu · Opening Night' },
+  { id: 'fri', short: 'FRI', label: 'Fri · Live Music & Improv' },
+  { id: 'sat', short: 'SAT', label: 'Sat · Theater Showcase' },
+  { id: 'sun', short: 'SUN', label: 'Sun · Acoustic & Story Night' },
+  { id: 'mon', short: 'MON', label: 'Mon · Closing Jam' },
+];
+const CREW_ROLES = ['Performers/Cast', 'Stage/Sound/Lights', 'Experience Booth Host', 'Hospitality/Bar', 'Setup/Cleanup'];
+const ROLE_CAPACITY = { 'Performers/Cast': 12, 'Stage/Sound/Lights': 8, 'Experience Booth Host': 6, 'Hospitality/Bar': 6, 'Setup/Cleanup': 10 };
+const ROLE_COLORS = { 'Performers/Cast': '#fbbf24', 'Stage/Sound/Lights': '#7dd3fc', 'Experience Booth Host': '#fb7185', 'Hospitality/Bar': '#34d399', 'Setup/Cleanup': '#a78bfa' };
+const TASK_PRIORITY_COLORS = { High: '#ff2d55', Medium: '#fbbf24', Low: '#34d399' };
+const WAVE5_KEY = 'ofc_wave5_state_v1';
+// claim: { id, kind:'signup'|'role', name, role, night, note?, pos?:[x,y,z] }
+// task:  { id, title, assignee, priority, status:'Open'|'In Progress'|'Done', night, pos:[x,y,z] }
+let wave5State = { activeNight: 0, claims: [], taskPins: [] };
+let wave5UiReady = false;   // flipped true once the Wave-5 3D/UI layer has booted
+let calReady = false;       // giant north calendar canvas texture ready
+try {
+  const j = JSON.parse(localStorage.getItem(WAVE5_KEY) || 'null');
+  if (j && typeof j === 'object') {
+    wave5State = {
+      activeNight: j.activeNight | 0,
+      claims: Array.isArray(j.claims) ? j.claims : [],
+      taskPins: Array.isArray(j.taskPins) ? j.taskPins : [],
+    };
+  }
+} catch { /* fresh state */ }
+function saveWave5() { try { localStorage.setItem(WAVE5_KEY, JSON.stringify(wave5State)); } catch { /* private mode */ } }
+function countClaims(nightId, role) { return wave5State.claims.filter((c) => c.night === nightId && c.role === role).length; }
+const uid = () => 'w5_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
 // ---------------------------------------------------------------- renderer
 let renderer = null;
@@ -45,12 +82,20 @@ $('#app').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xcfd8e3);
 const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 400);
-camera.position.set(13, 11, 21);
+// Job 503B P0: opens STILL on the SE Pearl & 16th Hero Shot of the FULL 1899 Building.
+camera.position.set(37.8, 5.4, -15.5);
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
-controls.dampingFactor = 0.08;
-controls.maxPolarAngle = Math.PI;          // smooth full 360° exterior inspection
-controls.target.set(0, 1.0, 4.2);
+// HARD POLAR CLAMP & CALM DAMPED CONTROLS — NEVER dives below floor or flips upside down.
+camera.up.set(0, 1, 0);
+applyCalmControls(controls, camera);      // minPolar 0.15 · maxPolar π*0.485 (<=1.55) · damping 0.08
+controls.target.set(13.0, 2.2, 2.435);
+// Job 503B: default NORMAL-HUMAN-PROOF mode = smooth scroll-along-path rail walkthrough.
+let navMode = 'rail';                      // 'rail' (default) | 'free'
+let walkPref = true;                       // WASD walk-through-walls gate (only honored in free mode)
+// Edge-drawer + pop-out sync state (declared early: select() during boot may open a drawer)
+const DRAWER_SIDES = ['left', 'right', 'top', 'bottom'];
+const poppedSides = new Set();
+let uiSync = null;
 
 // ---------------------------------------------------------------- light rig
 const hemi = new THREE.HemisphereLight(0xffffff, 0x8a7a66, 0.9);
@@ -153,13 +198,14 @@ function setWireframe(on) {
 }
 
 const PRESETS = [
-  // Iso Cutaway frames BOTH the hall and the full bright staging yard behind it.
-  { name: 'Iso Cutaway', key: 'iso_cutaway', pos: [18.0, 20.5, 34.5], tgt: [0, 0.6, 10.0], ceil: true },   // reframed for 4-row mat
+  // Iso Cutaway frames BOTH the full building AND the entire grounded West Ground Pallet field (Job 503 P0).
+  { name: 'Iso Cutaway', key: 'iso_cutaway', pos: [24.0, 22.0, 46.0], tgt: [6.0, -1.0, 16.0], ceil: true },
   // camera INSIDE the hall on the balcony side (+Z), looking at the glazing wall (-Z)
   { name: 'Stained-Glass Wall', key: 'stained_glass', pos: [0, 2.2, 3.8], tgt: [0, 2.5, -5.0], ceil: false },
   { name: 'Stage Diagonal', key: 'stage_diagonal', pos: [6.8, 2.2, 3.6], tgt: [-6.5, 1.6, -0.5], ceil: false },
   { name: 'Rear Reverse', key: 'rear_reverse', pos: [-6.8, 2.0, 0.6], tgt: [7.9, 2.2, 0], ceil: false },
-  { name: 'Top-Down Floorplan', key: 'top_down', pos: [0, 46.5, 10.0], tgt: [0, 0, 10.0], ceil: true },     // reframed for 4-row mat
+  // Top-Down Architectural Cutaway — Jero's critique angle: full building + all 6 West pallets, zero clipping
+  { name: 'Top-Down Plan', key: 'top_down', pos: [6.0, 56.0, 15.0], tgt: [6.0, -1.0, 15.0], ceil: true },
   // ---- Wave 4 hero cameras for the unified 1899 building (+3.75 m Y shift: UNIFIED_INVERSE.pos.y=-4.30)
   { name: 'Pearl St Facade', key: 'pearl_front', pos: [41.0, 2.5, 2.42], tgt: [22.0, 2.9, 2.42], ceil: null },
   { name: 'Pearl & 16th Corner', key: 'se_corner', pos: [36.5, 6.2, -20.08], tgt: [9.0, 2.5, 2.42], ceil: null },
@@ -173,10 +219,19 @@ const PRESETS = [
   { name: 'Sky Lounge Interior', key: 'sky_lounge_photo', pos: [13.4, 5.5, 0.0], tgt: [20.2, 5.2, 8.9], ceil: null },
   { name: 'Pearl St Storefront', key: 'pearl_storefront', pos: [32.4, -2.45, 5.42], tgt: [21.0, -2.55, 2.42], ceil: null },
   { name: 'Pediment & IO 1899 OF', key: 'pediment_closeup', pos: [29.6, 9.4, 3.82], tgt: [22.4, 10.32, 2.42], ceil: null },
+  // ---- Wave 5 (Job 503) 1-click Building View buttons for the new nested interiors
+  { name: 'F3 Kitchen & West Nooks', key: 'f3_kitchen_west_nooks', pos: [15.5, 6.4, 13.5], tgt: [4.0, 4.6, 1.5], ceil: null },
+  { name: 'Wrap Staircase & F2 Baths', key: 'wrap_staircase_f2_baths', pos: [15.0, 2.9, 13.0], tgt: [4.0, 1.2, 1.0], ceil: null },
+  // ---- Wave 5 QA cameras: West Ground Pallet field + Giant North Sundance Calendar wall
+  { name: 'West Pallets Overview', key: 'west_pallets', pos: [6.0, 18.0, 42.0], tgt: [6.0, -4.1, 23.5], ceil: null },
+  { name: 'North Sundance Calendar', key: 'north_calendar', pos: [6.0, 10.5, 14.0], tgt: [-22.5, 9.5, 2.4], ceil: null },
 ];
 function applyPreset(i) {
   const p = PRESETS[i];
   if (!p) return;
+  // Job 503B fix: ANY manual camera jump cleanly switches to Free Explore so the rail
+  // never fights ?camera= / preset buttons / quick jumps.
+  if (navMode !== 'free') setNavMode('free');
   camKey = p.key;
   if (Math.abs(camera.fov - 50) > 0.05) { camera.fov = 50; camera.updateProjectionMatrix(); }
   camera.position.set(...p.pos);
@@ -365,7 +420,9 @@ function applyShellTextures() {
     }
     if (/^step_up_/i.test(o.name || '') && TEX.tile) {
       o.material = texturedMat(TEX.tile, { roughness: 0.45 });
-      worldXZUV(o, 0.61);   // 2× 12" tiles per repeat
+      // Job 503B wave-5 polish: clean metric box-projected UVs @ 0.35 m tile scale —
+      // NO MORE stretched red/white candy-stripes on the Grand Hall risers.
+      boxProjectUV(o, 0.35);
     }
   });
   applyMood(currentMood);
@@ -376,9 +433,11 @@ function applyShellTextures() {
 // nested TRUE 1:1 @ [0,4.25,11.355] + grounded Pearl St & 16th St sidewalk context, mounted with
 // the EXACT inverse of SHELL_POS=[2.42,8.05,-7.00] / SHELL_ROT_Y=-π/2 so shell.glb stays at
 // identity [0,0,0] and ALL layout presets / drag-rotate-resize / Gate G5 remain 100% intact.
-const BUILDING_STATS = { exterior_loaded: false, shell_nested: false, billiards_nested: false, sky_lounge_nested: false, mode: 'floor3', errors: [] };
+const BUILDING_STATS = { exterior_loaded: false, shell_nested: false, billiards_nested: false, sky_lounge_nested: false,
+  wrap_staircase_nested: false, f2_baths_nested: false, f3_kitchen_nested: false, mode: 'floor3', errors: [] };
 window.__VIEWER_BUILDING__ = BUILDING_STATS;
 let unifiedBuildingGroup = null, exteriorRoot = null, billiardsRoot = null, skyLoungeRoot = null;
+let wrapStaircaseRoot = null, floor2BathsRoot = null, floor3KitchenRoot = null;
 let billiardsApi = null, skyLoungeApi = null, xrayCtlExt = null;
 let currentMode = 'floor3', daylightOn = false, camKey = null;
 let bannerPlane = null;
@@ -409,6 +468,10 @@ function updateCeilingPolicy() {
   if (skyLoungeApi) {
     skyLoungeApi.setCeilingHidden(rv.hideCeilings);
   }
+  // Job 503B fix: Wave-5 nested interiors also drop their ceilings in cutaway modes so the
+  // Floor-3 Catering Kitchen & Green Rooms / F2 Baths read cleanly from Top-Down.
+  floor3KitchenRoot?.traverse((o) => { if (/ceiling/i.test(o.name || '')) o.visible = !rv.hideCeilings; });
+  floor2BathsRoot?.traverse((o) => { if (/ceiling/i.test(o.name || '')) o.visible = !rv.hideCeilings; });
 }
 
 // Grounded street context ONLY (sidewalk level) — permanent no-floating-billboards rule.
@@ -737,6 +800,9 @@ async function loadUnifiedBuilding() {
         billiardsRoot.scale.set(...BILLIARDS_NEST.scale);
         unifiedBuildingGroup.add(billiardsRoot);
         billiardsApi = await applyBilliardsFinishes(billiardsRoot, MAN);
+        // Job 503 P0: kill duplicate inner glazing — the SINGLE glossy sky-blue exterior facade
+        // glass serves both sides (IOOF seal decal stays visible on Pearl Window #2).
+        hideDuplicateGlazing(billiardsRoot);
         // extra warm interior PointLights so the lounge reads warm through the F2 glass
         for (const [lx, lz] of [[-4.2, 0.4], [4.2, 0.4]]) {
           const pl = new THREE.PointLight(0xffe9c4, 10, 13, 1.6);
@@ -759,14 +825,47 @@ async function loadUnifiedBuilding() {
           skyLoungeRoot.scale.set(...SKY_LOUNGE_NEST.scale);
           unifiedBuildingGroup.add(skyLoungeRoot);
           skyLoungeApi = await applySkyLoungeFinishes(skyLoungeRoot, MAN);
+          // Job 503 P0: hide duplicate inner arch panes (single exterior sg_glass serves both sides)
+          hideDuplicateGlazing(skyLoungeRoot);
           BUILDING_STATS.sky_lounge_nested = true;
         } else {
           warn('sky_lounge.glb not landed yet (t2g pending) — Floor 3 South stays open deck');
         }
       } catch (e) { BUILDING_STATS.errors.push('sky lounge parse: ' + (e?.message || e)); }
     } catch (e) { BUILDING_STATS.errors.push('billiards parse: ' + (e?.message || e)); }
-    // EXACT inverse of SHELL_POS=[2.42,8.05,-7.00] / SHELL_ROT_Y=-π/2:
-    // building-frame (2.42, 8.05, -7.00) → Shell (0,0,0) with 0.000 m error.
+    // ---- Wave 5 (Job 503): nested interiors INSIDE exteriorRoot @ [0,0,0] rotY=0 scale=[1,1,1].
+    // Skip gracefully with ZERO errors while t2g has not landed a GLB yet.
+    const mountWave5 = async (rel, name, statKey, warmLights) => {
+      try {
+        // Job 503: manifest-gate BEFORE any fetch probe — zero 404 console errors while
+        // t2g has not landed the GLB yet (silent skip; pops in automatically once listed).
+        if (!MODELSET.has('/' + rel)) return null;
+        const g5 = await loadGLB(rel, MAN);
+        if (!g5) return null;                       // t2g pending — stay silent & clean
+        const root = g5.scene;
+        root.name = name;
+        root.userData.nestedRoom = true;            // X-Ray keeps nested rooms SOLID in translucent brick
+        root.position.set(0, 0, 0);
+        root.rotation.y = 0;
+        root.scale.set(1, 1, 1);
+        exteriorRoot.add(root);
+        for (const [lx, ly, lz] of warmLights) {
+          const pl = new THREE.PointLight(0xffe9c4, 12, 14, 1.6);
+          pl.position.set(lx, ly, lz);
+          root.add(pl);
+        }
+        BUILDING_STATS[statKey] = true;
+        return root;
+      } catch (e) { BUILDING_STATS.errors.push(name + ': ' + (e?.message || e)); return null; }
+    };
+    wrapStaircaseRoot = await mountWave5(WRAP_STAIRCASE_REL, 'wrap_staircase_nested', 'wrap_staircase_nested',
+      [[0, 6.5, 0], [3.5, 3.0, 0], [-3.5, 9.5, 0]]);                       // stairwell warm glow
+    floor2BathsRoot = await mountWave5(FLOOR2_BATHS_REL, 'floor2_west_bathrooms_nested', 'f2_baths_nested',
+      [[-4.0, 2.4, 0], [4.0, 2.4, 0]]);                                     // F2 west bathrooms warm light
+    floor3KitchenRoot = await mountWave5(FLOOR3_KITCHEN_REL, 'floor3_west_kitchen_nested', 'f3_kitchen_nested',
+      [[-5.0, 2.6, 0], [0, 2.6, 2.5], [5.0, 2.6, 0], [0, 2.6, -2.5]]);      // kitchen / nooks warm light
+    // EXACT inverse of SHELL_POS=[2.435,4.30,-7.00] / SHELL_ROT_Y=-π/2:
+    // building-frame (2.435, 4.30, -7.00) → Shell (0,0,0) with 0.000 m error.
     unifiedBuildingGroup.position.set(...UNIFIED_INVERSE.pos);
     unifiedBuildingGroup.rotation.y = UNIFIED_INVERSE.rotY;
     scene.add(unifiedBuildingGroup);
@@ -774,8 +873,17 @@ async function loadUnifiedBuilding() {
     await applyExteriorPBR(exteriorRoot);
     exteriorRoot.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
     unifiedBuildingGroup.updateWorldMatrix(true, true);
-    const probe = new THREE.Vector3(2.42, 4.30, -7.0).applyMatrix4(unifiedBuildingGroup.matrixWorld);
+    const probe = new THREE.Vector3(2.435, 4.30, -7.0).applyMatrix4(unifiedBuildingGroup.matrixWorld);
     BUILDING_STATS.transform_error_m = +probe.length().toFixed(4);
+    // Job 503 P0 QA: world-space bbox of the ACTUAL building masonry (exteriorRoot only —
+    // street context planes excluded) so verify_viewer.mjs can assert ZERO pallet intersection.
+    if (exteriorRoot) {
+      const bb = new THREE.Box3().setFromObject(exteriorRoot);
+      if (Number.isFinite(bb.max.z)) {
+        window.__VIEWER_BUILDING_BBOX__ = { min: bb.min.toArray().map((v) => +v.toFixed(3)), max: bb.max.toArray().map((v) => +v.toFixed(3)) };
+        BUILDING_STATS.building_bbox_max_z = +bb.max.z.toFixed(3);
+      }
+    }
     BUILDING_STATS.exterior_loaded = true;
   } catch (e) {
     BUILDING_STATS.errors.push('exterior: ' + (e?.message || e));
@@ -785,12 +893,15 @@ async function loadUnifiedBuilding() {
 function publishStatsSafe() { window.__VIEWER_BUILDING__ = BUILDING_STATS; }
 
 function applyFurnitureModeVisibility() {
-  const pad = scene.getObjectByName('exterior_staging_yard');
-  if (pad) pad.visible = currentMode === 'floor3';
+  // Job 503: the West Ground Pallets + lot apron stay visible in ALL modes (Full Building,
+  // Floor 3, Floor 2, X-Ray) so Jero & the Sundance team can drag / right-click-place gear
+  // into ANY room from the pallets.
+  for (const p of PALLETS) { const m = scene.getObjectByName(`west_pallet_${p.id}`); if (m) m.visible = true; }
+  const apron = scene.getObjectByName('west_lot_apron');
+  if (apron) apron.visible = true;
   for (const it of furnitureRoot.children) {
-    if (currentMode === 'floor3') it.visible = true;                                   // everything active
-    else if (currentMode === 'full' || currentMode === 'xray') it.visible = !isYard(it); // yard parked OFF
-    else it.visible = false;                                                            // floor2: all event gear OFF
+    if (isYard(it)) { it.visible = true; continue; }          // pallet gear always visible outside
+    it.visible = currentMode !== 'floor2';                     // floor2: indoor event gear OFF
   }
 }
 
@@ -804,6 +915,16 @@ function applyMode(mode) {
   if (para) para.visible = currentMode !== 'floor3' && ev.f3;       // keep West parapet bar off Staging Yard Row 1
   if (modelRoot) modelRoot.visible = rv.shell;                     // floor2 drops the Grand Hall shell
   if (skyLoungeRoot) skyLoungeRoot.visible = rv.skyLounge;           // floor2 drops F3 Sky Lounge
+  if (billiardsRoot) billiardsRoot.visible = rv.billiards;           // floor3 drops F2 Billiards
+  if (wrapStaircaseRoot) wrapStaircaseRoot.visible = rv.staircase;   // staircase solid in every cutaway
+  if (floor2BathsRoot) floor2BathsRoot.visible = rv.f2Baths;         // floor3 hides F2 Baths
+  if (floor3KitchenRoot) floor3KitchenRoot.visible = rv.f3Kitchen;   // floor2 hides F3 Kitchen/Rooms
+  // Job 503 P0: Floor 3 cutaway slices the tall brick collar cleanly level with the interior
+  // walls — hide pediment crest/dentils/finials, IOOF plaque frame & classical cornice.
+  exteriorRoot?.traverse((o) => {
+    const n = o.name || '';
+    if (/^(pediment_|iof_plaque|classical_cornice)/.test(n)) o.visible = currentMode !== 'floor3';
+  });
   updateCeilingPolicy();
   if (xrayCtlExt) xrayCtlExt.set(currentMode === 'xray');          // cached ghost-brick clones; clean restore
   applyFurnitureModeVisibility();
@@ -816,81 +937,97 @@ function applyMode(mode) {
 }
 document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => applyMode(b.dataset.mode)));
 
-// Ghost-fly float-through-walls navigation (ON by default) + speed controls + HUD hint
-const ghostFly = attachGhostFly(camera, controls, renderer.domElement, { isItemSelected: () => !!selected });
+// Ghost-fly float-through-walls navigation — calm WASD/Arrow + Space/C, active ONLY when
+// navMode === 'free' (Job 503B P0). The uncapped scroll teleport was removed upstream.
+const ghostFly = attachGhostFly(camera, controls, renderer.domElement, { isItemSelected: () => !!selected, defaultOn: false });
 $('#tg-ghostfly').addEventListener('click', () => {
-  const on = !ghostFly.enabled;
-  ghostFly.setEnabled(on);
-  $('#tg-ghostfly').classList.toggle('on', on);
-  $('#tg-ghostfly').textContent = on ? 'Ghost Fly: ON' : 'Ghost Fly: OFF';
+  walkPref = !walkPref;
+  ghostFly.setEnabled(navMode === 'free' && walkPref);
+  $('#tg-ghostfly').classList.toggle('on', walkPref);
+  $('#tg-ghostfly').textContent = walkPref ? 'Ghost Fly: ON' : 'Ghost Fly: OFF';
 });
 document.querySelectorAll('[data-flyspeed]').forEach((b) => b.addEventListener('click', () => {
   ghostFly.setSpeed(+b.dataset.flyspeed);
   document.querySelectorAll('[data-flyspeed]').forEach((x) => x.classList.toggle('on', x === b));
 }));
 
-// ---------------------------------------------------------------- Exterior Staging Yard
-// Bright architectural studio mat: X [-12,12], Z [6.2,20.8]. Dark gear pops on #dce3ec.
-const YARD = { x0: -12.0, x1: 12.0, z0: 6.2, z1: 24.4, y: -0.02 };   // 4-row bright mat (Job 306)
-// Header banner strips sit cleanly ABOVE each item row (zero overlap).
-const YARD_ROWS = [
-  { strip: [6.50, 7.35], itemZ: 10.25, accent: '#fbbf24', label: 'ROW 1 · RESIZABLE STAGE & RIGS (CLICK TO RESIZE W / D / H)' },
-  { strip: [12.75, 13.55], itemZ: 15.05, accent: '#7dd3fc', label: 'ROW 2 · SOUND & STAGE LIGHTING (1:1 TRUE SCALE · LOCKED)' },
-  { strip: [16.15, 16.95], itemZ: 19.00, accent: '#34d399', label: 'ROW 3 · INSTRUMENTS & EVENT FURNITURE (1:1 TRUE SCALE · LOCKED)' },
-  { strip: [20.65, 21.45], itemZ: 22.85, accent: '#fb7185', label: 'ROW 4 · EXPERIENCE BOOTHS, RESIZABLE FABRICS & 1:1 PEOPLE' },
+// ---------------------------------------------------------------- West Ground Staging Pallets (Job 503 Wave 5)
+// 6 distinct labeled bright architectural ground pallet mats at GROUND LEVEL Y=-4.30 (mat tops
+// -4.29, lot apron -4.325), X[-10.5,+22.3] Z[14.50,34.70] — 4.15 m clear WEST of the outermost
+// west masonry & NW tower (Z=+10.35). ZERO building/tower intersection, ZERO floating.
+const YARD_LINE = 13.5;              // items beyond this Z live on the West Ground Pallets
+const YARD = { y: -4.30 };           // grounded pallet level (Jero stop-the-line: was Y=0 = Floor-2 elevation!)
+const PALLETS = [
+  { id: 1, label: 'PALLET 1 · PRODUCTION & STAGE RIGS',           accent: '#fbbf24', x0: -10.5, x1: 5.0,  z0: 14.50, z1: 20.50 },
+  { id: 2, label: 'PALLET 2 · LIGHTING & DRAPERY',                accent: '#7dd3fc', x0: 6.8,  x1: 22.3, z0: 14.50, z1: 20.50 },
+  { id: 3, label: 'PALLET 3 · MUSICAL INSTRUMENTS & BACKLINE',    accent: '#34d399', x0: -10.5, x1: 5.0,  z0: 22.00, z1: 27.60 },
+  { id: 4, label: 'PALLET 4 · COSTUMES & THEATER / IMPROV PROPS', accent: '#a78bfa', x0: 6.8,  x1: 22.3, z0: 22.00, z1: 27.60 },
+  { id: 5, label: 'PALLET 5 · EXPERIENCE BOOTHS & HOSPITALITY',   accent: '#fb7185', x0: -10.5, x1: 5.0,  z0: 29.10, z1: 34.70 },
+  { id: 6, label: 'PALLET 6 · CAST, PERFORMERS & GUESTS (1:1)',   accent: '#2dd4bf', x0: 6.8,  x1: 22.3, z0: 29.10, z1: 34.70 },
 ];
-function buildYard() {
-  const W = YARD.x1 - YARD.x0, D = YARD.z1 - YARD.z0;
-  const cw = 2048, ch = Math.round((cw * D) / W);  // high-res crisp canvas (square texels)
-  const px = cw / W, py = ch / D;                  // px per metre per axis
+const PALLET_BY_GROUP = { Resizable: 0, Sound: 0, Lights: 1, Instruments: 2, Props: 3, Booths: 4, Furniture: 4, People: 5 };
+function palletForSku(sku) {
+  if (sku === 'custom_prop_standee') return PALLETS[3];
+  return PALLETS[PALLET_BY_GROUP[metaOf(sku)?.group || 'Furniture'] ?? 4];
+}
+const palletMid = (p) => [(p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2];
+
+function buildPalletMat(p) {
+  const W = p.x1 - p.x0, D = p.z1 - p.z0;
+  const cw = 1536, ch = Math.round((cw * D) / W);   // high-res crisp canvas (square texels)
+  const px = cw / W, py = ch / D;
   const cv = document.createElement('canvas');
   cv.width = cw; cv.height = ch;
   const g = cv.getContext('2d');
-  // bright warm-slate studio mat
-  g.fillStyle = '#dce3ec'; g.fillRect(0, 0, cw, ch);
-  // subtle 1 m grid lines
-  g.strokeStyle = '#b6c2d2'; g.lineWidth = 2;
+  g.fillStyle = '#c2cedc'; g.fillRect(0, 0, cw, ch);            // crisp architectural slate-gray mat
+  g.strokeStyle = '#7c8ea6'; g.lineWidth = 2;                    // clearly visible 1 m grid
   for (let x = 0; x <= W; x++) { g.beginPath(); g.moveTo(x * px, 0); g.lineTo(x * px, ch); g.stroke(); }
   for (let z = 0; z <= D; z++) { g.beginPath(); g.moveTo(0, z * py); g.lineTo(cw, z * py); g.stroke(); }
-  // crisp slate border
-  g.strokeStyle = '#64748b'; g.lineWidth = 10;
+  g.strokeStyle = '#334155'; g.lineWidth = 10;                    // crisp dark slate border
   g.strokeRect(5, 5, cw - 10, ch - 10);
-  // dedicated high-contrast header banner strips
+  // distinct colored header bar at the top (building-facing edge) of each pad
+  const hy0 = 0.18 * py, hy1 = 1.02 * py;
+  g.fillStyle = '#1e293b';
+  g.fillRect(24, hy0, cw - 48, hy1 - hy0);
+  g.fillStyle = p.accent;
+  g.font = 'bold 54px ui-monospace, Menlo, monospace';
   g.textBaseline = 'middle';
-  for (const row of YARD_ROWS) {
-    const y0 = (row.strip[0] - YARD.z0) * py, y1 = (row.strip[1] - YARD.z0) * py;
-    g.fillStyle = '#1e293b';
-    g.fillRect(24, y0, cw - 48, y1 - y0);
-    g.fillStyle = row.accent;
-    g.font = 'bold 52px ui-monospace, Menlo, monospace';
-    g.fillText(row.label, 48, (y0 + y1) / 2 + 2);
-  }
+  g.fillText(p.label, 48, (hy0 + hy1) / 2 + 2);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = Math.min(16, renderer.capabilities?.getMaxAnisotropy?.() || 8);
-  const pad = new THREE.Mesh(
-    new THREE.PlaneGeometry(W, D),
+  const pad = new THREE.Mesh(new THREE.PlaneGeometry(W, D),
     new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
   pad.rotation.x = -Math.PI / 2;
-  pad.position.set((YARD.x0 + YARD.x1) / 2, YARD.y, (YARD.z0 + YARD.z1) / 2);
-  pad.name = 'exterior_staging_yard';
+  pad.position.set((p.x0 + p.x1) / 2, -4.29, (p.z0 + p.z1) / 2);  // flat on the lot, 1 cm above apron
+  pad.name = `west_pallet_${p.id}`;
   scene.add(pad);
 }
-buildYard();
+function buildWestPallets() {
+  // extended ground concrete/lot apron under ALL 6 pallets + building forecourt (Y=-4.325,
+  // 5 mm below the sidewalk context planes so nothing z-fights)
+  const ax0 = -13, ax1 = 25, az0 = -25, az1 = 37;
+  const tt = makeGroundCanvas('concrete').clone();
+  tt.repeat.set((ax1 - ax0) / 6, (az1 - az0) / 6);
+  tt.needsUpdate = true;
+  const apron = new THREE.Mesh(new THREE.PlaneGeometry(ax1 - ax0, az1 - az0),
+    new THREE.MeshStandardMaterial({ map: tt, roughness: 0.96, metalness: 0 }));
+  apron.rotation.x = -Math.PI / 2;
+  apron.position.set((ax0 + ax1) / 2, -4.325, (az0 + az1) / 2);
+  apron.name = 'west_lot_apron';
+  scene.add(apron);
+  for (const p of PALLETS) buildPalletMat(p);
+}
+buildWestPallets();
 
-// Dedicated bright overhead studio lighting over the yard — NEVER dimmed by indoor moods.
+// Dedicated bright overhead studio lighting covering X[-11,+23] Z[14.5,35.0] — gentle balanced
+// studio fill ONLY (Jero visual critique: NO blinding point lights washing out the red-brick
+// West wall or the pallet pads). NEVER dimmed by indoor moods.
 {
-  const yardKey = new THREE.DirectionalLight(0xffffff, 1.4);
-  yardKey.position.set(6, 18, 24);
-  yardKey.target.position.set(0, 0, 15.3);         // covers Z 6..24.4 (4-row mat)
+  const yardKey = new THREE.DirectionalLight(0xffffff, 0.6);
+  yardKey.position.set(6, 26, 40);
+  yardKey.target.position.set(6, -4.3, 24.5);
   scene.add(yardKey, yardKey.target);
-  for (const fz of [13.5, 21.5]) {
-    for (const sx of [-6, 6]) {
-      const fill = new THREE.PointLight(0xf8fafc, 28, 32, 1.0);
-      fill.position.set(sx, 9, fz);
-      scene.add(fill);
-    }
-  }
 }
 
 // ---------------------------------------------------------------- furniture / designer
@@ -906,14 +1043,25 @@ const CATALOG_FALLBACK = {
   drum_kit:         { label: 'Drum Kit',        group: 'Instruments', seated: 0, standing: 0, radius: 0.80, scale_mode: 'locked' },
   synth_guitar_rig: { label: 'Synth+Amp',       group: 'Instruments', seated: 0, standing: 1, radius: 0.70, scale_mode: 'locked' },
   // ---- Wave 3B (Job 306): experience booths, resizable fabrics, 1:1 people ----
-  story_booth_compact: { label: 'Story Booth',  group: 'Booths',     seated: 0, standing: 1, radius: 0.95, scale_mode: 'locked', allow_on_stage: false, category: 'booth' },
-  exit_story_kiosk:    { label: 'Exit Kiosk',   group: 'Booths',     seated: 0, standing: 1, radius: 0.55, scale_mode: 'locked', allow_on_stage: false, category: 'booth' },
+  story_booth_compact: { label: 'Share Your Experience Booth',  group: 'Booths',     seated: 0, standing: 1, radius: 0.95, scale_mode: 'locked', allow_on_stage: false, category: 'booth' },
+  exit_story_kiosk:    { label: 'Exit Experience Booth',   group: 'Booths',     seated: 0, standing: 1, radius: 0.55, scale_mode: 'locked', allow_on_stage: false, category: 'booth' },
   fabric_drape_wall:   { label: 'Drape Wall',   group: 'Resizable',  seated: 0, standing: 0, radius: 1.0,  scale_mode: 'resizable', w_ft: 12, d_ft: 0.5, h_ft: 10,  allow_on_stage: true, category: 'experimental' },
   fabric_canopy_swag:  { label: 'Fabric Swag',  group: 'Resizable',  seated: 0, standing: 0, radius: 1.0,  scale_mode: 'resizable', w_ft: 10, d_ft: 3,   h_ft: 2.5, allow_on_stage: true, category: 'experimental' },
   guest_figure_a: { label: 'Guest A',     group: 'People', seated: 0, standing: 1, radius: 0.35, scale_mode: 'locked', allow_on_stage: true, category: 'people' },
   guest_figure_b: { label: 'Guest B',     group: 'People', seated: 0, standing: 1, radius: 0.35, scale_mode: 'locked', allow_on_stage: true, category: 'people' },
   guest_figure_c: { label: 'Guest C',     group: 'People', seated: 0, standing: 1, radius: 0.35, scale_mode: 'locked', allow_on_stage: true, category: 'people' },
   guest_group_3:  { label: 'Social Trio', group: 'People', seated: 0, standing: 3, radius: 0.75, scale_mode: 'locked', allow_on_stage: true, category: 'people' },
+  // ---- Wave 5 (Job 503): Live Audio Mixing Board (1.25 x 0.75 x 1.02 m) + backline/costume/prop SKUs
+  mixing_board:      { label: 'Live Audio Mixing Board', group: 'Sound',       seated: 0, standing: 1, radius: 0.75, scale_mode: 'locked', allow_on_stage: true, category: 'sound' },
+  guitar_on_stand:   { label: 'Guitar on Stand',    group: 'Instruments', seated: 0, standing: 0, radius: 0.45, scale_mode: 'locked', category: 'backline' },
+  mic_stand:         { label: 'Mic Stand',          group: 'Instruments', seated: 0, standing: 0, radius: 0.30, scale_mode: 'locked', category: 'backline' },
+  keyboard_on_stand: { label: 'Keyboard on Stand',  group: 'Instruments', seated: 0, standing: 1, radius: 0.80, scale_mode: 'locked', category: 'backline' },
+  conga_drums:       { label: 'Conga Drums',        group: 'Instruments', seated: 0, standing: 0, radius: 0.45, scale_mode: 'locked', category: 'backline' },
+  percussion_table:  { label: 'Percussion Table',   group: 'Instruments', seated: 0, standing: 0, radius: 0.70, scale_mode: 'locked', category: 'backline' },
+  costume_rack:      { label: 'Costume Rack',       group: 'Props',     seated: 0, standing: 0, radius: 0.90, scale_mode: 'locked', allow_on_stage: false, category: 'props' },
+  prop_trunk:        { label: 'Prop Trunk',         group: 'Props',     seated: 0, standing: 0, radius: 0.70, scale_mode: 'locked', category: 'props' },
+  improv_stools:     { label: 'Improv Stools',      group: 'Props',     seated: 0, standing: 2, radius: 0.60, scale_mode: 'locked', category: 'props' },
+  custom_prop_standee: { label: 'Custom Photo Prop', group: 'Props',    seated: 0, standing: 0, radius: 1.00, scale_mode: 'resizable', w_ft: 3, h_ft: 5, allow_on_stage: true, category: 'props' },
   // resizable experimental rigs
   big_stage_deck:    { label: 'Big Stage Deck',    group: 'Resizable', seated: 0, standing: 0, radius: 1.0, scale_mode: 'resizable', w_ft: 20, d_ft: 12, h_ft: 2 },
   stage_truss_rig:   { label: 'Stage Truss Rig',   group: 'Resizable', seated: 0, standing: 0, radius: 1.0, scale_mode: 'resizable', w_ft: 24, d_ft: 2,  h_ft: 6 },
@@ -988,7 +1136,7 @@ const ADA_R = 1.22;                 // 48" ADA clearance radius
 const DAIS = { x0: -7.55, x1: -5.11, z0: -3.20, z1: 3.20, y: 0.457 };
 const OPEN = { x0: -7.03, x1: 7.03, z0: -4.14, z1: 4.14 };   // inside step-up line
 const OUT = { x0: -7.88, x1: 7.88, z0: -4.99, z1: 4.99 };    // outer wall line
-const YARD_LINE = 5.3;              // items beyond this Z live in the staging yard
+// YARD_LINE (items beyond this Z live on the West Ground Pallets) is defined with the pallets.
 
 const furnitureRoot = new THREE.Group();
 furnitureRoot.name = 'furniture';
@@ -1001,7 +1149,7 @@ const warnRings = [];
 let adaOn = true;
 let snapOn = true;
 const zoneMeshes = [];
-const yardRowCounters = { Resizable: 0, Sound: 0, Lights: 0, Instruments: 0, Furniture: 0 };
+const yardRowCounters = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
 
 function getTemplate(sku) {
   if (!gltfCache.has(sku)) {
@@ -1014,24 +1162,44 @@ function footprintBox(item) { return new THREE.Box3().setFromObject(item); }
 const inDais = (x, z) => x >= DAIS.x0 && x <= DAIS.x1 && z >= DAIS.z0 && z <= DAIS.z1;
 const isYard = (item) => item.position.z > YARD_LINE;
 
-// Row-4 home slots (Job 306): booths / fabrics / people park on the new bright strip.
+// Home slots on the 6 West Ground Pallets (Job 503 Wave 5) — fixed spots first, then a
+// deterministic per-pallet counter grid fallback so sidebar spawns never overlap.
 const HOME_SLOTS = {
-  story_booth_compact: { x: -10.2, z: 22.85 },
-  exit_story_kiosk:    { x: -7.6,  z: 22.85, rot: 90 },
-  fabric_drape_wall:   { x: -3.4,  z: 22.85, rot: 90 },
-  fabric_canopy_swag:  { x: 1.4,   z: 22.85, rot: 90 },
-  guest_figure_a:      { x: 5.0,   z: 22.85 },
-  guest_figure_b:      { x: 6.4,   z: 22.85 },
-  guest_figure_c:      { x: 7.8,   z: 22.85 },
-  guest_group_3:       { x: 10.0,  z: 22.85 },
+  // Pallet 1 · production & stage rigs
+  big_stage_deck:    { x: -6.6, z: 18.05, rot: 90 },
+  stage_truss_rig:   { x: 1.6,  z: 18.60, rot: 90 },
+  projection_screen: { x: -6.2, z: 16.10, rot: 90 },
+  mixing_board:      { x: 2.8,  z: 16.00 },
+  // Pallet 2 · lighting & drapery
+  fabric_drape_wall:  { x: 13.0, z: 19.30, rot: 90 },
+  fabric_canopy_swag: { x: 19.3, z: 19.30, rot: 90 },
+  // Pallet 3 · instruments & backline (Wave 5 SKUs)
+  guitar_on_stand:   { x: -0.8, z: 24.20 },
+  mic_stand:         { x: 0.6,  z: 24.20 },
+  keyboard_on_stand: { x: 2.2,  z: 24.20 },
+  conga_drums:       { x: 3.6,  z: 25.80 },
+  percussion_table:  { x: -9.0, z: 23.60 },
+  // Pallet 4 · costumes & theater/improv props (Wave 5 SKUs)
+  costume_rack: { x: 9.0,  z: 25.80 },
+  prop_trunk:   { x: 11.5, z: 25.80 },
+  improv_stools:{ x: 14.0, z: 25.80 },
+  // Pallet 5 · experience booths & hospitality
+  story_booth_compact: { x: -8.8, z: 32.80 },
+  exit_story_kiosk:    { x: -6.2, z: 32.80, rot: 90 },
+  // Pallet 6 · cast, performers & guests
+  guest_figure_a: { x: 9.5,  z: 32.50 },
+  guest_figure_b: { x: 11.5, z: 32.50 },
+  guest_figure_c: { x: 13.5, z: 32.50 },
+  guest_group_3:  { x: 17.5, z: 32.50 },
 };
 function homeSlot(sku) {
   const fixed = HOME_SLOTS[sku];
   if (fixed) return fixed;
-  const grp = metaOf(sku)?.group || 'Furniture';
-  const row = grp === 'Resizable' ? 0 : (grp === 'Sound' || grp === 'Lights') ? 1 : 2;
-  const n = yardRowCounters[row]++;
-  return { x: -10.2 + (n % 13) * 1.7, z: YARD_ROWS[row].itemZ };
+  const p = palletForSku(sku);
+  const n = (yardRowCounters[p.id] = (yardRowCounters[p.id] || 0) + 1);
+  const cols = Math.max(1, Math.floor((p.x1 - p.x0 - 2.4) / 1.9));
+  const col = (n - 1) % cols, row = Math.floor((n - 1) / cols);
+  return { x: p.x0 + 1.4 + col * 1.9, z: p.z0 + 2.1 + row * 2.1 };
 }
 
 // t2h preset mood strings -> mood index
@@ -1113,20 +1281,38 @@ function clearFurniture() {
 
 async function applyLayout(json, label) {
   clearFurniture();
+  // Job 503: imported layouts restore calendar signups + spatial Role/Task pins
+  if (json.wave5 && typeof json.wave5 === 'object') {
+    if (Array.isArray(json.wave5.claims)) wave5State.claims = json.wave5.claims;
+    if (Array.isArray(json.wave5.taskPins)) wave5State.taskPins = json.wave5.taskPins;
+    if (typeof json.wave5.activeNight === 'number') wave5State.activeNight = json.wave5.activeNight | 0;
+    saveWave5();
+    if (wave5UiReady) { drawCalendar(); rebuildPins(); renderCalDrawer(); }
+  }
   const items = json.items || [];
-  let skipped = 0;
+  let skipped = 0, yardPending = 0;
   const seen = {};
   for (const it of items) {
     const n = (seen[it.sku] = (seen[it.sku] || 0) + 1);
     const id = it.id || (n > 1 ? `${it.sku}_${n}` : null);
     const custom = (it.custom_w_m || it.custom_d_m || it.custom_h_m)
       ? { w_m: it.custom_w_m, d_m: it.custom_d_m, h_m: it.custom_h_m } : null;
-    const made = spawnItem(it.sku, it.x, it.z, it.rot_deg || 0, true, id, { custom, y: it.y });
-    if (!made) skipped++;
+    let made = null;
+    if (it.custom_prop) {
+      // User-added custom photo prop standee — always buildable, no GLB dependency
+      made = await spawnCustomProp(it.custom_prop, it.x, it.z,
+        typeof it.y === 'number' ? it.y : (it.z > YARD_LINE ? YARD.y : 0));
+    } else {
+      made = spawnItem(it.sku, it.x, it.z, it.rot_deg || 0, true, id, { custom, y: it.y });
+    }
+    // Yard SKUs whose GLBs are still pending t2g stay SILENT (zero-warning gate); they pop in
+    // automatically the moment the manifest lists them.
+    if (!made) { if (it.zone === 'yard') yardPending++; else skipped++; }
   }
   applyMood(moodIndex(json.lighting_mood));
   applyFurnitureModeVisibility();   // re-apply cutaway-mode visibility AFTER async spawns
   if (skipped) warn(`${label}: ${skipped}/${items.length} furniture GLBs not yet built (Job 201 pending)`);
+  window.__VIEWER_LAYOUT_SKIPPED__ = { hall_missing_glb: skipped, yard_pending_glb: yardPending };
   window.__VIEWER_LAYOUT__ = json.id || label || 'custom';
   window.__VIEWER_FURNITURE_DONE__ = true;
   refreshStats();
@@ -1172,6 +1358,7 @@ function dimsText(item) {
 
 function select(item) {
   selected = item;
+  if (item) openDrawer('right');            // inspector auto-opens the right drawer
   if (selRing) { selRing.parent?.remove(selRing); selRing = null; }
   const insp = $('#inspector');
   if (!item) { insp.style.display = 'none'; refreshStats(); return; }
@@ -1183,7 +1370,7 @@ function select(item) {
     new THREE.RingGeometry(rad * 0.9, rad * 1.05, 48),
     new THREE.MeshBasicMaterial({ color: 0xffc94d, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
   selRing.rotation.x = -Math.PI / 2;
-  selRing.position.set(item.position.x, 0.03, item.position.z);
+  selRing.position.set(item.position.x, item.position.y + 0.03, item.position.z);
   scene.add(selRing);
   insp.style.display = '';
   updateInspector();
@@ -1226,7 +1413,7 @@ function rescaleItem(fn) {
   fn(before.getSize(new THREE.Vector3()));
   const after = footprintBox(item);
   item.position.y += minBefore - after.min.y;
-  if (selRing) selRing.position.set(item.position.x, 0.03, item.position.z);
+  if (selRing) selRing.position.set(item.position.x, item.position.y + 0.03, item.position.z);
   updateInspector();
   refreshStats();
 }
@@ -1260,7 +1447,7 @@ function returnToYard() {
   const slot = homeSlot(selected.userData.sku);
   selected.position.set(slot.x, YARD.y, slot.z);
   if (slot.rot != null) selected.rotation.y = THREE.MathUtils.degToRad(slot.rot);
-  if (selRing) selRing.position.set(slot.x, 0.03, slot.z);
+  if (selRing) selRing.position.set(slot.x, YARD.y + 0.03, slot.z);
   updateInspector();
   refreshStats();
 }
@@ -1274,7 +1461,6 @@ function deleteSelected() {
 
 // ---------------------------------------------------------------- pointer drag / keys + Right-Click Pin-to-Yard
 renderer.domElement.addEventListener('pointerdown', (ev) => {
-  hideCtxMenu();
   if (ev.button !== 0) return;
   downXY = [ev.clientX, ev.clientY];
   dragMoved = false;
@@ -1300,7 +1486,7 @@ renderer.domElement.addEventListener('pointermove', (ev) => {
     dragItem.position.x = x;
     dragItem.position.z = z;
     dragItem.position.y = supportY(dragItem, x, z);
-    if (selRing) selRing.position.set(x, 0.03, z);
+    if (selRing) selRing.position.set(x, dragItem.position.y + 0.03, z);
     updateInspector();
   }
 });
@@ -1311,16 +1497,56 @@ addEventListener('pointerup', () => {
 });
 renderer.domElement.addEventListener('click', (ev) => {
   if (dragMoved) return;
+  // Job 503B: left-click tool flow ('+ Place Asset' / '+ Pin Role / Task') takes priority
+  if (toolMode) { handleToolClick(ev.clientX, ev.clientY); return; }
+  // Job 503: Role/Task pin + Giant North Calendar billboard picks take priority
+  if (wave5UiReady) {
+    const r = renderer.domElement.getBoundingClientRect();
+    pointer.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+    raycaster.setFromCamera(pointer, camera);
+    const pinHits = raycaster.intersectObjects(pinsRoot.children, true);
+    if (pinHits.length) {
+      let o = pinHits[0].object;
+      while (o.parent && o.parent !== pinsRoot) o = o.parent;
+      if (o.parent === pinsRoot) { openPinPopover(o.userData, ev.clientX, ev.clientY); return; }
+    }
+    if (calGroup && calGroup.visible && calMesh && raycaster.intersectObject(calMesh, false).length) {
+      openCalDrawer();
+      startCamFly([6.0, 10.5, 14.0], [-22.5, 9.5, 2.4], 50, 1.0);
+      return;
+    }
+  }
   if (!pickItem(ev)) select(null);
 });
 addEventListener('keydown', (ev) => {
-  if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLSelectElement) return;
+  if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLSelectElement || ev.target instanceof HTMLTextAreaElement) return;
   switch (ev.key) {
     case 'q': case 'Q': rotateSelected(-15); break;
     case 'e': case 'E': rotateSelected(15); break;
     case 'r': case 'R': rotateSelected(45); break;
     case 'Delete': case 'Backspace': deleteSelected(); break;
-    case 'Escape': if (activePin) cancelPlacementPin(); else { hideCtxMenu(); select(null); } break;
+    // ---- Job 503B drawer / nav / tool shortcuts (ignored while typing) ----
+    case '[': toggleDrawer('left'); break;
+    case ']': toggleDrawer('right'); break;
+    case 'l': case 'L': toggleDrawer('top'); break;
+    case '?': toggleDrawer('bottom'); break;
+    case 'p': case 'P': startTool('place_asset'); break;
+    case 'f': case 'F': setNavMode(navMode === 'free' ? 'rail' : 'free'); break;
+    case ' ': if (navMode === 'rail') { ev.preventDefault(); railTogglePlay(); } break;
+    case '1': doJump('exterior'); break;
+    case '2': doJump('hall'); break;
+    case '3': doJump('billiards'); break;
+    case '4': doJump('fl3'); break;
+    case '5': doJump('pallets'); break;
+    case '6': doJump('topdown'); break;
+    case 'Escape':
+      if (activePin || toolMode) { cancelPlacementPin(); stopTool(); setToolBanner(null); }
+      else if ($('#pintoolmodal')?.classList.contains('show')) { $('#pintoolmodal').classList.remove('show'); pinSpot = null; }
+      else {
+        const openSide = ['left', 'right', 'top', 'bottom'].find((s) => drawerEl(s)?.classList.contains('open'));
+        if (openSide) closeDrawer(openSide); else select(null);
+      }
+      break;
   }
 });
 
@@ -1529,15 +1755,24 @@ function refreshStats() {
 }
 
 // ---------------------------------------------------------------- layout I/O
-function exportLayout() {
+function buildLayoutDoc() {
   const items = furnitureRoot.children.map((it) => ({
     ...(it.userData.id ? { id: it.userData.id } : {}),
     sku: it.userData.sku,
+    ...(it.userData.custom_prop ? { custom_prop: it.userData.custom_prop } : {}),
     x: +it.position.x.toFixed(3),
     z: +it.position.z.toFixed(3),
     rot_deg: Math.round(THREE.MathUtils.radToDeg(it.rotation.y)),
   }));
-  const doc = { id: 'custom_' + Date.now(), name: 'Exported Layout', lighting_mood: currentMood, camera: null, items };
+  return {
+    id: 'custom_' + Date.now(), name: 'Exported Layout', lighting_mood: currentMood, camera: null,
+    // Job 503: calendar signups + spatial Role/Task pins travel inside the layout JSON too
+    wave5: { activeNight: wave5State.activeNight, claims: wave5State.claims, taskPins: wave5State.taskPins },
+    items,
+  };
+}
+function exportLayout() {
+  const doc = buildLayoutDoc();
   const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -1589,6 +1824,9 @@ async function loadModel() {
       BUILDING_STATS.shell_nested = true;   // shell.glb stays at identity [0,0,0] — layouts/G5 untouched
       await loadTextures();
       applyShellTextures();
+      // Job 503 P0: hide duplicate inner shell panes — the SINGLE exterior sg_glass_1..4 &
+      // na_arch_glass_1..2 serve BOTH outside and inside (ZERO doubled windows).
+      hideDuplicateGlazing(modelRoot, DUP_GLAZING_SHELL_RE);
       setStatus(`model ${url}\n${window.__VIEWER_MESHES__} parts + ${window.__VIEWER_GROUPS__} groups · bbox ${size.x.toFixed(2)}×${size.y.toFixed(2)}×${size.z.toFixed(2)} m`);
       return url;
     } catch (err) {
@@ -1628,12 +1866,23 @@ function buildPartList(root) {
 
 // ---------------------------------------------------------------- boot
 applyMood(0);
-applyPreset(0);
+// Job 503B: NO applyPreset() at boot — it would flip navMode to 'free'. The bare load stays
+// in Scroll-Walk rail mode on the hero shot; ?camera=/?preset= explicitly opt into Free Explore.
+camKey = PRESETS[0].key;
 const loaded = await loadModel();
 setCeiling(PRESETS[0].ceil);
 // Wave 4: mount the unified 1899 building (exterior + nested F2 Billiards + street context)
 await loadUnifiedBuilding();
-applyMode(q.get('mode') || 'floor3');
+// Job 503: bare index.html load = FULL 1899 building hero (roof ON, IMAGINARIUM storefront,
+// 6 West Ground Pallets + Giant North Calendar) — completely STILL, NO auto-play.
+applyMode(q.get('mode') || 'full');
+if (location.search === '') {
+  // Iconic SE Pearl & 16th St hero shot (Jero critique: NOT the blank West party wall)
+  camera.position.set(37.8, 5.4, -15.5);
+  controls.target.set(13.0, 2.2, 2.435);
+  camera.fov = 50;
+  camera.updateProjectionMatrix();
+}
 
 const CAM_ALIAS = { stage_diag: 'stage_diagonal', stained_glass_wall: 'stained_glass', iso: 'iso_cutaway' };
 const camParam = q.get('camera');
@@ -1658,6 +1907,12 @@ if (selParam) {
 
 // debug hook for headless QA probes
 window.__VIEWER_SCENE__ = scene;
+// World point -> client-pixel projection (headless QA left-click tool workflow)
+window.__VIEWER_PROJECT__ = (x, y, z) => {
+  const v = new THREE.Vector3(x, y, z).project(camera);
+  const r = renderer.domElement.getBoundingClientRect();
+  return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+};
 window.__VIEWER_ITEMS__ = () => furnitureRoot.children.map((it) => {
   const b = footprintBox(it);
   return { name: it.name, sku: it.userData.sku, pos: it.position.toArray().map((v) => +v.toFixed(2)),
@@ -1668,11 +1923,499 @@ window.__VIEWER_ITEMS__ = () => furnitureRoot.children.map((it) => {
     bbox: [b.min.toArray().map((v) => +v.toFixed(2)), b.max.toArray().map((v) => +v.toFixed(2))] };
 });
 
-// ---------------------------------------------------------------- Right-Click "Pick Asset from Staging Yard" Workflow
-const ctxMenuEl = $('#ctxmenu');
+// ================================================================ Wave 5 (Job 503) collaboration layer
+// Giant North Sundance Calendar wall + spatial Role/Task pins + Custom Photo Prop standees.
+// All state persists in localStorage AND inside Export/Import Layout JSON.
+const pinsRoot = new THREE.Group();
+pinsRoot.name = 'wave5_pins';
+scene.add(pinsRoot);
+
+// ---------------------------------------------------------------- Giant North Sundance Calendar
+let calCanvas = null, calTex = null, calMesh = null, calGroup = null;
+function buildNorthCalendar() {
+  calCanvas = document.createElement('canvas');
+  calCanvas.width = 2048; calCanvas.height = 886;              // ~22 m : 9.5 m metric ratio
+  calTex = new THREE.CanvasTexture(calCanvas);
+  calTex.colorSpace = THREE.SRGBColorSpace;
+  calTex.anisotropy = 8;
+  const grp = new THREE.Group();
+  grp.name = 'north_sundance_calendar';
+  const backing = new THREE.Mesh(new THREE.BoxGeometry(0.3, 9.9, 22.4),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8, metalness: 0.05 }));
+  backing.name = 'calendar_backing';
+  grp.add(backing);
+  calMesh = new THREE.Mesh(new THREE.PlaneGeometry(22, 9.5),
+    new THREE.MeshBasicMaterial({ map: calTex }));
+  calMesh.rotation.y = Math.PI / 2;                              // faces +X toward Pearl St
+  calMesh.position.x = 0.17;
+  calMesh.name = 'sundance_calendar_face';
+  calMesh.userData.calendarBillboard = true;
+  grp.add(calMesh);
+  grp.position.set(-22.5, 9.5, 2.4);                             // NORTH behind & above alley/NW tower
+  // Jero steering: keep the 3D billboard DORMANT/OFF — zero floating calendar in the scene.
+  // (Drawer/modal/sign-up code stays live via window.__VIEWER_CAL__ hooks.)
+  grp.visible = false;
+  calGroup = grp;
+  scene.add(grp);
+  calReady = true;
+}
+function drawCalendar() {
+  if (!calReady || !calCanvas) return;
+  const g = calCanvas.getContext('2d');
+  const W = calCanvas.width, H = calCanvas.height;
+  const grad = g.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#0f172a'); grad.addColorStop(1, '#1e293b');
+  g.fillStyle = grad; g.fillRect(0, 0, W, H);
+  g.strokeStyle = '#64748b'; g.lineWidth = 10; g.strokeRect(8, 8, W - 16, H - 16);
+  g.textBaseline = 'middle';
+  g.fillStyle = '#f8fafc';
+  g.font = 'bold 62px ui-monospace, Menlo, monospace';
+  g.fillText('SUNDANCE RUN CALENDAR · IOOF BOULDER LODGE #9 · 1543 PEARL ST', 48, 68);
+  g.font = '32px ui-monospace, Menlo, monospace';
+  g.fillStyle = '#94a3b8';
+  g.fillText('5 Festival Nights · live Open/Claimed counts across all 5 Crew/Cast roles — click the wall to sign up!', 48, 128);
+  const colW = (W - 96) / 5;
+  SUNDANCE_NIGHTS.forEach((night, ni) => {
+    const x0 = 48 + ni * colW;
+    const active = ni === wave5State.activeNight;
+    g.fillStyle = active ? 'rgba(56,189,248,.16)' : 'rgba(148,163,184,.07)';
+    g.fillRect(x0, 168, colW - 14, H - 218);
+    if (active) { g.strokeStyle = '#38bdf8'; g.lineWidth = 4; g.strokeRect(x0, 168, colW - 14, H - 218); }
+    g.fillStyle = active ? '#7dd3fc' : '#e2e8f0';
+    g.font = 'bold 38px ui-monospace, Menlo, monospace';
+    g.fillText(night.short + (active ? ' ● ACTIVE' : ''), x0 + 18, 212);
+    g.font = '26px ui-monospace, Menlo, monospace';
+    g.fillStyle = '#94a3b8';
+    g.fillText((night.label.split('·')[1] || night.label).trim(), x0 + 18, 256);
+    CREW_ROLES.forEach((role, ri) => {
+      const ry = 316 + ri * 98;
+      const claimed = countClaims(night.id, role);
+      const cap = ROLE_CAPACITY[role];
+      const open = Math.max(0, cap - claimed);
+      g.fillStyle = ROLE_COLORS[role] || '#38bdf8';
+      g.fillRect(x0 + 18, ry - 12, 14, 54);
+      g.fillStyle = '#cbd5e1';
+      g.font = '25px ui-monospace, Menlo, monospace';
+      g.fillText(role.length > 21 ? role.slice(0, 20) + '…' : role, x0 + 44, ry + 2);
+      g.fillStyle = open > 0 ? '#7dffb0' : '#ff8fa3';
+      g.font = 'bold 30px ui-monospace, Menlo, monospace';
+      g.fillText(`${claimed}/${cap}`, x0 + 44, ry + 44);
+      g.fillStyle = '#64748b';
+      g.font = '21px ui-monospace, Menlo, monospace';
+      g.fillText(open > 0 ? `${open} OPEN` : 'FULL', x0 + 158, ry + 44);
+    });
+  });
+  calTex.needsUpdate = true;
+}
+function openCalDrawer() { $('#caldrawer')?.classList.add('show'); renderCalDrawer(); }
+function closeCalDrawer() { $('#caldrawer')?.classList.remove('show'); }
+function renderCalDrawer() {
+  const el = $('#caldrawer');
+  if (!el) return;
+  const nightsEl = $('#cal-nights');
+  if (nightsEl) {
+    nightsEl.innerHTML = '';
+    SUNDANCE_NIGHTS.forEach((n, i) => {
+      const b = document.createElement('button');
+      b.textContent = n.short;
+      b.title = n.label;
+      if (i === wave5State.activeNight) b.classList.add('on');
+      b.addEventListener('click', () => {
+        wave5State.activeNight = i;
+        saveWave5(); drawCalendar(); rebuildPins(); renderCalDrawer();
+      });
+      nightsEl.appendChild(b);
+    });
+  }
+  const sum = $('#cal-summary');
+  if (sum) {
+    sum.innerHTML = SUNDANCE_NIGHTS.map((n) => {
+      const total = CREW_ROLES.reduce((a, r) => a + countClaims(n.id, r), 0);
+      const cap = CREW_ROLES.reduce((a, r) => a + ROLE_CAPACITY[r], 0);
+      return `<div>${esc(n.label)}: <b>${total}/${cap}</b> claimed</div>`;
+    }).join('');
+  }
+  const list = $('#cal-list');
+  if (list) {
+    list.innerHTML = '';
+    const order = (id) => SUNDANCE_NIGHTS.findIndex((n) => n.id === id);
+    const all = [...wave5State.claims].sort((a, b) => order(a.night) - order(b.night));
+    for (const c of all) {
+      const row = document.createElement('div');
+      row.className = 'calrow';
+      row.innerHTML = `<span style="color:${ROLE_COLORS[c.role] || '#38bdf8'}">●</span> ${esc(c.name)} · ${esc(c.role)} · ${esc(String(c.night).toUpperCase())}${c.pos ? ' 📍' : ''}`;
+      const del = document.createElement('button');
+      del.textContent = '✕';
+      del.addEventListener('click', () => {
+        wave5State.claims = wave5State.claims.filter((x) => x.id !== c.id);
+        saveWave5(); drawCalendar(); rebuildPins(); renderCalDrawer();
+      });
+      row.appendChild(del);
+      list.appendChild(row);
+    }
+  }
+}
+$('#cal-close')?.addEventListener('click', closeCalDrawer);
+$('#cal-signup')?.addEventListener('click', () => {
+  const name = $('#cal-name')?.value.trim();
+  if (!name) return;
+  wave5State.claims.push({
+    id: uid(), kind: 'signup', name,
+    role: $('#cal-role')?.value || CREW_ROLES[0],
+    night: $('#cal-night')?.value || SUNDANCE_NIGHTS[0].id,
+    note: $('#cal-note')?.value.trim() || undefined,
+  });
+  if ($('#cal-name')) $('#cal-name').value = '';
+  if ($('#cal-note')) $('#cal-note').value = '';
+  saveWave5(); drawCalendar(); rebuildPins(); renderCalDrawer();
+});
+
+// ---------------------------------------------------------------- Spatial Role / Task pins
+function makeRolePinMesh(rp) {
+  const g = new THREE.Group();
+  g.position.set(...rp.pos);
+  const color = ROLE_COLORS[rp.role] || '#38bdf8';
+  const mat = new THREE.MeshStandardMaterial({ color, emissive: new THREE.Color(color), emissiveIntensity: 0.5, transparent: true });
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.5, 20), mat);
+  cone.rotation.x = Math.PI; cone.position.y = 0.55;
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), mat);
+  ball.position.y = 0.86;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.3, 32),
+    new THREE.MeshBasicMaterial({ color, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03;
+  g.add(cone, ball, ring);
+  g.userData.pinKind = 'role'; g.userData.pinId = rp.id;
+  g.name = `role_pin_${rp.id}`;
+  return g;
+}
+function makeTaskPinMesh(tp) {
+  const g = new THREE.Group();
+  g.position.set(...tp.pos);
+  const color = tp.status === 'Done' ? '#34d399' : (TASK_PRIORITY_COLORS[tp.priority] || '#fbbf24');
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 10),
+    new THREE.MeshStandardMaterial({ color: 0xcbd5e1, transparent: true }));
+  pole.position.y = 0.45;
+  const flag = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.05),
+    new THREE.MeshStandardMaterial({ color, emissive: new THREE.Color(color), emissiveIntensity: 0.4, transparent: true }));
+  flag.position.set(0.21, 0.78, 0);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.28, 32),
+    new THREE.MeshBasicMaterial({ color, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03;
+  g.add(pole, flag, ring);
+  g.userData.pinKind = 'task'; g.userData.pinId = tp.id;
+  g.name = `task_pin_${tp.id}`;
+  return g;
+}
+function rebuildPins() {
+  while (pinsRoot.children.length) pinsRoot.remove(pinsRoot.children[0]);
+  for (const rp of wave5State.claims) {
+    if (rp.kind === 'role' && Array.isArray(rp.pos)) pinsRoot.add(makeRolePinMesh(rp));
+  }
+  for (const tp of wave5State.taskPins) {
+    if (Array.isArray(tp.pos)) pinsRoot.add(makeTaskPinMesh(tp));
+  }
+  applyNightFilter();
+}
+function applyNightFilter() {
+  const activeId = SUNDANCE_NIGHTS[wave5State.activeNight]?.id;
+  for (const pin of pinsRoot.children) {
+    const rec = [...wave5State.claims, ...wave5State.taskPins].find((r) => r.id === pin.userData.pinId);
+    const dim = !!rec && rec.night !== activeId;
+    pin.traverse((o) => {
+      if (!o.isMesh) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) { if (!m) continue; m.transparent = true; m.opacity = dim ? 0.18 : 1.0; }
+    });
+  }
+}
+let pinPopTarget = null;
+function openPinPopover(ud, cx, cy) {
+  const isRole = ud.pinKind === 'role';
+  const rec = (isRole ? wave5State.claims : wave5State.taskPins).find((r) => r.id === ud.pinId);
+  if (!rec) return;
+  pinPopTarget = { kind: ud.pinKind, id: rec.id };
+  const pop = $('#pinpop');
+  if (!pop) return;
+  $('#pinpop-title').textContent = isRole ? `🎭 Role Pin · ${rec.name}` : `📋 Task · ${rec.title}`;
+  const nightOpts = SUNDANCE_NIGHTS.map((n) => `<option value="${n.id}"${rec.night === n.id ? ' selected' : ''}>${esc(n.label)}</option>`).join('');
+  const body = $('#pinpop-body');
+  if (isRole) {
+    body.innerHTML = `
+      <div class="row"><label class="t">NAME</label><input id="pp-a" value="${esc(rec.name)}" /></div>
+      <div class="row"><label class="t">ROLE</label><select id="pp-b">${CREW_ROLES.map((r) => `<option${r === rec.role ? ' selected' : ''}>${esc(r)}</option>`).join('')}</select></div>
+      <div class="row"><label class="t">NIGHT</label><select id="pp-c">${nightOpts}</select></div>`;
+  } else {
+    body.innerHTML = `
+      <div class="row"><label class="t">TITLE</label><input id="pp-a" value="${esc(rec.title)}" /></div>
+      <div class="row"><label class="t">ASSIGNEE</label><input id="pp-b" value="${esc(rec.assignee || '')}" /></div>
+      <div class="row"><label class="t">PRIORITY</label><select id="pp-c">${['High', 'Medium', 'Low'].map((p) => `<option${p === rec.priority ? ' selected' : ''}>${p}</option>`).join('')}</select></div>
+      <div class="row"><label class="t">STATUS</label><select id="pp-d">${['Open', 'In Progress', 'Done'].map((s) => `<option${s === rec.status ? ' selected' : ''}>${s}</option>`).join('')}</select></div>
+      <div class="row"><label class="t">NIGHT</label><select id="pp-e">${nightOpts}</select></div>`;
+  }
+  const acts = document.createElement('div');
+  acts.className = 'row';
+  acts.innerHTML = '<button id="pp-save">Save</button><button id="pp-done">Toggle Done</button><button id="pp-del" class="warnbtn">Delete</button><button id="pp-close">Close</button>';
+  body.appendChild(acts);
+  $('#pp-save').addEventListener('click', () => {
+    if (isRole) {
+      rec.name = $('#pp-a').value.trim() || rec.name;
+      rec.role = $('#pp-b').value;
+      rec.night = $('#pp-c').value;
+    } else {
+      rec.title = $('#pp-a').value.trim() || rec.title;
+      rec.assignee = $('#pp-b').value.trim();
+      rec.priority = $('#pp-c').value;
+      rec.status = $('#pp-d').value;
+      rec.night = $('#pp-e').value;
+    }
+    saveWave5(); drawCalendar(); rebuildPins(); renderCalDrawer(); closePinPopover();
+  });
+  $('#pp-done').addEventListener('click', () => {
+    if (!isRole) { rec.status = rec.status === 'Done' ? 'Open' : 'Done'; saveWave5(); rebuildPins(); }
+  });
+  $('#pp-del').addEventListener('click', () => {
+    if (isRole) wave5State.claims = wave5State.claims.filter((r) => r.id !== rec.id);
+    else wave5State.taskPins = wave5State.taskPins.filter((r) => r.id !== rec.id);
+    saveWave5(); drawCalendar(); rebuildPins(); renderCalDrawer(); closePinPopover();
+  });
+  $('#pp-close').addEventListener('click', closePinPopover);
+  pop.style.display = '';
+  pop.style.left = `${Math.min(innerWidth - 330, Math.max(320, cx))}px`;
+  pop.style.top = `${Math.min(innerHeight - 280, Math.max(10, cy))}px`;
+}
+function closePinPopover() { const p = $('#pinpop'); if (p) p.style.display = 'none'; pinPopTarget = null; }
+
+// ---------------------------------------------------------------- Role / Task assignment modals
+let roleSpotTarget = null, taskSpotTarget = null;
+function openRoleModal(spot) {
+  roleSpotTarget = spot || null;
+  if ($('#role-name')) $('#role-name').value = '';
+  if ($('#role-note')) $('#role-note').value = '';
+  $('#rolemmodal')?.classList.add('show');
+}
+function closeRoleModal() { $('#rolemmodal')?.classList.remove('show'); }
+function openTaskModal(spot) {
+  taskSpotTarget = spot || null;
+  if ($('#task-title')) $('#task-title').value = '';
+  if ($('#task-assignee')) $('#task-assignee').value = '';
+  $('#taskmodal')?.classList.add('show');
+}
+function closeTaskModal() { $('#taskmodal')?.classList.remove('show'); }
+$('#role-cancel')?.addEventListener('click', closeRoleModal);
+$('#task-cancel')?.addEventListener('click', closeTaskModal);
+$('#role-submit')?.addEventListener('click', () => {
+  const claim = {
+    id: uid(), kind: 'role',
+    name: $('#role-name')?.value.trim() || 'Volunteer',
+    role: $('#role-role')?.value || CREW_ROLES[0],
+    night: $('#role-night')?.value || SUNDANCE_NIGHTS[0].id,
+    note: $('#role-note')?.value.trim() || undefined,
+  };
+  if (roleSpotTarget) claim.pos = [+roleSpotTarget.x.toFixed(3), +roleSpotTarget.y.toFixed(3), +roleSpotTarget.z.toFixed(3)];
+  wave5State.claims.push(claim);
+  saveWave5(); drawCalendar(); rebuildPins(); renderCalDrawer();
+  closeRoleModal();
+});
+$('#task-submit')?.addEventListener('click', () => {
+  const title = $('#task-title')?.value.trim();
+  if (!title) return;
+  const task = {
+    id: uid(), title,
+    assignee: $('#task-assignee')?.value.trim() || '',
+    priority: $('#task-priority')?.value || 'Medium',
+    status: 'Open',
+    night: $('#task-night')?.value || SUNDANCE_NIGHTS[0].id,
+    pos: taskSpotTarget ? [+taskSpotTarget.x.toFixed(3), +taskSpotTarget.y.toFixed(3), +taskSpotTarget.z.toFixed(3)] : [0, 0, 0],
+  };
+  wave5State.taskPins.push(task);
+  saveWave5(); rebuildPins();
+  closeTaskModal();
+});
+
+// ---------------------------------------------------------------- Custom Photo Prop standee
+let propSpotTarget = null, propImageDataUrl = null;
+function makePropLabelCanvas(name) {
+  const cv = document.createElement('canvas');
+  cv.width = 512; cv.height = 716;                       // ~3 ft : ~4.2 ft board ratio
+  const g = cv.getContext('2d');
+  g.fillStyle = '#dce3ec'; g.fillRect(0, 0, 512, 716);
+  g.strokeStyle = '#64748b'; g.lineWidth = 14; g.strokeRect(10, 10, 492, 696);
+  g.fillStyle = '#1e293b';
+  g.font = 'bold 52px ui-monospace, Menlo, monospace';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const words = String(name || 'Custom Prop').split(/\s+/);
+  let line = '', y = 300;
+  for (const w of words) {
+    if (g.measureText(line + w).width > 420 && line) { g.fillText(line, 256, y); y += 64; line = w + ' '; } else line += w + ' ';
+  }
+  g.fillText(line.trim(), 256, y);
+  g.font = '30px ui-monospace, Menlo, monospace';
+  g.fillStyle = '#64748b';
+  g.fillText('CUSTOM PHOTO PROP · 1:1 TRUE SCALE', 256, 620);
+  g.textAlign = 'left';
+  return cv;
+}
+async function buildCustomPropStandee(cp) {
+  const g = new THREE.Group();
+  g.name = 'custom_prop_standee_body';
+  const wM = Math.max(0.6, (cp.w_ft || 3) * FT), hM = Math.max(0.8, (cp.h_ft || 5) * FT);
+  const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a33, roughness: 0.72, metalness: 0.02 });
+  const base = new THREE.Mesh(new THREE.BoxGeometry(wM * 0.92, 0.22, 0.66), wood);
+  base.position.y = 0.11; base.name = 'prop_plinth_base';
+  g.add(base);
+  for (const s of [-1, 1]) {
+    const brace = new THREE.Mesh(new THREE.BoxGeometry(0.07, hM * 0.7, 0.07), wood);
+    brace.position.set(s * wM * 0.3, 0.22 + hM * 0.33, -0.26);
+    brace.rotation.x = 0.34; brace.name = 'prop_easel_brace';
+    g.add(brace);
+  }
+  // face material: uploaded photo mapped crisply on BOTH front & back, else labeled canvas board
+  let faceMat = null;
+  if (cp.image_data_url) {
+    const t = await loadTexShared(cp.image_data_url);
+    if (t) { t.colorSpace = THREE.SRGBColorSpace; faceMat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.55, metalness: 0 }); }
+  }
+  if (!faceMat) {
+    const t = new THREE.CanvasTexture(makePropLabelCanvas(cp.name));
+    t.colorSpace = THREE.SRGBColorSpace;
+    faceMat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.7 });
+  }
+  const frame = new THREE.MeshStandardMaterial({ color: 0x3f3f46, roughness: 0.6 });
+  const board = new THREE.Mesh(new THREE.BoxGeometry(wM * 0.94, hM, 0.06),
+    [frame, frame, frame, frame, faceMat, faceMat]);       // +z front & -z back carry the photo
+  board.position.y = 0.22 + hM / 2; board.name = 'prop_photo_board';
+  g.add(board);
+  return { group: g, wM, hM };
+}
+async function spawnCustomProp(cp, x, z, y = null) {
+  const { group, wM, hM } = await buildCustomPropStandee(cp);
+  const item = new THREE.Group();
+  item.name = `item_custom_prop_${++itemSeq}`;
+  item.userData.sku = 'custom_prop_standee';
+  item.userData.custom_prop = { name: cp.name || 'Custom Prop', w_ft: cp.w_ft || 3, h_ft: cp.h_ft || 5, image_data_url: cp.image_data_url || null };
+  item.userData.custom = { w_m: wM, h_m: hM };
+  item.add(group);
+  item.position.set(x, typeof y === 'number' ? y : (z > YARD_LINE ? YARD.y : 0), z);
+  item.userData.baseSize = new THREE.Vector3(wM, 0.22 + hM, 0.66);
+  furnitureRoot.add(item);
+  refreshStats();
+  return item;
+}
+function openPropModal(spot) {
+  propSpotTarget = spot || null;
+  propImageDataUrl = null;
+  if ($('#prop-name')) $('#prop-name').value = '';
+  if ($('#prop-w')) $('#prop-w').value = '3';
+  if ($('#prop-h')) $('#prop-h').value = '5';
+  const prev = $('#prop-preview');
+  if (prev) { prev.style.display = 'none'; prev.src = ''; }
+  if ($('#prop-file')) $('#prop-file').value = '';
+  $('#propmodal')?.classList.add('show');
+}
+function closePropModal() { $('#propmodal')?.classList.remove('show'); }
+async function readPropFile(file) {
+  if (!file || !/^image\/(png|jpeg|jpg|webp)/.test(file.type)) return;
+  propImageDataUrl = await new Promise((res) => {
+    const r = new FileReader();
+    r.onload = () => res(typeof r.result === 'string' ? r.result : null);
+    r.onerror = () => res(null);
+    r.readAsDataURL(file);
+  });
+  const prev = $('#prop-preview');
+  if (prev && propImageDataUrl) { prev.src = propImageDataUrl; prev.style.display = ''; }
+}
+$('#prop-file')?.addEventListener('change', (ev) => readPropFile(ev.target.files?.[0]));
+const propDropEl = $('#prop-drop');
+propDropEl?.addEventListener('dragover', (ev) => { ev.preventDefault(); propDropEl.classList.add('over'); });
+propDropEl?.addEventListener('dragleave', () => propDropEl.classList.remove('over'));
+propDropEl?.addEventListener('drop', (ev) => { ev.preventDefault(); propDropEl.classList.remove('over'); readPropFile(ev.dataTransfer?.files?.[0]); });
+$('#prop-cancel')?.addEventListener('click', closePropModal);
+$('#prop-submit')?.addEventListener('click', async () => {
+  const cp = {
+    name: $('#prop-name')?.value.trim() || 'Custom Prop',
+    w_ft: parseFloat($('#prop-w')?.value) || 3,
+    h_ft: parseFloat($('#prop-h')?.value) || 5,
+    image_data_url: propImageDataUrl,
+  };
+  let x, z, y = null;
+  if (activePin) { x = activePin.x; y = activePin.y; z = activePin.z; }
+  else if (propSpotTarget) { x = propSpotTarget.x; y = propSpotTarget.y; z = propSpotTarget.z; }
+  else {
+    const p = palletForSku('custom_prop_standee');
+    const [cx, cz] = palletMid(p);
+    x = cx + 3.4; z = cz + 1.4; y = YARD.y;               // no pin → land on Pallet 4
+  }
+  const item = await spawnCustomProp(cp, x, z, y);
+  if (item) {
+    select(item);
+    startCamFly([x + 4.2, (y ?? 0) + 3.6, z + 5.2], [x, (y ?? 0) + 1.6, z], 54, 0.9);
+  }
+  if (activePin) cancelPlacementPin();
+  closePropModal();
+});
+$('#btn-prop')?.addEventListener('click', () => {});   // handled by the generic [data-tool] wiring
+
+// ---------------------------------------------------------------- Wave-5 init + debug hooks
+buildNorthCalendar();
+for (const sel of ['#cal-role', '#role-role']) {
+  const el = $(sel);
+  if (el) el.innerHTML = CREW_ROLES.map((r) => `<option>${esc(r)}</option>`).join('');
+}
+for (const sel of ['#cal-night', '#role-night', '#task-night']) {
+  const el = $(sel);
+  if (el) el.innerHTML = SUNDANCE_NIGHTS.map((n) => `<option value="${n.id}">${esc(n.label)}</option>`).join('');
+}
+rebuildPins();
+renderCalDrawer();
+wave5UiReady = true;
+drawCalendar();
+
+window.__VIEWER_PALLETS__ = {
+  yard_line: YARD_LINE, yard_y: YARD.y,
+  apron: { x: [-13, 25], z: [-25, 37], y: -4.325 },
+  pallets: PALLETS.map((p) => ({ id: p.id, x: [p.x0, p.x1], z: [p.z0, p.z1], y: -4.29 })),
+};
+window.__VIEWER_PROPS__ = {
+  async create(cp, x, z, y = null) {
+    const it = await spawnCustomProp(cp, x, z, y);
+    return it ? { name: it.name, sku: it.userData.sku, pos: it.position.toArray(), custom_prop: it.userData.custom_prop } : null;
+  },
+  exportDoc: () => buildLayoutDoc(),
+};
+window.__VIEWER_CAL__ = {
+  getState: () => JSON.parse(JSON.stringify(wave5State)),
+  setActiveNight: (i) => { wave5State.activeNight = i | 0; saveWave5(); drawCalendar(); rebuildPins(); renderCalDrawer(); },
+  signup: (name, role, night) => {
+    wave5State.claims.push({ id: uid(), kind: 'signup', name, role, night });
+    saveWave5(); drawCalendar(); rebuildPins(); renderCalDrawer();
+  },
+  openDrawer: openCalDrawer,
+  closeDrawer: closeCalDrawer,
+};
+window.__VIEWER_PINS__ = {
+  addRole: (name, role, night, pos) => {
+    const c = { id: uid(), kind: 'role', name, role, night, pos };
+    wave5State.claims.push(c);
+    saveWave5(); drawCalendar(); rebuildPins(); renderCalDrawer();
+    return c.id;
+  },
+  addTask: (title, assignee, priority, status, night, pos) => {
+    const t = { id: uid(), title, assignee, priority, status, night, pos };
+    wave5State.taskPins.push(t);
+    saveWave5(); rebuildPins();
+    return t.id;
+  },
+  list: () => JSON.parse(JSON.stringify({ claims: wave5State.claims, tasks: wave5State.taskPins })),
+};
+
+// ---------------------------------------------------------------- Job 503B Left-Click Spatial Tool Workflow
+// RIGHT-CLICK IS 100% PURE THREE.JS ORBITCONTROLS PAN — the #ctxmenu popup + contextmenu
+// listener are GONE. Every spatial action is an explicit LEFT-CLICK tool button instead.
 const pinBarEl = $('#pinbar');
-let pendingPinPt = null;   // { x, y, z } right-clicked awaiting menu click
+const pinBarTextEl = $('#pinbar-text');
 let activePin = null;      // { x, y, z, returnMode } active pulsing 3D target pin
+let toolMode = null;       // 'place_asset' | 'pin_role_task' | null (crosshair mode)
+let pinSpot = null;        // spot captured by '+ Pin Role / Task' awaiting chooser modal
 let camAnim = null;        // { t, dur, fromPos, toPos, fromTgt, toTgt, fromFov, toFov }
 
 const pinGroup = new THREE.Group();
@@ -1719,16 +2462,83 @@ function updateCamFly(dt) {
   controls.update();
   if (raw >= 1) camAnim = null;
 }
-function hideCtxMenu() {
-  if (ctxMenuEl) ctxMenuEl.classList.remove('show');
+function setToolBanner(text) {
+  if (!pinBarEl) return;
+  if (text) { if (pinBarTextEl) pinBarTextEl.textContent = text; pinBarEl.classList.add('show'); }
+  else pinBarEl.classList.remove('show');
 }
-function showCtxMenu(clientX, clientY) {
-  if (!ctxMenuEl) return;
-  const x = Math.min(innerWidth - 260, Math.max(8, clientX));
-  const y = Math.min(innerHeight - 96, Math.max(8, clientY));
-  ctxMenuEl.style.left = `${x}px`;
-  ctxMenuEl.style.top = `${y}px`;
-  ctxMenuEl.classList.add('show');
+function stopTool() {
+  toolMode = null;
+  document.body.style.cursor = '';
+}
+function startTool(kind) {
+  cancelPlacementPin();
+  closeRoleModal(); closeTaskModal(); closePropModal();
+  $('#pintoolmodal')?.classList.remove('show');
+  if (kind === 'place_asset') {
+    setNavMode('free');                       // pallet glide-out framing needs free-fly camera
+    toolMode = 'place_asset';
+    setToolBanner('🎯 Left-click any room floor or stage to drop target pin · Esc to cancel');
+  } else if (kind === 'pin_role_task') {
+    toolMode = 'pin_role_task';
+    setToolBanner('📍 Left-click any spot to drop a Role/Task pin · Esc to cancel');
+  } else if (kind === 'prop') {
+    stopTool();
+    openPropModal(null);
+    return;
+  }
+  document.body.style.cursor = 'crosshair';
+  broadcastState();
+}
+function raycastAnySurface(ev) {
+  const r = renderer.domElement.getBoundingClientRect();
+  pointer.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  const targets = [];
+  const apron = scene.getObjectByName('west_lot_apron');
+  if (apron) targets.push(apron);
+  for (const p of PALLETS) { const m = scene.getObjectByName(`west_pallet_${p.id}`); if (m) targets.push(m); }
+  if (modelRoot) targets.push(modelRoot);
+  const hits = raycaster.intersectObjects(targets, true);
+  if (hits.length) return { x: hits[0].point.x, y: hits[0].point.y, z: hits[0].point.z };
+  const pt = new THREE.Vector3();
+  if (raycaster.ray.intersectPlane(floorPlane, pt)) return { x: pt.x, y: 0, z: pt.z };
+  return null;
+}
+function handleToolClick(clientX, clientY) {
+  const ev = { clientX, clientY };
+  if (toolMode === 'place_asset') {
+    if (activePin) {
+      // LEFT-CLICK any staged West-Pallet asset -> grounded copy at the pin, glide back, exit
+      const hit = pickItem(ev);
+      if (hit && isYard(hit)) {
+        placeFromYardItem(hit);
+        stopTool();
+        setToolBanner(null);
+        return true;
+      }
+      return false;
+    }
+    const pt = raycastPlacementPoint(ev);
+    if (pt) {
+      activatePlacementPin(pt);
+      setToolBanner('📦 Target pinned — LEFT-CLICK any staged asset on the West Ground Pallets to place it here · Esc to cancel');
+      return true;
+    }
+    return false;
+  }
+  if (toolMode === 'pin_role_task') {
+    const pt = raycastAnySurface(ev);
+    if (pt) {
+      pinSpot = pt;
+      stopTool();
+      setToolBanner(null);
+      $('#pintoolmodal')?.classList.add('show');
+      return true;
+    }
+    return false;
+  }
+  return false;
 }
 function raycastPlacementPoint(ev) {
   const r = renderer.domElement.getBoundingClientRect();
@@ -1755,9 +2565,8 @@ function raycastPlacementPoint(ev) {
   }
   return null;
 }
-function activatePlacementPin(pt) {
+function activatePlacementPin(pt, palletIdx = null) {
   if (!pt) return;
-  if (guidedTour.getState().running) { tourBannerVisible = false; guidedTour.stop('user'); }
   activePin = { x: pt.x, y: pt.y, z: pt.z, returnMode: BUILDING_STATS.mode };
   pinGroup.position.set(pt.x, pt.y, pt.z);
   pinGroup.visible = true;
@@ -1765,14 +2574,19 @@ function activatePlacementPin(pt) {
   setCeiling(true);
   updateCeilingPolicy();
   if (pinBarEl) pinBarEl.classList.add('show');
-  // Smoothly fly camera OUT to cleanly frame ALL 4 rows of the bright Exterior Staging Yard
-  startCamFly([0.0, 22.0, 31.0], [0.0, 0.2, 15.2], 50, 0.9);
+  if (palletIdx != null && PALLETS[palletIdx]) {
+    // Quick-jump pill: glide down & out directly over THAT exact West ground pallet
+    const p = PALLETS[palletIdx];
+    const [cx, cz] = palletMid(p);
+    startCamFly([cx, 13.0, cz + 15.0], [cx, -4.2, cz], 50, 0.9);
+  } else {
+    // Smoothly fly OUT to cleanly frame ALL 6 rows/pallets of the grounded West Staging field
+    startCamFly([6.0, 18.0, 42.0], [6.0, -4.1, 23.5], 50, 0.9);
+  }
 }
 function cancelPlacementPin() {
   activePin = null;
-  pendingPinPt = null;
   pinGroup.visible = false;
-  hideCtxMenu();
   if (pinBarEl) pinBarEl.classList.remove('show');
 }
 function placeFromYardItem(yardItem) {
@@ -1795,162 +2609,366 @@ function placeFromYardItem(yardItem) {
   return placed;
 }
 
-renderer.domElement.addEventListener('contextmenu', (ev) => {
-  ev.preventDefault();
-  if (guidedTour.getState().running) { tourBannerVisible = false; guidedTour.stop('user'); }
-  const pt = raycastPlacementPoint(ev);
-  if (!pt) { hideCtxMenu(); return; }
-  pendingPinPt = pt;
-  showCtxMenu(ev.clientX, ev.clientY);
+// Job 503B P0: the renderer 'contextmenu' listener + #ctxmenu popup are DELETED —
+// Right-Click + Drag is now 100% pure Three.js OrbitControls PAN with ZERO popups.
+$('#pin-cancel')?.addEventListener('click', () => { cancelPlacementPin(); stopTool(); });
+// '+ Pin Role / Task' chooser modal (opened by the left-click crosshair flow)
+$('#pintool-role')?.addEventListener('click', () => {
+  $('#pintoolmodal')?.classList.remove('show');
+  openRoleModal(pinSpot); pinSpot = null;
 });
-$('#ctx-pick')?.addEventListener('click', () => {
-  hideCtxMenu();
-  if (pendingPinPt) activatePlacementPin(pendingPinPt);
-  pendingPinPt = null;
+$('#pintool-task')?.addEventListener('click', () => {
+  $('#pintoolmodal')?.classList.remove('show');
+  openTaskModal(pinSpot); pinSpot = null;
 });
-$('#ctx-cancel')?.addEventListener('click', () => { pendingPinPt = null; hideCtxMenu(); });
-$('#pin-cancel')?.addEventListener('click', () => cancelPlacementPin());
+$('#pintool-cancel')?.addEventListener('click', () => {
+  $('#pintoolmodal')?.classList.remove('show'); pinSpot = null;
+});
+// Explicit LEFT-CLICK tool buttons (+ Place Asset / + Pin Role / Task / + Photo Prop)
+document.querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', () => {
+  const t = b.dataset.tool;
+  if (t === 'prop') openPropModal(null);
+  else startTool(t);
+}));
 
 window.__VIEWER_PIN__ = {
-  openMenuAtWorld(x, y, z) { pendingPinPt = { x, y, z }; showCtxMenu(420, 320); return true; },
-  startPickFromYard() { if (pendingPinPt) { activatePlacementPin(pendingPinPt); pendingPinPt = null; return true; } return false; },
+  startTool(kind) { startTool(kind); return true; },
+  clickWorldPoint(clientX, clientY) {
+    const ok = handleToolClick(+clientX, +clientY);
+    return { ok, ...this.getState() };
+  },
   placeSkuAtPin(sku) {
     const hit = furnitureRoot.children.find((it) => isYard(it) && it.userData?.sku === sku);
     return hit ? Boolean(placeFromYardItem(hit)) : false;
   },
-  cancel: cancelPlacementPin,
-  getState: () => ({ active: Boolean(activePin), pin: activePin, menuOpen: ctxMenuEl?.classList.contains('show') || false }),
+  cancel() { cancelPlacementPin(); stopTool(); setToolBanner(null); },
+  getState: () => ({ tool: toolMode, active: Boolean(activePin), pin: activePin, menuOpen: false }),
 };
 
 // ---------------------------------------------------------------- Guided Camera Tour (5 ft / 1.52m Eye-Level Wide-Angle Walkthrough)
 const TOUR_STOPS = [
   {
-    title: '1899 Odd Fellows Building · 1543 Pearl St',
-    sub: 'Historic Boulder Lodge #9 — carved IO 1899 OF sandstone pediment, deeply recessed Pearl St arcade, 16th St oculi & stained-glass arches.',
+    title: 'Hero Landing · Full 1899 Building',
+    sub: 'IMAGINARIUM storefront & carved IO 1899 OF pediment — then STRAIGHT THROUGH the open recessed Pearl St arcade doors.',
     mode: 'full',
     ceil: false,
     duration: 9.0,
     keys: [
-      { pos: [38.2, 2.3, 7.6], tgt: [21.5, 2.3, 2.42], fov: 50 },
-      { pos: [36.8, 3.6, -7.0], tgt: [17.0, 2.5, 2.42], fov: 50 },
-      { pos: [34.5, 5.8, -21.5], tgt: [9.0, 2.5, 2.2], fov: 50 },
+      { pos: [37.8, 5.4, -15.5], tgt: [13.0, 2.2, 2.435], fov: 50 },
+      { pos: [30.5, 0.6, -5.0], tgt: [18.0, -1.6, 2.4], fov: 58 },
+      { pos: [24.6, -2.5, 2.4], tgt: [15.0, -2.6, 2.4], fov: 66 },   // through the arcade doors, F1 eye level
     ],
   },
   {
-    title: '2nd Floor · Billiards Lounge (5 ft Eye-Level)',
-    sub: 'Walking at 5 ft eye height (76° wide lens) — sunlit Pearl St tripartite windows, historic IOOF seal, 3 Brunswick tables & warehouse pendants.',
+    title: '2nd Floor · Billiards Lounge Center (5 ft Eye-Level)',
+    sub: 'Center of the Billiards Lounge looking East toward the 16th St windows — sunlit Pearl St tripartite glazing, historic IOOF seal & 3 Brunswick tables.',
     mode: 'full',
     ceil: false,
     duration: 9.0,
     keys: [
-      { pos: [17.2, 1.52, 8.2], tgt: [19.4, 1.45, -3.5], fov: 76 },
-      { pos: [18.5, 1.52, 2.8], tgt: [21.8, 1.65, 2.2], fov: 76 },
-      { pos: [18.2, 1.52, -0.8], tgt: [14.8, 1.75, -5.8], fov: 76 },
+      { pos: [18.3, 1.52, 8.0], tgt: [18.3, 1.45, -4.0], fov: 76 },   // room center axis, clean of the wrap stair
+      { pos: [18.3, 1.52, 2.4], tgt: [18.3, 1.50, -5.0], fov: 76 },
+      { pos: [16.6, 1.52, -2.0], tgt: [19.6, 1.60, 2.0], fov: 76 },
     ],
   },
   {
-    title: '3rd Floor · South Sky Lounge (5 ft Eye-Level)',
-    sub: '5 ft eye-level stroll through Floor 3 Sky Lounge — semicircular Pearl St arches, heavy timber coffered beams, piano, keg bars & seating.',
+    title: '3rd Floor · Sky Lounge Center (5 ft Eye-Level)',
+    sub: 'Center of the Floor 3 Sky Lounge looking SE across the semicircular Pearl St arches — heavy timber beams, piano & keg bars.',
     mode: 'full',
     ceil: false,
     duration: 9.0,
     keys: [
-      { pos: [13.2, 5.37, -0.4], tgt: [20.2, 5.40, 8.8], fov: 76 },
-      { pos: [16.2, 5.37, 2.4], tgt: [21.6, 5.65, 4.2], fov: 76 },
-      { pos: [15.4, 5.37, 3.6], tgt: [13.5, 5.55, 9.2], fov: 76 },
+      // Job 503B fix: strictly inside z_viewer [-4.2, +1.2] — travel SE -> NW toward Grand Hall
+      // so the transition into Grand Hall never cuts obliquely through a partition or floor slab.
+      { pos: [17.0, 5.37, -2.4], tgt: [13.5, 5.30, +0.4], fov: 76 },
+      { pos: [14.6, 5.37, -0.8], tgt: [20.6, 5.40, -3.6], fov: 76 },
+      { pos: [11.2, 5.37, +0.8], tgt: [18.5, 5.35, -2.2], fov: 76 },
     ],
   },
   {
-    title: 'Double-Height Grand Hall (5 ft Eye-Level)',
-    sub: 'Eye-level walkthrough across the octagonal hardwood floor — 4 glowing stained-glass windows, stage dais, cantilevered walnut balcony & vaulted ceiling.',
+    title: 'Double-Height Grand Hall Center (5 ft Eye-Level)',
+    sub: 'Center of the octagonal hardwood floor looking NW toward the stage dais & glowing stained glass — cantilevered walnut balcony overhead.',
     mode: 'full',
     ceil: false,
     duration: 9.0,
     keys: [
-      { pos: [5.6, 1.52, 2.2], tgt: [-5.5, 2.1, -2.2], fov: 76 },
-      { pos: [0.5, 1.52, 0.4], tgt: [-7.5, 2.2, 0.2], fov: 76 },
-      { pos: [-1.5, 1.52, -1.6], tgt: [6.2, 2.4, 3.8], fov: 76 },
+      { pos: [5.2, 1.52, 1.6], tgt: [-6.5, 2.10, -2.0], fov: 76 },
+      { pos: [0.5, 1.52, 0.6], tgt: [-7.0, 2.20, -1.6], fov: 76 },
+      { pos: [-2.2, 1.52, -0.8], tgt: [4.2, 2.30, 1.8], fov: 76 },
     ],
   },
   {
-    title: 'Exterior Staging Yard · Nightly Sundance Event Kit',
-    sub: 'All 29 1:1 stage, truss, sound, lighting, Story Booth, drapery & guest assets ready — drag from the yard or right-click any floor spot to place!',
+    title: 'West Ground Pallets Finale',
+    sub: 'Smoothly out WEST overlooking ALL 6 grounded West staging pallets (stage rigs, lighting, instruments, costumes, experience booths, cast & guests).',
     mode: 'floor3',
     ceil: true,
     duration: 8.5,
     keys: [
-      { pos: [9.5, 11.5, 21.0], tgt: [0, 0.8, 7.5], fov: 62 },
-      { pos: [0.0, 21.5, 32.5], tgt: [0, 0.4, 15.2], fov: 50 },
-      { pos: [18.0, 20.5, 34.5], tgt: [0, 0.6, 10.0], fov: 50 },
+      // Job 503B fix: exit WEST via the open attic above the wrap-stair zone, rise cleanly
+      // over the parapet, then sweep out overlooking ALL 6 West Ground Pallets.
+      { pos: [6.0, 6.0, 6.0], tgt: [6.0, -2.0, 18.0], fov: 62 },
+      { pos: [10.0, 12.0, 20.0], tgt: [6.0, -4.0, 24.0], fov: 55 },
+      { pos: [6.0, 14.0, 36.0], tgt: [6.0, -4.2, 24.0], fov: 50 },
+      { pos: [24.0, 22.0, 46.0], tgt: [6.0, -1.0, 16.0], fov: 50 },   // clean finish: building + all 6 West pallets
     ],
   },
 ];
-
-const tourBar = $('#tourbar');
-const tourStepEl = $('#tour-step');
-const tourTitleEl = $('#tour-title');
-const tourSubEl = $('#tour-sub');
-const tourProgEl = $('#tour-prog');
-const tourToggleBtn = $('#tour-toggle');
-const tourRestartBtn = $('#tour-restart');
-const tourNextBtn = $('#tour-next');
-const tourStopBtn = $('#tour-stop');
-let tourBannerVisible = false;
-
-const guidedTour = createGuidedTour(camera, controls, renderer.domElement, TOUR_STOPS, {
-  onEnterStop(stop) {
-    if (stop.mode && stop.mode !== BUILDING_STATS.mode) applyMode(stop.mode);
-    if (typeof stop.ceil === 'boolean') { setCeiling(stop.ceil); updateCeilingPolicy(); }
-  },
-  onStateChange(st) {
-    if (tourToggleBtn) {
-      tourToggleBtn.textContent = st.running ? '⏸ Pause Tour' : '▶ Guided Tour';
-      tourToggleBtn.classList.toggle('live', st.running);
-    }
-    if (st.state === 'done' || (st.state === 'paused' && q.get('tour_stop') === null)) {
-      tourBannerVisible = false;
-    }
-    if (tourBar) {
-      const show = st.running || tourBannerVisible;
-      tourBar.classList.toggle('show', show && !selected);
-      if (tourStepEl) tourStepEl.textContent = `${st.stopIndex + 1} / ${st.total}`;
-      if (tourTitleEl && st.stop) tourTitleEl.textContent = st.stop.title;
-      if (tourSubEl && st.stop) tourSubEl.textContent = st.stop.sub;
-      if (tourProgEl) tourProgEl.style.width = `${(st.overallProgress * 100).toFixed(1)}%`;
-      if (tourNextBtn) tourNextBtn.textContent = st.stopIndex + 1 >= st.total ? 'Finish ✓' : 'Next →';
-    }
-  },
-});
-
-tourToggleBtn?.addEventListener('click', () => {
-  const st = guidedTour.getState();
-  if (st.running) { tourBannerVisible = false; guidedTour.pause(); }
-  else { tourBannerVisible = true; guidedTour.start(); }
-});
-tourRestartBtn?.addEventListener('click', () => { tourBannerVisible = true; guidedTour.restart(); });
-tourNextBtn?.addEventListener('click', () => { tourBannerVisible = true; guidedTour.next(); });
-tourStopBtn?.addEventListener('click', () => { tourBannerVisible = false; guidedTour.stop('user'); });
-
-// Instant handover when clicking any manual camera, mode, layout, or add-item UI control
-document.querySelectorAll('[data-preset],[data-mode],[data-add],#layout-select').forEach((el) => {
-  el.addEventListener('click', () => {
-    if (guidedTour.getState().running) { tourBannerVisible = false; guidedTour.stop('user'); }
-  });
-});
-
-window.__VIEWER_TOUR__ = guidedTour;
-
-// Auto-start guided tour smoothly on clean initial page load (?tour=0 disables; ?tour_stop=1..5 jumps for QA)
-const tourParam = q.get('tour');
-const tourStopParam = q.get('tour_stop');
-if (tourStopParam !== null) {
-  const idx = Math.max(0, Math.min(TOUR_STOPS.length - 1, (parseInt(tourStopParam, 10) || 1) - 1));
-  tourBannerVisible = true;
-  guidedTour.jumpToStop(idx, 0.72, false);
-} else if (tourParam === '1' || (tourParam !== '0' && !camParam && !q.get('mode') && !selParam)) {
-  tourBannerVisible = true;
-  guidedTour.start();
+// ================================================================ Job 503B · Scroll-Walk Rail (default nav)
+// Smooth scroll-along-path rail through the curated upright level walkthrough:
+// Hero 1899 Exterior -> straight through the open Pearl St arcade doors -> 5 ft eye-level
+// 76° Billiards -> Floor 3 Sky Lounge & West Rooms/Kitchen -> Double-Height Grand Hall ->
+// smoothly out at 50° framing ALL 6 West Ground Pallets. camera.up stays (0,1,0) — zero roll.
+const RAIL_KEYS = [];
+for (const s of TOUR_STOPS) {
+  const keys = Array.isArray(s.keys) && s.keys.length >= 2 ? s.keys
+    : [{ pos: s.fromPos, tgt: s.fromTgt, fov: s.fov ?? 50 }, { pos: s.toPos, tgt: s.toTgt, fov: s.toFov ?? s.fov ?? 50 }];
+  for (const k of keys) RAIL_KEYS.push(k);
 }
+const RAIL_LEN = [0];
+for (let i = 1; i < RAIL_KEYS.length; i++) {
+  const a = RAIL_KEYS[i - 1].pos, b = RAIL_KEYS[i].pos;
+  RAIL_LEN.push(RAIL_LEN[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]));
+}
+const RAIL_TOTAL = RAIL_LEN[RAIL_LEN.length - 1] || 1;
+const RAIL_DUR = TOUR_STOPS.reduce((acc, s) => acc + (s.duration || 8), 0);   // full-play seconds
+let railTau = 0, railTauTarget = 0, railPlaying = false;
+let lookYaw = 0, lookPitch = 0;                 // clamped glance cone ±25° yaw / ±15° pitch
+const _rp = new THREE.Vector3(), _rt = new THREE.Vector3(), _rd = new THREE.Vector3();
+const _ra = new THREE.Vector3(), _rb = new THREE.Vector3(), _rr = new THREE.Vector3();
+const _RUP = new THREE.Vector3(0, 1, 0);
+const YAW_LIM = THREE.MathUtils.degToRad(25), PITCH_LIM = THREE.MathUtils.degToRad(15);
+
+let lastRailStopIdx = -1;
+function sampleRailPose() {
+  const n = TOUR_STOPS.length;
+  const clamped = THREE.MathUtils.clamp(railTau, 0, 0.999999);
+  const stopIdx = Math.min(n - 1, Math.floor(clamped * n));
+  const stop = TOUR_STOPS[stopIdx];
+  // Sync building cutaway mode per stop (e.g. 'full' inside rooms, 'floor3' for West Pallets finale)
+  if (stopIdx !== lastRailStopIdx) {
+    lastRailStopIdx = stopIdx;
+    if (stop.mode && stop.mode !== BUILDING_STATS.mode) applyMode(stop.mode);
+  }
+  const localT = railTau >= 1 ? 1 : (clamped * n - stopIdx);
+  const keys = stop.keys;
+  const segs = Math.max(1, keys.length - 1);
+  const scaled = THREE.MathUtils.clamp(localT, 0, 1) * segs;
+  const segIdx = Math.min(segs - 1, Math.floor(scaled));
+  const rawF = THREE.MathUtils.clamp(scaled - segIdx, 0, 1);
+  const f = rawF < 0.5 ? 4 * rawF * rawF * rawF : 1 - Math.pow(-2 * rawF + 2, 3) / 2;
+  const a = keys[segIdx], b = keys[segIdx + 1] || keys[segIdx];
+  _ra.set(...a.pos); _rb.set(...b.pos);
+  _rp.lerpVectors(_ra, _rb, f);
+  _ra.set(...a.tgt); _rb.set(...b.tgt);
+  _rt.lerpVectors(_ra, _rb, f);
+  const fovA = a.fov ?? 50, fovB = b.fov ?? 50;
+  return fovA + (fovB - fovA) * f;
+}
+function applyRailPose() {
+  const fov = sampleRailPose();
+  camera.position.copy(_rp);
+  _rd.subVectors(_rt, _rp);
+  if (lookYaw !== 0 || lookPitch !== 0) {       // gentle clamped glance — NEVER wild spinning
+    _rd.applyAxisAngle(_RUP, lookYaw);
+    _rr.crossVectors(_rd, _RUP).normalize();
+    _rd.applyAxisAngle(_rr, lookPitch);
+  }
+  _rt.copy(_rp).add(_rd);
+  camera.up.set(0, 1, 0);                        // locked upright — zero roll / zero flip
+  camera.lookAt(_rt);
+  if (Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  controls.target.copy(_rt);                      // seamless Free-Explore handover target
+}
+function railUpdate(dt) {
+  if (navMode !== 'rail' || camAnim) return;
+  if (railPlaying) {
+    railTauTarget = Math.min(1, railTauTarget + dt / RAIL_DUR);
+    if (railTauTarget >= 1) { railPlaying = false; updatePlayBtn(); broadcastState(); }
+  }
+  railTau += (railTauTarget - railTau) * Math.min(1, dt * 5.5);
+  if (Math.abs(railTau - railTauTarget) < 0.0004) railTau = railTauTarget;
+  applyRailPose();
+}
+function updatePlayBtn() {
+  const b = $('#rail-play');
+  if (!b) return;
+  b.textContent = railPlaying ? '⏸ Pause' : '▶ Play';
+  b.classList.toggle('live', railPlaying);
+}
+function railTogglePlay() {
+  if (navMode !== 'rail') setNavMode('rail');
+  railPlaying = !railPlaying;
+  if (railPlaying && railTauTarget >= 0.999) { railTauTarget = 0; railTau = 0; }
+  updatePlayBtn();
+  broadcastState();
+}
+function railReset() {
+  railPlaying = false;
+  railTauTarget = 0; railTau = 0;
+  lookYaw = 0; lookPitch = 0;
+  applyRailPose();
+  updatePlayBtn();
+  broadcastState();
+}
+function setNavMode(m) {
+  navMode = m === 'free' ? 'free' : 'rail';
+  const free = navMode === 'free';
+  controls.enabled = free;
+  ghostFly.setEnabled(free && walkPref);          // WASD walk ONLY in Free Explore
+  $('#nav-rail')?.classList.toggle('on', !free);
+  $('#nav-free')?.classList.toggle('on', free);
+  const hint = $('#hintpill');
+  if (hint) hint.textContent = free
+    ? 'Left-drag: Orbit · Right-drag: Pan · Scroll: Zoom · WASD: Walk · Click Scroll Walk for guided rail'
+    : 'Scroll to walk through building · Drag to glance · Click Free Explore to orbit/WASD';
+  if (!free) { lookYaw = 0; lookPitch = 0; applyRailPose(); }
+  else { controls.update(); }
+  broadcastState();
+}
+// Scroll-wheel rail: smooth eased tau in [0,1] — preventDefault so the page never scrolls.
+renderer.domElement.addEventListener('wheel', (ev) => {
+  if (navMode !== 'rail') return;                  // Free Explore: pure OrbitControls zoom
+  ev.preventDefault();
+  railTauTarget = THREE.MathUtils.clamp(railTauTarget + ev.deltaY * 0.00042, 0, 1);
+}, { passive: false });
+// Left-drag glance cone while in rail mode (zero wild spinning/flipping)
+let lookDrag = null;
+renderer.domElement.addEventListener('pointerdown', (ev) => {
+  if (navMode !== 'rail' || toolMode || ev.button !== 0) return;
+  if (pickItem(ev)) return;                        // item interactions win over glancing
+  lookDrag = { x: ev.clientX, y: ev.clientY };
+});
+addEventListener('pointermove', (ev) => {
+  if (!lookDrag) return;
+  lookYaw = THREE.MathUtils.clamp(lookYaw - (ev.clientX - lookDrag.x) * 0.0032, -YAW_LIM, YAW_LIM);
+  lookPitch = THREE.MathUtils.clamp(lookPitch - (ev.clientY - lookDrag.y) * 0.0026, -PITCH_LIM, PITCH_LIM);
+  lookDrag = { x: ev.clientX, y: ev.clientY };
+});
+addEventListener('pointerup', () => { lookDrag = null; });
+
+// Quick jumps: cleanly switch to Free Explore & fly (or jump) — keys 1-6 too.
+const JUMPS = {
+  exterior: () => { applyMode('full'); startCamFly([37.8, 5.4, -15.5], [13.0, 2.2, 2.435], 50, 1.1); },
+  hall: () => { applyMode('floor3'); startCamFly([6.8, 2.2, 3.6], [-6.5, 1.6, -0.5], 62, 1.1); },
+  billiards: () => { applyMode('floor2'); startCamFly([17.2, 1.52, 8.2], [19.4, 1.45, -3.5], 76, 1.1); },
+  fl3: () => { applyMode('floor3'); startCamFly([15.5, 6.4, 13.5], [4.0, 4.6, 1.5], 55, 1.1); },
+  pallets: () => { startCamFly([6.0, 18.0, 42.0], [6.0, -4.1, 23.5], 50, 1.1); },
+  topdown: () => { applyMode('floor3'); startCamFly([6.0, 56.0, 15.0], [6.0, -1.0, 15.0], 50, 1.1); },
+};
+function doJump(key) {
+  setNavMode('free');
+  JUMPS[key]?.();
+}
+document.querySelectorAll('[data-jump]').forEach((b) => b.addEventListener('click', () => doJump(b.dataset.jump)));
+$('#nav-rail')?.addEventListener('click', () => setNavMode('rail'));
+$('#nav-free')?.addEventListener('click', () => setNavMode('free'));
+$('#rail-play')?.addEventListener('click', railTogglePlay);
+$('#rail-reset')?.addEventListener('click', railReset);
+
+// ---------------------------------------------------------------- Job 503B edge drawers + pop-out sync
+try { uiSync = new BroadcastChannel('imaginarium-ui-sync'); } catch { uiSync = null; }
+function drawerEl(side) { return $('#drawer-' + side); }
+function openDrawer(side) {
+  const d = drawerEl(side);
+  if (!d || poppedSides.has(side)) return;
+  d.classList.add('open');
+}
+function closeDrawer(side) { drawerEl(side)?.classList.remove('open'); }
+function toggleDrawer(side) {
+  if (drawerEl(side)?.classList.contains('open')) closeDrawer(side); else openDrawer(side);
+}
+document.querySelectorAll('.railtab[data-drawer]').forEach((b) => b.addEventListener('click', () => toggleDrawer(b.dataset.drawer)));
+document.querySelectorAll('[data-col]').forEach((b) => b.addEventListener('click', () => closeDrawer(b.dataset.col)));
+document.querySelectorAll('[data-pop]').forEach((b) => b.addEventListener('click', () => {
+  const side = b.dataset.pop;
+  poppedSides.add(side);
+  drawerEl(side)?.classList.add('popped');         // lives in the pop-out window now
+  window.open('./index.html?popout=' + side, 'imaginarium_' + side, 'width=340,height=720');
+}));
+$('#hamburger')?.addEventListener('click', () => {
+  const on = document.body.classList.toggle('mnav');
+  if (on) setMobileTab('left');                 // default Views — ONLY one drawer shows at a time
+});
+function setMobileTab(side) {
+  for (const s of DRAWER_SIDES) drawerEl(s)?.classList.toggle('mactive', s === side);
+  document.querySelectorAll('#mobile-tabs [data-mtab]').forEach((b) => b.classList.toggle('on', b.dataset.mtab === side));
+}
+document.querySelectorAll('#mobile-tabs [data-mtab]').forEach((b) => b.addEventListener('click', () => setMobileTab(b.dataset.mtab)));
+$('#top-toggle')?.addEventListener('click', () => toggleDrawer('top'));
+$('#bottom-toggle')?.addEventListener('click', () => toggleDrawer('bottom'));
+
+function broadcastState() {
+  if (!uiSync) return;
+  try {
+    uiSync.postMessage({ type: 'state', state: {
+      mode: currentMode, mood: currentMood, nav: navMode, playing: railPlaying,
+      tau: +railTau.toFixed(3), selected: selected ? selected.name : null,
+      g5: window.__VIEWER_G5__?.violations ?? 0,
+    } });
+  } catch { /* channel closed */ }
+}
+function runRemoteAction(action, value) {
+  switch (action) {
+    case 'mode': applyMode(value); break;
+    case 'preset': applyPreset(+value); break;
+    case 'mood': applyMood(+value); break;
+    case 'sku': { const it = spawnItem(value, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 0); if (it) select(it); break; }
+    case 'jump': doJump(value); break;
+    case 'tool': startTool(value); break;
+    case 'prop': openPropModal(null); break;
+    case 'layout': loadLayoutById(value); break;
+    case 'export': exportLayout(); break;
+    case 'nav': setNavMode(value); break;
+    case 'play': railTogglePlay(); break;
+    case 'reset': railReset(); break;
+    case 'rotate': rotateSelected(+value); break;
+    case 'del': deleteSelected(); break;
+    case 'dup': duplicateSelected(); break;
+    case 'yard': returnToYard(); break;
+    case 'resize': {
+      const map = { wm: [0, -1], wp: [0, 1], dm: [1, -1], dp: [1, 1], hm: [2, -1], hp: [2, 1] };
+      const m = map[value]; if (m) resizeAxis(m[0], m[1]);
+      break;
+    }
+    case 'rzstep': resizeStepFt = +value || 1; break;
+    case 'stage': { const [w, d] = String(value).split('x').map(Number); setStageSize(w, d); break; }
+    case 'part': {
+      const o = modelRoot?.getObjectByName(String(value?.name || ''));
+      if (o) o.visible = !!value.visible;
+      break;
+    }
+  }
+  broadcastState();
+}
+if (uiSync) {
+  uiSync.addEventListener('message', (ev) => {
+    const m = ev.data;
+    if (!m) return;
+    if (m.type === 'action') runRemoteAction(m.action, m.value);
+    else if (m.type === 'popout_closed') {
+      poppedSides.delete(m.side);                   // re-dock cleanly in the main canvas
+      drawerEl(m.side)?.classList.remove('popped');
+    }
+  });
+  setInterval(() => broadcastState(), 800);
+}
+
+// ---------------------------------------------------------------- __VIEWER_NAV__ QA/automation surface
+window.__VIEWER_NAV__ = {
+  getMode: () => navMode,
+  setMode: (m) => setNavMode(m),
+  getTau: () => railTau,
+  setTau: (t) => { railTau = railTauTarget = THREE.MathUtils.clamp(+t || 0, 0, 1); applyRailPose(); },
+  scrollRail: (d) => { railTauTarget = THREE.MathUtils.clamp(railTauTarget + (+d || 0), 0, 1); },
+  maxPolarAngle: () => controls.maxPolarAngle,
+  hasContextMenu: () => Boolean(document.querySelector('#ctxmenu')),
+  getPlaying: () => railPlaying,
+  calendarVisible: () => Boolean(calGroup && calGroup.visible),
+};
+
+// Job 503B: NO auto-play on page load — opens STILL on the hero shot in Scroll-Walk rail mode.
+// (?camera= / ?preset= already flipped navMode to 'free' via applyPreset — never overwrite.)
+if (navMode === 'rail') applyRailPose();
 
 let frames = 0;
 let lastT = 0;
@@ -1959,7 +2977,7 @@ renderer.setAnimationLoop(() => {
   const t = clock.getElapsedTime();
   const dt = Math.min(0.1, t - lastT);
   lastT = t;
-  guidedTour.update(dt);
+  railUpdate(dt);
   updateCamFly(dt);
   if (pinGroup.visible) {
     const pulse = 1.0 + 0.14 * Math.sin(t * 5.2);
@@ -1967,7 +2985,7 @@ renderer.setAnimationLoop(() => {
     pinBeacon.position.y = 0.56 + 0.10 * Math.sin(t * 4.0);
     pinBeacon.rotation.y = t * 1.6;
   }
-  controls.update();
+  if (navMode === 'free') controls.update();
   ghostFly.update(dt);
   // pulse violated door zones crimson
   for (const z of zoneMeshes) {

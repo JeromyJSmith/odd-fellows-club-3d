@@ -28,7 +28,7 @@ const GRID_TILT_DEG = 13.4;                              // street grid CCW from
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 const EXTERIOR_REL = 'models/exterior/odd_fellows_exterior.glb';   // Job 301 output
 const SHELL_REL = 'models/main_lodge_hall/shell.glb';              // Wave 1 lodge hall
-const SHELL_POS = [2.42, 4.30, -7.00];                   // real-world local coords inside exterior GLB (double-height Grand Hall on Floor 2)
+const SHELL_POS = [2.435, 4.30, -7.00];                  // real-world local coords inside exterior GLB (double-height Grand Hall on Floor 2; Job 503 P0: x 2.42->2.435 flush-mates East wall to brick inner face 7.480)
 const SHELL_ROT_Y = -Math.PI / 2;
 // Asymmetric halo (Job 304C): +3.5 m North/East/South, +0.3 m West — stays clear of
 // neighboring Backcountry / 1537 Pearl St while erasing EVERY grey OSM extrusion sliver,

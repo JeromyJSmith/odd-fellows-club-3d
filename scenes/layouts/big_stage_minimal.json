@@ -106,60 +106,66 @@
     },
     {
       "sku": "projection_screen",
-      "x": 7.4,
-      "y": 0.0,
-      "z": 10.25,
+      "x": 1.8825,
+      "y": -4.3,
+      "z": 17.9,
       "rot_deg": 90,
       "custom_w_m": 4.877,
       "custom_d_m": 0.4,
       "custom_h_m": 3.243,
       "zone": "yard",
-      "note": "re-slotted into expanded yard rows (Z=10.25/15.05/19.00)"
+      "pallet": "pallet1_stage_production",
+      "note": "Job 501 Wave 5: re-slotted onto West Ground Pallet 1, grounded Y=-4.30"
     },
     {
       "sku": "led_light_tower",
-      "x": 0.6,
-      "y": 0.0,
-      "z": 15.05,
+      "x": 8.0,
+      "y": -4.3,
+      "z": 17.9,
       "rot_deg": 0,
       "zone": "yard",
-      "note": "re-slotted into expanded yard rows (Z=10.25/15.05/19.00)"
+      "pallet": "pallet2_lighting_drapery",
+      "note": "Job 501 Wave 5: re-slotted onto West Ground Pallet 2, grounded Y=-4.30"
     },
     {
       "sku": "led_light_tower",
-      "x": 2.6,
-      "y": 0.0,
-      "z": 15.05,
+      "x": 9.2,
+      "y": -4.3,
+      "z": 17.9,
       "rot_deg": 0,
       "zone": "yard",
-      "note": "re-slotted into expanded yard rows (Z=10.25/15.05/19.00)"
+      "pallet": "pallet2_lighting_drapery",
+      "note": "Job 501 Wave 5: re-slotted onto West Ground Pallet 2, grounded Y=-4.30"
     },
     {
       "sku": "bar_8ft",
-      "x": 0.4,
-      "y": 0.0,
-      "z": 19.0,
-      "rot_deg": 0,
+      "x": -4.31,
+      "y": -4.3,
+      "z": 32.35,
+      "rot_deg": 90,
       "zone": "yard",
-      "note": "re-slotted into expanded yard rows (Z=10.25/15.05/19.00)"
+      "pallet": "pallet5_experience_hospitality",
+      "note": "Job 501 Wave 5: re-slotted onto West Ground Pallet 5, grounded Y=-4.30"
     },
     {
       "sku": "round_60_8chairs",
-      "x": 3.8,
-      "y": 0.0,
-      "z": 19.0,
+      "x": -2.38,
+      "y": -4.3,
+      "z": 32.35,
       "rot_deg": 0,
       "zone": "yard",
-      "note": "re-slotted into expanded yard rows (Z=10.25/15.05/19.00)"
+      "pallet": "pallet5_experience_hospitality",
+      "note": "Job 501 Wave 5: re-slotted onto West Ground Pallet 5, grounded Y=-4.30"
     },
     {
       "sku": "rect_8ft",
-      "x": 6.8,
-      "y": 0.0,
-      "z": 19.0,
+      "x": 0.299,
+      "y": -4.3,
+      "z": 32.35,
       "rot_deg": 0,
       "zone": "yard",
-      "note": "re-slotted into expanded yard rows (Z=10.25/15.05/19.00)"
+      "pallet": "pallet5_experience_hospitality",
+      "note": "Job 501 Wave 5: re-slotted onto West Ground Pallet 5, grounded Y=-4.30"
     }
   ]
 }

@@ -19,9 +19,17 @@ export const BILLIARDS_NEST = { pos: [0.0, 4.30, 11.355], scale: [1.0, 1.0, 1.0]
 // Floor 3 South Upper Pool/Dining Room slot (GLB pending t2g per unified_building_1to1.json
 // "dining_south": null — recorded here + in calibration for future alignment runs).
 export const BILLIARDS_UPPER_NEST = { pos: [0.0, 8.15, 11.355], scale: [1.0, 1.0, 1.0], rotY: 0 };
-// Designer-frame inverse transform: maps Building-frame SHELL_POS (2.42, 4.30, -7.00) → Shell (0,0,0)
-// with 0.000 m error (exact inverse of SHELL_POS=[2.42,4.30,-7.00], SHELL_ROT_Y=-π/2).
-export const UNIFIED_INVERSE = { pos: [7.0, -4.3, 2.42], rotY: Math.PI / 2 };
+// Designer-frame inverse transform: maps Building-frame SHELL_POS (2.435, 4.30, -7.00) → Shell (0,0,0)
+// with 0.000 m error (exact inverse of SHELL_POS=[2.435,4.30,-7.00], SHELL_ROT_Y=-π/2).
+// Job 503 P0: SHELL_POS.x 2.42 -> 2.435 so the Grand Hall East wall flush-mates within <=2 mm
+// of the exterior brick inner face (7.480) — ZERO double-shell gap.
+export const UNIFIED_INVERSE = { pos: [7.0, -4.3, 2.435], rotY: Math.PI / 2 };
+
+// ---------------------------------------------------------------- Wave 5 interiors (Job 503)
+// Nested inside exteriorRoot at [0,0,0] rotY=0 scale=[1,1,1]; skipped gracefully while t2g builds.
+export const WRAP_STAIRCASE_REL = 'models/interiors/wrap_staircase.glb';
+export const FLOOR2_BATHS_REL = 'models/interiors/floor2_west_bathrooms.glb';
+export const FLOOR3_KITCHEN_REL = 'models/interiors/floor3_west_kitchen_rooms.glb';
 
 export const MODES = ['full', 'floor3', 'floor2', 'xray'];
 
@@ -35,14 +43,32 @@ export function exteriorVis(mode) {
   }
 }
 // Nested-room visibility + ceiling policy + x-ray per mode.
+// Job 503: Floor 3 cutaway shows Grand Hall + Sky Lounge + F3 West Kitchen/Rooms + Wrap Staircase
+// (hides F2 Billiards & F2 Bathrooms); Floor 2 shows Billiards + F2 Baths + Wrap Staircase;
+// X-Ray keeps ALL rooms + staircase SOLID inside translucent brick.
 export function roomsVis(mode) {
   return {
     shell: mode !== 'floor2',
-    billiards: true,
+    billiards: mode !== 'floor3',
     skyLounge: mode !== 'floor2',
+    f3Kitchen: mode !== 'floor2',
+    f2Baths: mode === 'floor2' || mode === 'xray' || mode === 'full',
+    staircase: true,
     hideCeilings: mode !== 'full',
     xray: mode === 'xray',
   };
+}
+
+// Duplicate inner glazing kill-list (Job 503 P0): when nested inside exteriorRoot the SINGLE
+// exterior sg_glass_1..4 / na_arch_glass_1..2 / sky-blue facade glass serves BOTH sides —
+// hide these duplicate inner panes so ZERO doubled windows exist in the 0.45 m masonry wall.
+export const DUP_GLAZING_SHELL_RE = /^(window_pane_glass_[1-4]|window_pane_stage_[1-2])$/;
+export const DUP_GLAZING_ROOM_RE = /^(arch_pane_(pearl|east)_\d+|window_pane_(pearl|east)_\d+)$/;
+export function hideDuplicateGlazing(root, re = DUP_GLAZING_ROOM_RE) {
+  if (!root) return 0;
+  let n = 0;
+  root.traverse((o) => { if (re.test(o.name || '')) { o.visible = false; n++; } });
+  return n;
 }
 
 // ---------------------------------------------------------------- Sky Lounge (F3 South)
@@ -103,15 +129,32 @@ export async function applySkyLoungeFinishes(roomRoot, manifest) {
 }
 
 // ---------------------------------------------------------------- ghost-fly navigation
-// Unrestricted float-through-walls fly camera: WASD/arrows + Space/C vertical + Shift boost,
-// smart scroll-glide through brick when close (or always-on), zero orbit/scroll stopping.
+// Job 503B P0: CALM human-proof navigation. Hard polar clamp (never dives below the floor or
+// flips upside down), damped orbit, and the aggressive uncapped scroll-through-walls wheel
+// teleport listener is GONE — wheel belongs to OrbitControls zoom / the rail walkthrough only.
+// WASD/Arrow + Space/C walk-through-walls stays active ONLY while enabled (navMode === 'free').
+export const CALM_CONTROLS = {
+  minPolarAngle: 0.15,
+  maxPolarAngle: Math.PI * 0.485,          // <= 1.55 rad — NEVER below floor / never flips
+  enableDamping: true,
+  dampingFactor: 0.08,
+  rotateSpeed: 0.55,
+  panSpeed: 0.7,
+  zoomSpeed: 0.7,
+  minDistance: 0.35,
+  maxDistance: 120,
+};
+export function applyCalmControls(controls, camera) {
+  if (!controls) return;
+  Object.assign(controls, CALM_CONTROLS);
+  controls.screenSpacePanning = true;
+  if (camera) camera.up.set(0, 1, 0);       // upright world — zero roll, zero flip
+}
 export function attachGhostFly(camera, controls, domElement, opts = {}) {
-  const state = { on: true, speed: 7, alwaysOn: !!opts.alwaysOn };
+  const state = { on: !!opts.defaultOn, speed: 7, alwaysOn: false };
   camera.near = 0.03;
   camera.updateProjectionMatrix();
-  controls.minDistance = 0.01;
-  controls.maxPolarAngle = Math.PI;
-  controls.screenSpacePanning = true;
+  applyCalmControls(controls, camera);
   const keys = new Set();
   const fwd = new THREE.Vector3(), right = new THREE.Vector3(), delta = new THREE.Vector3();
   const isTyping = () => {
@@ -128,16 +171,9 @@ export function attachGhostFly(camera, controls, domElement, opts = {}) {
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
   addEventListener('blur', () => keys.clear());
-  // SMART SCROLL-THROUGH: scrolling inward glides camera+target forward along the look ray
-  // instead of dead-stopping at controls.target against exterior brick.
-  domElement.addEventListener('wheel', (e) => {
-    if (!state.on || e.deltaY >= 0) return;
-    if (!(camera.position.distanceTo(controls.target) < 1.2 || state.alwaysOn)) return;
-    camera.getWorldDirection(fwd);
-    const step = Math.min(2.4, Math.abs(e.deltaY) * 0.006 * (state.speed / 7));
-    camera.position.addScaledVector(fwd, step);
-    controls.target.addScaledVector(fwd, step);
-  }, { passive: true });
+  // Job 503B P0: the uncapped scroll-through-walls wheel teleport listener was REMOVED.
+  // Wheel input now belongs exclusively to OrbitControls zoom (Free Explore) or the
+  // curated scroll-along-path rail (Scroll Walk) in viewer.js.
   return {
     get enabled() { return state.on; },
     get speed() { return state.speed; },
@@ -279,10 +315,24 @@ export async function applyBilliardsFinishes(roomRoot, manifest, opts = {}) {
     const tex = await loadTex(texURL('hardwood_floor.png'));
     if (tex) {
       tex.colorSpace = THREE.SRGBColorSpace;
-      floor.material = new THREE.MeshStandardMaterial({ map: tex, color: 0xffefd8, roughness: 0.30, metalness: 0.04 });
+      // Job 503B wave-5 polish: warm honey-oak floor (0xe6c8a0) per photo audit row 2.
+      floor.material = new THREE.MeshStandardMaterial({ map: tex, color: 0xe6c8a0, roughness: 0.34, metalness: 0.05 });
       worldXZUV(floor, 2.2);
     }
   }
+  // Job 503B wave-5 polish (photo audit row 2): deepen the lounge walls to authentic
+  // oxblood/maroon with a muted olive-sage picture-rail band — NOT salmon-red + mint.
+  roomRoot.traverse((o) => {
+    if (!o.isMesh) return;
+    const n = o.name || '';
+    if (/^wall_(east|west|north|south|interior|plaster|brick)/i.test(n) && !/band|print|glass|pane|window/i.test(n)) {
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) if (m && m.color) m.color.set(0x5a1e1e);   // deep oxblood maroon
+    } else if (/(_band_[12]$|^picture_rail_|^chair_rail_|^dado$|^rail_band|^wainscot_cap)/i.test(n)) {
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) if (m && m.color) m.color.set(0x6b7a5a);   // muted olive-sage band
+    }
+  });
   roomRoot.traverse((o) => {
     if (!o.isMesh || !/^window_pane_(pearl_[1-4]|east_[1-2])$/.test(o.name || '')) return;
     o.material = new THREE.MeshStandardMaterial({

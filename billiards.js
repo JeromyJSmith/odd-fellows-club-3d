@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { attachGhostFly } from './building_shared.js';
+import { attachGhostFly, applyCalmControls } from './building_shared.js';
 
 const q = new URLSearchParams(location.search);
 const MODE = window.__VIEWER_MODE__ || 'webgl';
@@ -58,11 +58,12 @@ $('#app').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.05, 200);   // wide-angle photo match
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
-controls.dampingFactor = 0.08;
-controls.maxPolarAngle = Math.PI * 0.52;
-// Unrestricted ghost-fly navigation (WASD/arrows fly, scroll glides through walls)
-const ghostFly = attachGhostFly(camera, controls, renderer.domElement, {});
+// Job 503B P0: hard polar clamp + calm damped controls — NEVER dives below floor / flips.
+camera.up.set(0, 1, 0);
+applyCalmControls(controls, camera);
+// Ghost-fly WASD stays available behind its explicit toggle; the uncapped scroll
+// teleport was removed from attachGhostFly (wheel = pure OrbitControls zoom now).
+const ghostFly = attachGhostFly(camera, controls, renderer.domElement, { defaultOn: true });
 $('#tg-ghostfly')?.addEventListener('click', () => {
   const on = !ghostFly.enabled;
   ghostFly.setEnabled(on);
@@ -248,11 +249,23 @@ async function buildRoom() {
     const tex = await loadTex(new URL('./textures/hardwood_floor.png', import.meta.url).href);
     if (tex) {
       tex.colorSpace = THREE.SRGBColorSpace;
-      // gleaming warm amber oak catching the Colorado sun
-      floor.material = new THREE.MeshStandardMaterial({ map: tex, color: 0xffefd8, roughness: 0.30, metalness: 0.04 });
+      // gleaming warm honey-oak catching the Colorado sun (Job 503B wave-5 polish)
+      floor.material = new THREE.MeshStandardMaterial({ map: tex, color: 0xe6c8a0, roughness: 0.34, metalness: 0.05 });
       worldXZUV(floor, 2.2);
     }
   }
+  // Job 503B wave-5 polish: deep oxblood walls + muted olive-sage rail band (photo audit row 2).
+  roomRoot.traverse((o) => {
+    if (!o.isMesh) return;
+    const n = o.name || '';
+    if (/^wall_(east|west|north|south|interior)/i.test(n) && !/band|print|glass|pane|window/i.test(n)) {
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) if (m && m.color) m.color.set(0x5a1e1e);
+    } else if (/(_band_[12]$|^picture_rail_|^chair_rail_|^dado$|^rail_band|^wainscot_cap)/i.test(n)) {
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) if (m && m.color) m.color.set(0x6b7a5a);
+    }
+  });
   // crisp transparent architectural glass on the open-aperture window panes
   roomRoot.traverse((o) => {
     if (!o.isMesh || !/^window_pane_(pearl_[1-4]|east_[1-2])$/.test(o.name || '')) return;

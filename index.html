@@ -4,18 +4,21 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link rel="icon" href="data:," />
-<title>Odd Fellows Club — Event Room Designer</title>
+<title>IMAGINARIUM · Odd Fellows Club — 1543 Pearl St Event Designer</title>
 <!--
   Import map injected by the classic script below BEFORE any module loads, so the
   Three.js build matches the renderer mode decided at parse time:
     ?renderer=webgpu -> vendored three.webgpu.js (WebGPURenderer)
     ?renderer=webgl  -> vendored three.module.js (WebGLRenderer fallback)
-  Default: webgpu when navigator.gpu exists, else webgl. Addons resolve against the
-  same build via the shared "three/addons/" prefix (single core instance).
+  Job 503B: ?popout=left|right|top|bottom renders ONLY that drawer's clean full-window
+  UI (ZERO heavy WebGL/WebGPU canvas boot) and syncs live via BroadcastChannel
+  'imaginarium-ui-sync' with the main 3D window.
 -->
 <script>
   (function () {
     var q = new URLSearchParams(location.search);
+    window.__VIEWER_POPOUT__ = q.get('popout');
+    if (window.__VIEWER_POPOUT__) return;               // pop-out windows never boot 3D
     var mode = q.get('renderer') || (navigator.gpu ? 'webgpu' : 'webgl');
     window.__VIEWER_MODE__ = mode;
     var im = document.createElement('script');
@@ -31,270 +34,595 @@
   })();
 </script>
 <style>
-  html, body { margin: 0; height: 100%; background: #101216; color: #e8eaee;
+  /* ---- Job 503B: warm architectural IMAGINARIUM editorial palette (1899 red brick + Lyons sandstone) ---- */
+  :root {
+    --obsidian: rgba(18,16,15,0.82);
+    --obsidian-solid: rgba(16,14,13,0.96);
+    --hairline: rgba(235,215,180,0.14);
+    --ink: #ece5d8;
+    --ink-dim: #a89f8d;
+    --accent-left: #6366f1;     /* slate-indigo  · Views & Architecture */
+    --accent-right: #d4a353;    /* warm brass    · Staging, Assets & Inspector */
+    --accent-top: #e2c997;      /* champagne     · Walkthrough & Atmosphere */
+    --accent-bottom: #34d399;   /* emerald       · Status & Shortcuts */
+  }
+  html, body { margin: 0; height: 100%; background: #100e0d; color: var(--ink);
     font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; overflow: hidden; }
+  /* 100% FULL-BLEED 3D CANVAS — zero permanent sidebar */
   #app { position: fixed; inset: 0; }
-  #app canvas { display: block; width: 100%; height: 100%; }
-  .panel { position: fixed; top: 10px; left: 10px; width: 292px; max-height: calc(100% - 20px);
-    overflow-y: auto; background: rgba(16,18,22,.9); border: 1px solid #2a2f38; border-radius: 8px;
-    padding: 10px 12px; backdrop-filter: blur(6px); }
-  .panel h1 { font-size: 12px; margin: 0 0 8px; letter-spacing: .06em; color: #9fd0ff; }
+  #app canvas { display: block; width: 100vw; height: 100vh; }
   .row { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
-  .row label.t { width: 100%; color: #8b93a1; font-size: 11px; letter-spacing: .05em; }
-  button { background: #1c2129; color: #dfe4ea; border: 1px solid #333a45; border-radius: 5px;
-    padding: 4px 7px; font: 11px ui-monospace, Menlo, monospace; cursor: pointer; }
-  button:hover { background: #262d38; }
-  button.on { background: #27436b; border-color: #4d7ec7; color: #fff; }
+  .row label.t { width: 100%; color: var(--ink-dim); font-size: 10px; letter-spacing: .08em; }
+  button { background: #221e1a; color: var(--ink); border: 1px solid #3a342c; border-radius: 6px;
+    padding: 4px 8px; font: 11px ui-monospace, Menlo, monospace; cursor: pointer; }
+  button:hover { background: #2e2822; }
+  button.on { background: #3d3323; border-color: var(--accent-right); color: #ffe9bd; }
   button.warnbtn { background: #3a1420; border-color: #7a2438; color: #ffb4c4; }
-  #parts { max-height: 140px; overflow-y: auto; border-top: 1px solid #2a2f38; margin-top: 6px; padding-top: 6px; }
-  #parts div { display: flex; align-items: center; gap: 6px; padding: 1px 0; font-size: 11px; }
-  #parts input { margin: 0; }
-  #status { margin-top: 8px; color: #8b93a1; font-size: 11px; white-space: pre-wrap; }
-  #banner { position: fixed; top: 10px; right: 10px; max-width: 340px; background: #3a2a12;
+  select, input[type="text"], input[type="number"] { background: #221e1a; color: var(--ink);
+    border: 1px solid #3a342c; border-radius: 5px; padding: 5px 7px; font: 11.5px ui-monospace, Menlo, monospace; }
+
+  /* ---- slim edge-docked icon rails (START COLLAPSED) ---- */
+  .rail { position: fixed; top: 50%; transform: translateY(-50%); z-index: 22;
+    display: flex; flex-direction: column; gap: 6px; padding: 6px 4px;
+    background: var(--obsidian); border: 1px solid var(--hairline); backdrop-filter: blur(14px); }
+  .rail-l { left: 0; border-left: 0; border-radius: 0 10px 10px 0; box-shadow: 2px 0 18px rgba(0,0,0,.4); }
+  .rail-r { right: 0; border-right: 0; border-radius: 10px 0 0 10px; box-shadow: -2px 0 18px rgba(0,0,0,.4); }
+  .railtab { width: 30px; height: 30px; padding: 0; font-size: 15px; line-height: 1; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center; }
+  .rail-l .railtab { border-color: rgba(99,102,241,.4); }
+  .rail-r .railtab { border-color: rgba(212,163,83,.45); }
+  .railtab:hover { background: #322b23; }
+
+  /* ---- frosted-obsidian slide-out drawers (4-state lifecycle: Icons → Open → Collapse → Pop-Out) ---- */
+  .drawer { position: fixed; z-index: 24; display: none; flex-direction: column;
+    background: var(--obsidian); backdrop-filter: blur(14px); border: 1px solid var(--hairline);
+    box-shadow: 0 14px 44px rgba(0,0,0,.55); transition: transform .22s ease; }
+  .drawer.open { display: flex; }
+  .drawer.popped { display: none !important; }          /* lives in the pop-out window now */
+  .dhead { display: flex; align-items: center; gap: 7px; padding: 8px 10px;
+    border-bottom: 1px solid var(--hairline); flex-shrink: 0; }
+  .dhead b { font-size: 11px; letter-spacing: .07em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dhead .dot { width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; }
+  .dhead .sp { flex: 1; }
+  .dhead .hbtn { width: 24px; height: 24px; padding: 0; font-size: 12px; border-radius: 6px; flex-shrink: 0; }
+  .dbody { overflow-y: auto; padding: 8px 12px 14px; min-height: 0; }
+  .d-left  { left: 0; top: 0; bottom: 0; width: 272px; border-left: 0; border-radius: 0 12px 12px 0;
+    transform: translateX(-102%); }
+  .d-left.open { transform: translateX(0); }
+  .d-left .dot { background: var(--accent-left); }
+  .d-left .dhead b { color: #c7d2fe; }
+  .d-right { right: 0; top: 0; bottom: 0; width: 284px; border-right: 0; border-radius: 12px 0 0 12px;
+    transform: translateX(102%); }
+  .d-right.open { transform: translateX(0); }
+  .d-right .dot { background: var(--accent-right); }
+  .d-right .dhead b { color: #f3d9a4; }
+  .d-top { top: 46px; left: 50%; transform: translate(-50%, -8px); width: min(560px, calc(100vw - 24px));
+    border-radius: 12px; opacity: 0; pointer-events: none; }
+  .d-top.open { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+  .d-top .dot { background: var(--accent-top); }
+  .d-top .dhead b { color: #f0dfb6; }
+  .d-bottom { bottom: 42px; left: 50%; transform: translate(-50%, 8px); width: min(520px, calc(100vw - 24px));
+    border-radius: 12px; opacity: 0; pointer-events: none; }
+  .d-bottom.open { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+  .d-bottom .dot { background: var(--accent-bottom); }
+  .d-bottom .dhead b { color: #a7f3d0; }
+
+  /* ---- top minimal floating pill (zero overflow @1280px) ---- */
+  #toppill { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 26;
+    display: flex; align-items: center; gap: 5px; max-width: calc(100vw - 96px); flex-wrap: nowrap;
+    background: var(--obsidian); border: 1px solid var(--hairline); border-radius: 999px;
+    padding: 4px 8px; backdrop-filter: blur(14px); box-shadow: 0 8px 26px rgba(0,0,0,.45); }
+  #toppill .brand { color: var(--accent-top); font-size: 10.5px; letter-spacing: .06em; white-space: nowrap;
+    padding: 0 4px; overflow: hidden; text-overflow: ellipsis; }
+  #toppill button { border-radius: 999px; font-size: 10.5px; padding: 4px 10px; white-space: nowrap; }
+  #toppill button.on { background: #4a3b1f; border-color: var(--accent-top); color: #ffedc2; }
+  #rail-play.live { background: #14532d; border-color: #22c55e; color: #dcfce7; }
+
+  /* ---- bottom status pill ---- */
+  #bottompill { position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 26;
+    display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 96px);
+    background: var(--obsidian); border: 1px solid var(--hairline); border-radius: 999px;
+    padding: 4px 8px 4px 14px; backdrop-filter: blur(14px); box-shadow: 0 8px 26px rgba(0,0,0,.45);
+    font-size: 10.5px; color: var(--ink-dim); white-space: nowrap; overflow: hidden; }
+  #bottompill b { color: #9fd0ff; }
+  #bottompill .caps { display: flex; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #g5badge.clear { color: #7dffb0; }
+  #g5badge.warn { color: #ff8fa3; }
+  #bottom-toggle { border-radius: 999px; width: 24px; height: 24px; padding: 0; flex-shrink: 0; }
+
+  /* ---- subtle bottom-center mode hint pill ---- */
+  #hintpill { position: fixed; bottom: 44px; left: 50%; transform: translateX(-50%); z-index: 21;
+    color: var(--ink-dim); background: rgba(18,16,15,.72); border: 1px solid var(--hairline);
+    border-radius: 999px; padding: 4px 14px; font-size: 10.5px; letter-spacing: .03em;
+    pointer-events: none; white-space: nowrap; backdrop-filter: blur(8px); }
+
+  /* ---- warnings banner + placement/tool banner ---- */
+  #banner { position: fixed; top: 46px; right: 10px; max-width: 340px; background: #3a2a12;
     border: 1px solid #7a5a1e; color: #ffd98a; border-radius: 8px; padding: 8px 10px; font-size: 12px;
-    display: none; z-index: 5; }
-  .card { position: fixed; right: 10px; background: rgba(16,18,22,.9); border: 1px solid #2a2f38;
-    border-radius: 8px; padding: 8px 12px; font-size: 12px; backdrop-filter: blur(6px); z-index: 4; }
-  #capcard { bottom: 10px; right: 10px; min-width: 210px; }
-  #capcard b { color: #9fd0ff; }
-  #g5badge { bottom: 96px; right: 10px; max-width: 320px; }
-  #g5badge.clear { border-color: #1e7a4a; color: #7dffb0; }
-  #g5badge.warn { border-color: #7a1e2e; color: #ff8fa3; }
-  #selbar { position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%);
-    background: rgba(16,18,22,.92); border: 1px solid #6b5a1e; border-radius: 8px;
-    padding: 6px 10px; display: none; gap: 6px; align-items: center; z-index: 5; }
-  #selbar .nm { color: #ffd98a; font-size: 12px; margin-right: 4px; }
-  #selbar .ro { color: #8b93a1; font-size: 11px; margin: 0 6px; }
-  /* Wave 3 seamless top mode-switcher centered over 3D viewport (clear of 250px left panel) */
-  #modeswitch { position: fixed; top: 10px; left: calc(50% + 128px); transform: translateX(-50%); z-index: 6;
-    display: flex; gap: 2px; background: rgba(16,18,22,.92); border: 1px solid #2a2f38; border-radius: 999px;
-    padding: 3px; backdrop-filter: blur(6px); }
-  #modeswitch a { color: #8b93a1; text-decoration: none; font-size: 11px; letter-spacing: .04em;
-    padding: 5px 13px; border-radius: 999px; white-space: nowrap; }
-  #modeswitch a:hover { color: #dfe4ea; }
-  #modeswitch a.on { background: #27436b; color: #fff; }
-  #modeswitch .tsep { width: 1px; background: #2a2f38; margin: 3px 4px; }
-  #modeswitch button.tourbtn { background: #1e3a5f; color: #e8f3ff; border: 1px solid #3c6ea8;
-    border-radius: 999px; font-size: 11px; letter-spacing: .03em; padding: 4px 12px; cursor: pointer;
-    white-space: nowrap; }
-  #modeswitch button.tourbtn:hover { background: #275084; }
-  #modeswitch button.tourbtn.live { background: #1b6b46; border-color: #2fb878; color: #ecfff5; }
-  #modeswitch button.tourbtn.ghost { background: #1a1f28; border-color: #2f3746; color: #b8c2d1; padding: 4px 9px; }
-  /* Guided Camera Tour floating bottom caption pill */
-  #tourbar { position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%); z-index: 6;
-    display: none; align-items: center; gap: 12px; max-width: min(760px, calc(100vw - 320px));
-    background: rgba(14,17,23,.92); border: 1px solid #355070; border-radius: 12px;
-    padding: 9px 14px 12px; backdrop-filter: blur(8px); box-shadow: 0 10px 28px rgba(0,0,0,.45);
-    overflow: hidden; }
-  #tourbar.show { display: flex; }
-  #tourbar .step { background: #223b5e; color: #9ad1ff; border: 1px solid #3b6396;
-    border-radius: 999px; font-size: 10px; font-weight: 700; padding: 3px 8px; white-space: nowrap; }
-  #tourbar .copy { min-width: 0; flex: 1; }
-  #tourbar .ttl { color: #f4f7fb; font-size: 13px; font-weight: 600; line-height: 1.25; }
-  #tourbar .sub { color: #9fb0c4; font-size: 11px; line-height: 1.3; margin-top: 2px; }
-  #tourbar .acts { display: flex; gap: 6px; flex-shrink: 0; }
-  #tourbar .acts button { font-size: 11px; padding: 5px 10px; border-radius: 7px; }
-  #tourbar .acts .take { background: #2b3545; border-color: #4a5a73; color: #f1f5f9; }
-  #tourbar .prog { position: absolute; left: 0; bottom: 0; height: 3px; width: 0%;
-    background: linear-gradient(90deg, #38bdf8, #34d399); transition: width 80ms linear; }
-  /* Right-click "Pick Asset from Staging Yard" context menu & pinned target banner */
-  #ctxmenu { position: fixed; display: none; z-index: 20; min-width: 240px;
-    background: rgba(14,17,24,.95); border: 1px solid #3c5c82; border-radius: 10px;
-    padding: 5px; backdrop-filter: blur(10px); box-shadow: 0 12px 32px rgba(0,0,0,.55); }
-  #ctxmenu.show { display: block; }
-  #ctxmenu button { width: 100%; text-align: left; background: transparent; border: 0;
-    color: #e9f2ff; padding: 8px 11px; border-radius: 7px; font-size: 12px; cursor: pointer; display: block; }
-  #ctxmenu button:hover { background: #234268; color: #fff; }
-  #ctxmenu button.muted { color: #94a3b8; font-size: 11px; border-top: 1px solid #242b38; margin-top: 3px; padding-top: 7px; }
-  #pinbar { position: fixed; top: 54px; left: 50%; transform: translateX(-50%); z-index: 12;
+    display: none; z-index: 30; }
+  #pinbar { position: fixed; top: 46px; left: 50%; transform: translateX(-50%); z-index: 28;
     display: none; align-items: center; gap: 10px; background: rgba(12,34,44,.94);
     border: 1px solid #22d3ee; border-radius: 999px; padding: 7px 14px; color: #cffafe;
     font-size: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.45); backdrop-filter: blur(8px); }
   #pinbar.show { display: flex; }
   #pinbar button { background: #1e293b; border: 1px solid #475569; color: #f1f5f9;
     border-radius: 999px; padding: 3px 10px; font-size: 11px; cursor: pointer; }
-  #pinbar button:hover { background: #334155; }
-  /* Subtle non-intrusive bottom-center ghost-fly HUD hint */
-  #flyhint { position: fixed; bottom: 6px; left: 50%; transform: translateX(-50%); z-index: 4;
-    color: #8b93a1; background: rgba(16,18,22,.72); border: 1px solid #2a2f38; border-radius: 999px;
-    padding: 3px 12px; font-size: 10px; letter-spacing: .03em; pointer-events: none; white-space: nowrap; }
+
+  /* ---- parts tree + status ---- */
+  #parts { max-height: 180px; overflow-y: auto; border-top: 1px solid var(--hairline); margin-top: 6px; padding-top: 6px; }
+  #parts div { display: flex; align-items: center; gap: 6px; padding: 1px 0; font-size: 11px; }
+  #parts input { margin: 0; }
+  #status { margin-top: 8px; color: var(--ink-dim); font-size: 10.5px; white-space: pre-wrap; }
+
+  /* ---- inspector (inside right drawer) ---- */
+  #inspector { border-top: 1px solid var(--hairline); margin-top: 8px; padding-top: 8px; }
+  #inspector input[type="range"] { width: 100%; }
+
+  /* ---- modals ---- */
+  .w5modal { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(8,6,5,.66); z-index: 40; backdrop-filter: blur(3px); }
+  .w5modal.show { display: flex; }
+  .w5modal .sheet { width: min(430px, calc(100vw - 40px)); max-height: calc(100vh - 60px); overflow-y: auto;
+    background: var(--obsidian-solid); border: 1px solid rgba(212,163,83,.35); border-radius: 12px;
+    padding: 16px 18px; box-shadow: 0 18px 48px rgba(0,0,0,.6); }
+  .w5modal h2 { margin: 0 0 10px; font-size: 13px; color: var(--accent-top); letter-spacing: .05em; }
+  .w5modal label { display: block; color: var(--ink-dim); font-size: 11px; margin: 8px 0 3px; }
+  .w5modal input, .w5modal select { width: 100%; box-sizing: border-box; }
+  .w5modal .acts { display: flex; gap: 8px; margin-top: 14px; }
+  .w5modal .acts button { flex: 1; padding: 7px; }
+  #prop-drop { border: 1.5px dashed rgba(212,163,83,.5); border-radius: 8px; padding: 14px; text-align: center;
+    color: var(--ink-dim); font-size: 11px; margin-top: 8px; cursor: pointer; }
+  #prop-drop.over { border-color: #22d3ee; color: #cffafe; background: rgba(34,211,238,.08); }
+  #prop-preview { max-width: 100%; max-height: 130px; display: none; margin-top: 8px; border-radius: 6px; }
+  #pinpop { position: fixed; display: none; z-index: 34; width: 300px; background: var(--obsidian-solid);
+    border: 1px solid rgba(212,163,83,.35); border-radius: 10px; padding: 10px 12px; }
+  #pinpop input, #pinpop select { width: 100%; box-sizing: border-box; margin: 2px 0; }
+  /* dormant calendar drawer (calendarGroup.visible === false — kept for __VIEWER_CAL__ hooks) */
+  #caldrawer { position: fixed; top: 0; right: 0; height: 100vh; width: min(390px, 92vw); z-index: 35;
+    display: none; flex-direction: column; background: var(--obsidian-solid); border-left: 1px solid var(--hairline);
+    padding: 14px 16px; box-sizing: border-box; overflow-y: auto; }
+  #caldrawer.show { display: flex; }
+  #caldrawer .calhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  #caldrawer .calhead b { color: var(--accent-top); font-size: 13px; }
+  #cal-summary { font-size: 11px; color: var(--ink-dim); margin: 8px 0; line-height: 1.7; }
+  #cal-summary b { color: #7dffb0; }
+  #cal-list { margin-top: 10px; border-top: 1px solid var(--hairline); }
+  #caldrawer .calrow { display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    font-size: 11.5px; padding: 6px 2px; border-bottom: 1px solid #241f1a; }
+  #caldrawer .calrow button { background: transparent; border: 0; color: #ff8fa3; cursor: pointer; }
+
+  /* ---- shortcuts list ---- */
+  .keys { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 11px; color: var(--ink-dim); }
+  .keys kbd { background: #221e1a; border: 1px solid #3a342c; border-radius: 4px; padding: 1px 6px;
+    font: 10.5px ui-monospace, Menlo, monospace; color: var(--ink); white-space: nowrap; }
+
+  /* ---- mobile hamburger (<768px folds rails/pills into one clean slide-over with a 4-tab strip) ---- */
+  #hamburger { display: none; position: fixed; top: 8px; left: 8px; z-index: 50; width: 38px; height: 38px;
+    font-size: 17px; border-radius: 10px; background: var(--obsidian); border: 1px solid var(--hairline);
+    backdrop-filter: blur(14px); }
+  #mobile-tabs { display: none; position: fixed; top: 8px; left: 54px; right: 8px; z-index: 52;
+    gap: 4px; padding: 4px; background: var(--obsidian); border: 1px solid var(--hairline);
+    border-radius: 10px; backdrop-filter: blur(14px); }
+  #mobile-tabs button { flex: 1; border-radius: 7px; font-size: 10.5px; padding: 6px 2px; }
+  @media (max-width: 767px) {
+    .rail { display: none; }
+    #hamburger { display: flex; align-items: center; justify-content: center; }
+    #toppill { left: 54px; transform: none; max-width: calc(100vw - 120px); }
+    #toppill .brand { display: none; }
+    #bottompill { max-width: calc(100vw - 24px); gap: 6px; padding-left: 10px; }
+    #bottompill .capx { display: none; }                 /* compact/truncated cleanly at 390px */
+    #hintpill { display: none; }
+    body.mnav #mobile-tabs { display: flex; }
+    body.mnav .drawer { display: none; left: 8px; right: 8px; top: 54px; bottom: 48px; width: auto;
+      transform: none; opacity: 1; pointer-events: auto; border-radius: 12px; }
+    body.mnav .drawer.mactive { display: flex; }         /* ONLY one drawer shows at a time */
+  }
+
+  /* ---- pop-out window: ONLY the cloned drawer, full-window frosted obsidian, ZERO 3D canvas ---- */
+  body.popout { background: #100e0d; }
+  body.popout #app, body.popout .rail, body.popout #toppill, body.popout #bottompill,
+  body.popout #hintpill, body.popout #banner, body.popout #pinbar, body.popout #hamburger,
+  body.popout .w5modal, body.popout #pinpop, body.popout #caldrawer { display: none !important; }
+  #popout-host { position: fixed; inset: 0; display: none; }
+  body.popout #popout-host { display: block; }
+  #popout-host .drawer { position: absolute; inset: 0; width: auto; height: auto; transform: none;
+    opacity: 1; pointer-events: auto; display: flex; border-radius: 0; border: 0; }
 </style>
 </head>
 <body>
 <div id="app"></div>
-<nav id="modeswitch">
-  <a href="./index.html" class="on">1543 Pearl St · Unified Building &amp; Designer</a>
-  <a href="./billiards.html">Billiards Lounge · 2nd Fl</a>
-  <span class="tsep" aria-hidden="true"></span>
-  <button id="tour-toggle" class="tourbtn" title="Play or pause the 5-stop guided building tour">▶ Guided Tour</button>
-  <button id="tour-restart" class="tourbtn ghost" title="Restart guided tour from Stop 1">↻ Restart</button>
-</nav>
-<div id="tourbar" role="status" aria-live="polite">
-  <span class="step" id="tour-step">1 / 5</span>
-  <div class="copy">
-    <div class="ttl" id="tour-title">1899 Odd Fellows Building · 1543 Pearl St</div>
-    <div class="sub" id="tour-sub"></div>
-  </div>
-  <div class="acts">
-    <button id="tour-next">Next →</button>
-    <button id="tour-stop" class="take">Take Control</button>
-  </div>
-  <div class="prog" id="tour-prog"></div>
+<button id="hamburger" title="Menu" aria-label="Open menu">☰</button>
+
+<!-- ================= LEFT slim icon rail · Views & Architecture (slate-indigo) ================= -->
+<div class="rail rail-l" id="rail-left">
+  <button class="railtab" data-drawer="left" title="Views &amp; Architecture  [">🏛</button>
 </div>
-<div id="ctxmenu" role="menu">
-  <button id="ctx-pick">📍 Pick Asset from Staging Yard →</button>
-  <button id="ctx-cancel" class="muted">Cancel</button>
+<aside class="drawer d-left" id="drawer-left" data-side="left" aria-label="Views and Architecture">
+  <header class="dhead"><span class="dot"></span><b>VIEWS &amp; ARCHITECTURE</b><span class="sp"></span>
+    <button class="hbtn pop" data-pop="left" title="Pop out to 2nd monitor ↗">↗</button>
+    <button class="hbtn col" data-col="left" title="Collapse ✕">✕</button></header>
+  <div class="dbody">
+    <div class="row"><label class="t">BUILDING MODES · 1-CLICK CUTAWAY</label>
+      <button data-mode="full">Full Building · 1899 Exterior</button>
+      <button data-mode="floor3">Floor 3 · Grand Hall + Sky Lounge</button>
+      <button data-mode="floor2">Floor 2 · Billiards</button>
+      <button data-mode="xray">X-Ray Dollhouse</button>
+    </div>
+    <div class="row"><label class="t">CAMERA PRESETS</label>
+      <button data-preset="0">Iso Cutaway</button>
+      <button data-preset="1">Stained-Glass Wall</button>
+      <button data-preset="2">Stage Diagonal</button>
+      <button data-preset="3">Rear Reverse</button>
+      <button data-preset="4">Top-Down Plan</button>
+    </div>
+    <div class="row"><label class="t">BUILDING VIEWS</label>
+      <button data-preset="5">Pearl St Facade</button>
+      <button data-preset="6">Pearl &amp; 16th Corner</button>
+      <button data-preset="7">Floor 2 Billiards</button>
+      <button data-preset="8">Billiards Photo Angle</button>
+      <button data-preset="9">Dollhouse Iso</button>
+      <button data-preset="10">16th St Facade</button>
+      <button data-preset="11">North Alley</button>
+      <button data-preset="12">16th St Stained Glass</button>
+      <button data-preset="13">NE Corner &amp; Alley Tower</button>
+      <button data-preset="14">Sky Lounge Interior</button>
+      <button data-preset="15">Pearl St Storefront</button>
+      <button data-preset="16">Pediment &amp; IO 1899 OF</button>
+      <button data-preset="17">F3 Kitchen &amp; West Nooks</button>
+      <button data-preset="18">Wrap Staircase &amp; F2 Baths</button>
+    </div>
+    <div class="row"><label class="t">DISPLAY TOGGLES</label>
+      <button id="tg-ceiling">Hide Ceiling</button>
+      <button id="tg-grid">Floor Grid</button>
+      <button id="tg-wire">Wireframe</button>
+      <button id="tg-parts" class="on">Part List</button>
+      <button id="tg-ada" class="on">ADA/Egress Overlay</button>
+      <button id="tg-snap" class="on">Snap: 1 ft</button>
+    </div>
+    <div id="parts"></div>
+    <div id="status">booting…</div>
+  </div>
+</aside>
+
+<!-- ================= RIGHT slim icon rail · Staging, Assets & Inspector (warm brass) ================= -->
+<div class="rail rail-r" id="rail-right">
+  <button class="railtab" data-drawer="right" title="Staging, Assets &amp; Inspector  ]">🧰</button>
 </div>
+<aside class="drawer d-right" id="drawer-right" data-side="right" aria-label="Staging, assets and inspector">
+  <header class="dhead"><span class="dot"></span><b>STAGING · ASSETS · INSPECTOR</b><span class="sp"></span>
+    <button class="hbtn pop" data-pop="right" title="Pop out to 2nd monitor ↗">↗</button>
+    <button class="hbtn col" data-col="right" title="Collapse ✕">✕</button></header>
+  <div class="dbody">
+    <div class="row"><label class="t">SPATIAL TOOLS · LEFT-CLICK WORKFLOW</label>
+      <button id="btn-place-asset" data-tool="place_asset" title="Left-click a floor/stage target pin, then click a West Pallet asset">+ Place Asset</button>
+      <button id="btn-pin-role" data-tool="pin_role_task" title="Left-click any spot to drop a Role/Task pin">+ Pin Role / Task</button>
+      <button id="btn-photo-prop" data-tool="prop" title="Custom photo prop standee">+ Photo Prop</button>
+    </div>
+    <div class="row"><label class="t">LAYOUT PRESET</label>
+      <select id="layout-select" style="width:100%">
+        <option value="staging_yard" selected>Empty Hall + Exterior Staging Yard</option>
+        <option value="big_stage_minimal">Big Stage + Perimeter Sound/Lights/Instruments</option>
+        <option value="minimal_open_hall">Minimal Open Hall</option>
+        <option value="empty_shell">Empty Shell Only</option>
+        <option value="banquet_dinner">Banquet Dinner</option>
+        <option value="dance_party">Dance Party</option>
+        <option value="cocktail_mixer">Cocktail Mixer</option>
+      </select>
+    </div>
+    <div class="row"><label class="t">+ STAGE &amp; RIGS (RESIZABLE)</label>
+      <button data-sku="big_stage_deck">Big Stage</button>
+      <button data-sku="stage_truss_rig">Truss Rig</button>
+      <button data-sku="projection_screen">Proj Screen</button>
+      <button data-sku="fabric_drape_wall">Drape Wall</button>
+      <button data-sku="fabric_canopy_swag">Fabric Swag</button>
+    </div>
+    <div class="row"><label class="t">+ ADD ASSET · SOUND</label>
+      <button data-sku="pa_speaker_stack">PA Stack</button>
+      <button data-sku="stage_monitor">Monitor</button>
+      <button data-sku="foh_console">FOH Console</button>
+      <button data-sku="mixing_board">Mixing Board</button>
+    </div>
+    <div class="row"><label class="t">LIGHTS</label>
+      <button data-sku="led_light_tower">LED Tower</button>
+      <button data-sku="floor_uplight">Floor Uplight</button>
+    </div>
+    <div class="row"><label class="t">INSTRUMENTS &amp; BACKLINE</label>
+      <button data-sku="drum_kit">Drum Kit</button>
+      <button data-sku="synth_guitar_rig">Synth+Amp</button>
+      <button data-sku="guitar_on_stand">Guitar Stand</button>
+      <button data-sku="mic_stand">Mic Stand</button>
+      <button data-sku="keyboard_on_stand">Keyboard Stand</button>
+      <button data-sku="conga_drums">Conga Drums</button>
+      <button data-sku="percussion_table">Percussion Table</button>
+    </div>
+    <div class="row"><label class="t">COSTUMES &amp; THEATER / IMPROV PROPS</label>
+      <button data-sku="costume_rack">Costume Rack</button>
+      <button data-sku="prop_trunk">Prop Trunk</button>
+      <button data-sku="improv_stools">Improv Stools</button>
+    </div>
+    <div class="row"><label class="t">EXPERIENCE BOOTHS</label>
+      <button data-sku="story_booth_compact">Share Your Experience Booth</button>
+      <button data-sku="exit_story_kiosk">Exit Experience Booth</button>
+    </div>
+    <div class="row"><label class="t">+ PEOPLE (1:1 SCALE)</label>
+      <button data-sku="guest_figure_a">Guest A</button>
+      <button data-sku="guest_figure_b">Guest B</button>
+      <button data-sku="guest_figure_c">Guest C</button>
+      <button data-sku="guest_group_3">Social Trio</button>
+    </div>
+    <div class="row"><label class="t">OPTIONAL FURNITURE</label>
+      <button data-sku="round_60">60&quot; Round</button>
+      <button data-sku="table_8ft">8ft Table</button>
+      <button data-sku="table_6ft">6ft Table</button>
+      <button data-sku="highboy_30">Highboy</button>
+      <button data-sku="dj_pa">DJ+PA</button>
+      <button data-sku="bar_8ft">8ft Bar</button>
+      <button data-sku="lounge_vip">VIP Lounge</button>
+    </div>
+    <div id="inspector" style="display:none">
+      <div id="insp-badge" style="margin-bottom:4px"></div>
+      <div id="insp-name" style="color:#ffd98a;margin-bottom:2px">—</div>
+      <div id="insp-dims" style="color:#9fd0ff;margin-bottom:6px">—</div>
+      <div class="row"><label class="t">RESIZE (STEP)</label>
+        <button id="rz-step1" class="on">1 ft</button>
+        <button id="rz-step2">2 ft</button>
+      </div>
+      <div class="row">
+        <button id="rz-wm">W−</button><button id="rz-wp">W+</button>
+        <button id="rz-dm">D−</button><button id="rz-dp">D+</button>
+        <button id="rz-hm">H−</button><button id="rz-hp">H+</button>
+      </div>
+      <div class="row" id="insp-quick" style="display:none"><label class="t">QUICK STAGE SIZE</label>
+        <button data-stage="12x8">12×8 ft</button>
+        <button data-stage="16x12">16×12 ft</button>
+        <button data-stage="20x12">20×12 ft</button>
+        <button data-stage="24x14">24×14 ft</button>
+      </div>
+      <div class="row"><label class="t">ROTATE</label>
+        <button id="rot-m90">−90°</button><button id="rot-m15">−15°</button>
+        <button id="rot-p15">+15°</button><button id="rot-p90">+90°</button>
+        <input id="rot-slider" type="range" min="0" max="360" step="1" value="0" />
+      </div>
+      <div class="row">
+        <button id="insp-dup">Duplicate</button>
+        <button id="insp-yard">Return to Yard</button>
+        <button id="insp-del" class="warnbtn">Delete</button>
+      </div>
+      <label style="font-size:11px;color:var(--ink-dim)"><input id="insp-unlock" type="checkbox" /> Unlock Custom Scale</label>
+    </div>
+    <div class="row"><label class="t">LAYOUT I/O</label>
+      <button id="btn-export">Export JSON</button>
+      <button id="btn-import">Import JSON</button>
+      <input id="file-import" type="file" accept=".json,application/json" style="display:none" />
+    </div>
+  </div>
+</aside>
+
+<!-- ================= TOP minimal pill + pull-down · Walkthrough & Atmosphere (champagne) ================= -->
+<div id="toppill" role="toolbar" aria-label="Walkthrough controls">
+  <span class="brand">IMAGINARIUM · 1543 Pearl St</span>
+  <button id="nav-rail" class="on" title="Guided scroll-along-path walkthrough (default)">Scroll Walk</button>
+  <button id="nav-free" title="Orbit / pan / zoom + WASD walk-through-walls">Free Explore</button>
+  <button id="rail-play" title="Auto-advance the walkthrough">▶ Play</button>
+  <button id="rail-reset" title="Reset walkthrough to start">↻</button>
+  <button id="top-toggle" title="Lighting &amp; atmosphere  L">▾</button>
+</div>
+<aside class="drawer d-top" id="drawer-top" data-side="top" aria-label="Walkthrough and atmosphere">
+  <header class="dhead"><span class="dot"></span><b>WALKTHROUGH &amp; ATMOSPHERE</b><span class="sp"></span>
+    <button class="hbtn pop" data-pop="top" title="Pop out to 2nd monitor ↗">↗</button>
+    <button class="hbtn col" data-col="top" title="Collapse ✕">✕</button></header>
+  <div class="dbody">
+    <div class="row"><label class="t">QUICK JUMPS · SWITCH TO FREE EXPLORE &amp; FLY</label>
+      <button data-jump="exterior">Exterior</button>
+      <button data-jump="hall">Grand Hall</button>
+      <button data-jump="billiards">Billiards</button>
+      <button data-jump="fl3">3rd Fl</button>
+      <button data-jump="pallets">West Pallets</button>
+      <button data-jump="topdown">Top-Down</button>
+    </div>
+    <div class="row"><label class="t">SPATIAL TOOLS</label>
+      <button data-tool="place_asset">+ Place Asset</button>
+      <button data-tool="pin_role_task">+ Pin Role / Task</button>
+      <button data-tool="prop">+ Photo Prop</button>
+    </div>
+    <div class="row"><label class="t">LIGHTING MOODS</label>
+      <button data-mood="0" class="on">Daylight Glass</button>
+      <button data-mood="1">Warm Pendants</button>
+      <button data-mood="2">Club Uplight</button>
+      <button data-mood="3">Rear Projection</button>
+    </div>
+    <div class="row"><label class="t">FREE-EXPLORE FLY SPEED</label>
+      <button id="tg-ghostfly" class="on">Ghost Fly: ON</button>
+      <button data-flyspeed="3">Slow 3 m/s</button>
+      <button data-flyspeed="7" class="on">Normal 7 m/s</button>
+      <button data-flyspeed="15">Fast 15 m/s</button>
+    </div>
+    <div class="row"><label class="t">QUICK LINKS</label>
+      <a href="./billiards.html" style="color:#9fd0ff;font-size:11px;text-decoration:none;padding:4px 2px">🎱 Billiards Lounge · 2nd Fl standalone viewer →</a>
+    </div>
+  </div>
+</aside>
+
+<!-- ================= BOTTOM status pill + pull-up · Status & Shortcuts (emerald) ================= -->
+<div id="bottompill" role="status" aria-live="polite">
+  <span id="g5badge">G5 ADA/EGRESS: …</span>
+  <span class="caps"><span>Seated <b id="cap-seated">0</b> · Standing <b id="cap-standing">0</b></span><span class="capx"> · Open <b id="cap-open">0</b> · Total <b id="cap-total">0</b> · <span id="cap-items">0 in hall | 0 in yard</span></span></span>
+  <button id="bottom-toggle" title="Status &amp; shortcuts  ?">?</button>
+</div>
+<!-- mobile 4-tab switcher strip (Views | Assets | Lighting | Keys) — shown only inside the <768px slide-over -->
+<div id="mobile-tabs" role="tablist" aria-label="Drawer sections">
+  <button data-mtab="left" class="on" role="tab">Views</button>
+  <button data-mtab="right" role="tab">Assets</button>
+  <button data-mtab="top" role="tab">Lighting</button>
+  <button data-mtab="bottom" role="tab">Keys</button>
+</div>
+<aside class="drawer d-bottom" id="drawer-bottom" data-side="bottom" aria-label="Status and shortcuts">
+  <header class="dhead"><span class="dot"></span><b>STATUS &amp; SHORTCUTS</b><span class="sp"></span>
+    <button class="hbtn pop" data-pop="bottom" title="Pop out to 2nd monitor ↗">↗</button>
+    <button class="hbtn col" data-col="bottom" title="Collapse ✕">✕</button></header>
+  <div class="dbody">
+    <div class="keys">
+      <kbd>1</kbd><span>Exterior hero shot</span>
+      <kbd>2</kbd><span>Grand Hall</span>
+      <kbd>3</kbd><span>Billiards Lounge</span>
+      <kbd>4</kbd><span>3rd Floor rooms</span>
+      <kbd>5</kbd><span>West Ground Pallets</span>
+      <kbd>6</kbd><span>Top-Down cutaway</span>
+      <kbd>[</kbd><span>Left drawer · Views &amp; Architecture</span>
+      <kbd>]</kbd><span>Right drawer · Staging &amp; Inspector</span>
+      <kbd>L</kbd><span>Top lighting / atmosphere drawer</span>
+      <kbd>?</kbd><span>This shortcuts drawer</span>
+      <kbd>P</kbd><span>+ Place Asset crosshair mode</span>
+      <kbd>F</kbd><span>Toggle Scroll Walk / Free Explore</span>
+      <kbd>Space</kbd><span>Play / pause walkthrough (rail mode)</span>
+      <kbd>R / Q / E</kbd><span>Rotate selected item</span>
+      <kbd>Esc</kbd><span>Cancel tool / close drawers</span>
+    </div>
+  </div>
+</aside>
+
+<div id="hintpill">Scroll to walk through building · Drag to glance · Click Free Explore to orbit/WASD</div>
+<div id="banner"></div>
 <div id="pinbar" role="status">
-  <span>📍 Placement Target Pinned — Click any asset in the Staging Yard to place it at your pin (Esc to cancel)</span>
+  <span id="pinbar-text">📍 Placement Target Pinned — click any West Pallet asset (Esc to cancel)</span>
   <button id="pin-cancel">Cancel</button>
 </div>
-<div class="panel" id="panel">
-  <h1>ODD FELLOWS · EVENT ROOM DESIGNER</h1>
-  <div class="row"><label class="t">CAMERA PRESETS</label>
-    <button data-preset="0">Iso Cutaway</button>
-    <button data-preset="1">Stained-Glass Wall</button>
-    <button data-preset="2">Stage Diagonal</button>
-    <button data-preset="3">Rear Reverse</button>
-    <button data-preset="4">Top-Down Plan</button>
+
+<!-- ================= modals (photo prop / role / task / pin popover / dormant calendar) ================= -->
+<div id="propmodal" class="w5modal" role="dialog" aria-label="Add or suggest custom prop">
+  <div class="sheet">
+    <h2>🖼️ ADD / SUGGEST CUSTOM PHOTO PROP</h2>
+    <label>Prop Name</label><input id="prop-name" placeholder="e.g. IOOF Banner Standee" />
+    <label>Width (ft)</label><input id="prop-w" type="number" min="1" step="0.5" value="3" />
+    <label>Height (ft)</label><input id="prop-h" type="number" min="1" step="0.5" value="5" />
+    <div id="prop-drop">Drag &amp; drop a reference photo here (PNG/JPG/WEBP)<br/>or click to pick a file</div>
+    <input id="prop-file" type="file" accept="image/png,image/jpeg,image/webp" style="display:none" />
+    <img id="prop-preview" alt="prop photo preview" />
+    <div class="acts"><button id="prop-submit">Create 1:1 Prop Standee</button><button id="prop-cancel" class="warnbtn">Cancel</button></div>
   </div>
-  <div class="row"><label class="t">BUILDING MODES · 1-CLICK CUTAWAY</label>
-    <button data-mode="full">Full Building · 1899 Exterior</button>
-    <button data-mode="floor3" class="on">Floor 3 · Grand Hall + Sky Lounge</button>
-    <button data-mode="floor2">Floor 2 · Billiards</button>
-    <button data-mode="xray">X-Ray Dollhouse</button>
-  </div>
-  <div class="row"><label class="t">BUILDING VIEWS</label>
-    <button data-preset="5">Pearl St Facade</button>
-    <button data-preset="6">Pearl &amp; 16th Corner</button>
-    <button data-preset="7">Floor 2 Billiards</button>
-    <button data-preset="8">Billiards Photo Angle</button>
-    <button data-preset="9">Dollhouse Iso</button>
-    <button data-preset="10">16th St Facade</button>
-    <button data-preset="11">North Alley</button>
-    <button data-preset="12">16th St Stained Glass</button>
-    <button data-preset="13">NE Corner &amp; Alley Tower</button>
-    <button data-preset="14">Sky Lounge Interior</button>
-    <button data-preset="15">Pearl St Storefront</button>
-    <button data-preset="16">Pediment &amp; IO 1899 OF</button>
-  </div>
-  <div class="row"><label class="t">GHOST FLY NAVIGATION</label>
-    <button id="tg-ghostfly" class="on">Ghost Fly: ON</button>
-    <button data-flyspeed="3">Slow 3 m/s</button>
-    <button data-flyspeed="7" class="on">Normal 7 m/s</button>
-    <button data-flyspeed="15">Fast 15 m/s</button>
-  </div>
-  <div class="row"><label class="t">LAYOUT PRESET</label>
-    <select id="layout-select" style="width:100%;background:#1c2129;color:#dfe4ea;border:1px solid #333a45;border-radius:5px;padding:4px;font:11px ui-monospace,Menlo,monospace">
-      <option value="staging_yard" selected>Empty Hall + Exterior Staging Yard</option>
-      <option value="big_stage_minimal">Big Stage + Perimeter Sound/Lights/Instruments</option>
-      <option value="minimal_open_hall">Minimal Open Hall</option>
-      <option value="empty_shell">Empty Shell Only</option>
-      <option value="banquet_dinner">Banquet Dinner</option>
-      <option value="dance_party">Dance Party</option>
-      <option value="cocktail_mixer">Cocktail Mixer</option>
-    </select>
-  </div>
-  <div class="row"><label class="t">+ STAGE &amp; RIGS (RESIZABLE)</label>
-    <button data-sku="big_stage_deck">Big Stage</button>
-    <button data-sku="stage_truss_rig">Truss Rig</button>
-    <button data-sku="projection_screen">Proj Screen</button>
-    <button data-sku="fabric_drape_wall">Drape Wall</button>
-    <button data-sku="fabric_canopy_swag">Fabric Swag</button>
-  </div>
-  <div class="row"><label class="t">+ ADD ASSET · SOUND</label>
-    <button data-sku="pa_speaker_stack">PA Stack</button>
-    <button data-sku="stage_monitor">Monitor</button>
-    <button data-sku="foh_console">FOH Console</button>
-  </div>
-  <div class="row"><label class="t">LIGHTS</label>
-    <button data-sku="led_light_tower">LED Tower</button>
-    <button data-sku="floor_uplight">Floor Uplight</button>
-  </div>
-  <div class="row"><label class="t">INSTRUMENTS</label>
-    <button data-sku="drum_kit">Drum Kit</button>
-    <button data-sku="synth_guitar_rig">Synth+Amp</button>
-  </div>
-  <div class="row"><label class="t">EXPERIENCE BOOTHS</label>
-    <button data-sku="story_booth_compact">Story Booth</button>
-    <button data-sku="exit_story_kiosk">Exit Kiosk</button>
-  </div>
-  <div class="row"><label class="t">+ PEOPLE (1:1 SCALE)</label>
-    <button data-sku="guest_figure_a">Guest A</button>
-    <button data-sku="guest_figure_b">Guest B</button>
-    <button data-sku="guest_figure_c">Guest C</button>
-    <button data-sku="guest_group_3">Social Trio</button>
-  </div>
-  <div class="row"><label class="t">OPTIONAL FURNITURE</label>
-    <button data-sku="round_60">60&quot; Round</button>
-    <button data-sku="table_8ft">8ft Table</button>
-    <button data-sku="table_6ft">6ft Table</button>
-    <button data-sku="highboy_30">Highboy</button>
-    <button data-sku="dj_pa">DJ+PA</button>
-    <button data-sku="bar_8ft">8ft Bar</button>
-    <button data-sku="lounge_vip">VIP Lounge</button>
-  </div>
-  <div class="row"><label class="t">TOGGLES</label>
-    <button id="tg-ceiling">Hide Ceiling</button>
-    <button id="tg-grid">Floor Grid</button>
-    <button id="tg-wire">Wireframe</button>
-    <button id="tg-parts" class="on">Part List</button>
-    <button id="tg-ada" class="on">ADA/Egress Overlay</button>
-    <button id="tg-snap" class="on">Snap: 1 ft</button>
-  </div>
-  <div class="row"><label class="t">LIGHTING MOODS</label>
-    <button data-mood="0" class="on">Daylight Glass</button>
-    <button data-mood="1">Warm Pendants</button>
-    <button data-mood="2">Club Uplight</button>
-    <button data-mood="3">Rear Projection</button>
-  </div>
-  <div class="row"><label class="t">LAYOUT I/O</label>
-    <button id="btn-export">Export JSON</button>
-    <button id="btn-import">Import JSON</button>
-    <input id="file-import" type="file" accept=".json,application/json" style="display:none" />
-  </div>
-  <div id="parts"></div>
-  <div id="status">booting…</div>
 </div>
-<div id="banner"></div>
-<div id="flyhint">WASD/Arrows Fly · Space/C Up/Down · Scroll glides through walls · Drag to look</div>
-<div class="card" id="g5badge">G5 ADA/EGRESS: …</div>
-<div class="card" id="capcard">
-  <div>Seated <b id="cap-seated">0</b> · Standing <b id="cap-standing">0</b></div>
-  <div>Open Floor Standing <b id="cap-open">0</b></div>
-  <div>Total capacity <b id="cap-total">0</b> · <b id="cap-items">0 in hall | 0 in yard</b></div>
+<div id="rolemmodal" class="w5modal" role="dialog" aria-label="Assign role or volunteer">
+  <div class="sheet">
+    <h2>🎭 ASSIGN ROLE / VOLUNTEER HERE</h2>
+    <label>Name</label><input id="role-name" placeholder="Your name" />
+    <label>Role Category</label><select id="role-role"></select>
+    <label>Active Night</label><select id="role-night"></select>
+    <label>Note (optional)</label><input id="role-note" placeholder="Anything we should know?" />
+    <div class="acts"><button id="role-submit">Drop Role Pin + Sync Calendar</button><button id="role-cancel" class="warnbtn">Cancel</button></div>
+  </div>
 </div>
-<div class="card" id="inspector" style="display:none;left:312px;top:10px;right:auto;width:308px">
-  <div id="insp-badge" style="margin-bottom:4px"></div>
-  <div id="insp-name" style="color:#ffd98a;margin-bottom:2px">—</div>
-  <div id="insp-dims" style="color:#9fd0ff;margin-bottom:6px">—</div>
-  <div class="row"><label class="t">RESIZE (STEP)</label>
-    <button id="rz-step1" class="on">1 ft</button>
-    <button id="rz-step2">2 ft</button>
+<div id="taskmodal" class="w5modal" role="dialog" aria-label="Assign task or issue">
+  <div class="sheet">
+    <h2>📋 ASSIGN TASK / ISSUE HERE</h2>
+    <label>Task Title</label><input id="task-title" placeholder="e.g. Fix balcony rail light" />
+    <label>Assignee</label><input id="task-assignee" placeholder="Who owns it?" />
+    <label>Priority</label><select id="task-priority"><option>High</option><option selected>Medium</option><option>Low</option></select>
+    <label>Active Night</label><select id="task-night"></select>
+    <div class="acts"><button id="task-submit">Drop Task Pin</button><button id="task-cancel" class="warnbtn">Cancel</button></div>
   </div>
-  <div class="row">
-    <button id="rz-wm">W−</button><button id="rz-wp">W+</button>
-    <button id="rz-dm">D−</button><button id="rz-dp">D+</button>
-    <button id="rz-hm">H−</button><button id="rz-hp">H+</button>
-  </div>
-  <div class="row" id="insp-quick" style="display:none"><label class="t">QUICK STAGE SIZE</label>
-    <button data-stage="12x8">12×8 ft</button>
-    <button data-stage="16x12">16×12 ft</button>
-    <button data-stage="20x12">20×12 ft</button>
-    <button data-stage="24x14">24×14 ft</button>
-  </div>
-  <div class="row"><label class="t">ROTATE</label>
-    <button id="rot-m90">−90°</button><button id="rot-m15">−15°</button>
-    <button id="rot-p15">+15°</button><button id="rot-p90">+90°</button>
-    <input id="rot-slider" type="range" min="0" max="360" step="1" value="0" style="width:100%" />
-  </div>
-  <div class="row">
-    <button id="insp-dup">Duplicate</button>
-    <button id="insp-yard">Return to Yard</button>
-    <button id="insp-del" class="warnbtn">Delete</button>
-  </div>
-  <label style="font-size:11px;color:#8b93a1"><input id="insp-unlock" type="checkbox" /> Unlock Custom Scale</label>
 </div>
-<script type="module" src="./viewer.js"></script>
+<!-- Role/Task pin-type chooser (opened by '+ Pin Role / Task' left-click flow) -->
+<div id="pintoolmodal" class="w5modal" role="dialog" aria-label="Choose pin type">
+  <div class="sheet">
+    <h2>📍 DROP PIN HERE — CHOOSE TYPE</h2>
+    <div class="acts">
+      <button id="pintool-role">🎭 Role / Volunteer</button>
+      <button id="pintool-task">📋 Task / Issue</button>
+      <button id="pintool-cancel" class="warnbtn">Cancel</button>
+    </div>
+  </div>
+</div>
+<div id="pinpop">
+  <div id="pinpop-title" style="color:#ffd98a;margin-bottom:6px">—</div>
+  <div id="pinpop-body"></div>
+</div>
+<div id="caldrawer" role="dialog" aria-label="Sundance run calendar">
+  <div class="calhead"><b>SUNDANCE RUN CALENDAR · IMAGINARIUM</b><button id="cal-close">✕</button></div>
+  <div class="row" id="cal-nights"></div>
+  <div id="cal-summary"></div>
+  <label style="color:var(--ink-dim);font-size:11px">Name</label><input id="cal-name" placeholder="Your name" />
+  <label style="color:var(--ink-dim);font-size:11px">Role</label><select id="cal-role"></select>
+  <label style="color:var(--ink-dim);font-size:11px">Night</label><select id="cal-night"></select>
+  <label style="color:var(--ink-dim);font-size:11px">Note (optional)</label><input id="cal-note" />
+  <div class="row" style="margin-top:10px"><button id="cal-signup" style="flex:1">+ Sign Up / Claim Role</button></div>
+  <div id="cal-list"></div>
+</div>
+
+<!-- pop-out host: filled by the bootstrap script below when ?popout=<side> -->
+<div id="popout-host"></div>
+
+<script>
+/* ------------------------------------------------------------------ pop-out bootstrap.
+ * When index.html loads with ?popout=left|right|top|bottom this renders ONLY that
+ * drawer's clean full-window frosted-obsidian UI (the heavy WebGL/WebGPU 3D canvas
+ * NEVER boots — the module script tag is skipped entirely) and syncs live in real
+ * time with the main 3D window via native BroadcastChannel('imaginarium-ui-sync').
+ * Closing the pop-out posts {type:'popout_closed'} so the drawer re-docks cleanly. */
+(function () {
+  var side = new URLSearchParams(location.search).get('popout');
+  if (!side || ['left', 'right', 'top', 'bottom'].indexOf(side) < 0) return;
+  function boot() {
+    document.body.classList.add('popout', 'popout-' + side);
+    var host = document.getElementById('popout-host');
+    var src = document.getElementById('drawer-' + side);
+    if (!host || !src) return;
+    var clone = src.cloneNode(true);                 // cloneNode drops all listeners — clean slate
+    clone.id = 'popout-drawer';
+    clone.classList.add('open');
+    clone.querySelectorAll('[data-pop],[data-col]').forEach(function (b) { b.remove(); });
+    host.appendChild(clone);
+    var bc = new BroadcastChannel('imaginarium-ui-sync');
+    window.__UI_SYNC__ = bc;
+    function send(action, value) { bc.postMessage({ type: 'action', action: action, value: value }); }
+    clone.addEventListener('click', function (ev) {
+      var t = ev.target.closest('button,[data-mode],[data-preset],[data-mood],[data-sku],[data-jump],[data-tool],[data-stage]');
+      if (!t) return;
+      if (t.dataset.mode) return send('mode', t.dataset.mode);
+      if (t.dataset.preset !== undefined) return send('preset', t.dataset.preset);
+      if (t.dataset.mood !== undefined) return send('mood', t.dataset.mood);
+      if (t.dataset.sku) return send('sku', t.dataset.sku);
+      if (t.dataset.jump) return send('jump', t.dataset.jump);
+      if (t.dataset.tool) return send(t.dataset.tool === 'prop' ? 'prop' : 'tool', t.dataset.tool);
+      if (t.dataset.stage) return send('stage', t.dataset.stage);
+      var idMap = {
+        'btn-place-asset': ['tool', 'place_asset'], 'btn-pin-role': ['tool', 'pin_role_task'],
+        'btn-photo-prop': ['prop', null], 'btn-export': ['export', null],
+        'insp-dup': ['dup', null], 'insp-yard': ['yard', null], 'insp-del': ['del', null],
+        'rot-m90': ['rotate', -90], 'rot-m15': ['rotate', -15], 'rot-p15': ['rotate', 15], 'rot-p90': ['rotate', 90],
+        'rz-wm': ['resize', 'wm'], 'rz-wp': ['resize', 'wp'], 'rz-dm': ['resize', 'dm'],
+        'rz-dp': ['resize', 'dp'], 'rz-hm': ['resize', 'hm'], 'rz-hp': ['resize', 'hp'],
+        'rz-step1': ['rzstep', 1], 'rz-step2': ['rzstep', 2],
+      };
+      if (idMap[t.id]) send(idMap[t.id][0], idMap[t.id][1]);
+    });
+    clone.addEventListener('change', function (ev) {
+      if (ev.target.id === 'layout-select') send('layout', ev.target.value);
+    });
+    bc.addEventListener('message', function (ev) {
+      var m = ev.data;
+      if (!m || m.type !== 'state' || !m.state) return;
+      var s = m.state;
+      clone.querySelectorAll('[data-mode]').forEach(function (b) { b.classList.toggle('on', b.dataset.mode === s.mode); });
+      clone.querySelectorAll('[data-mood]').forEach(function (b) { b.classList.toggle('on', +b.dataset.mood === s.mood); });
+      var nm = clone.querySelector('#insp-name');
+      if (nm) nm.textContent = s.selected || '— nothing selected —';
+    });
+    addEventListener('beforeunload', function () { try { bc.postMessage({ type: 'popout_closed', side: side }); } catch (e) {} });
+    window.__POPOUT_READY__ = true;
+    window.__POPOUT_SIDE__ = side;
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
+</script>
+<!-- Job 503B: the heavy 3D module NEVER loads in a pop-out window (zero WebGL boot there). -->
+<script>
+  if (!window.__VIEWER_POPOUT__) {
+    var s = document.createElement('script');
+    s.type = 'module';
+    s.src = './viewer.js';
+    document.body.appendChild(s);
+  }
+</script>
 </body>
 </html>
