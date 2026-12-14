@@ -211,6 +211,9 @@ const PRESETS = [
   { name: 'Rear Reverse', key: 'rear_reverse', pos: [-6.8, 2.0, 0.6], tgt: [7.9, 2.2, 0], ceil: false },
   // Top-Down Architectural Cutaway — Jero's critique angle: full building + all 6 West pallets, zero clipping
   { name: 'Top-Down Plan', key: 'top_down', pos: [6.0, 56.0, 15.0], tgt: [6.0, -1.0, 15.0], ceil: true },
+  // Job 809: tight Floor 2 Middle-Core plan — Grand Hall + West Locker Corridor + Front Stairs +
+  // drinking fountain + 2 bathrooms + tiny East anteroom w/ dresser + dual Pool Hall doors.
+  { name: 'Floor 2 Core Plan', key: 'floor2_core_plan', pos: [9.0, 30.0, 4.0], tgt: [9.0, 0.0, 4.0], ceil: true, mode: 'floor2' },
   // ---- Wave 4 hero cameras for the unified 1899 building (+3.75 m Y shift: UNIFIED_INVERSE.pos.y=-4.30)
   { name: 'Pearl St Facade', key: 'pearl_front', pos: [41.0, 2.5, 2.42], tgt: [22.0, 2.9, 2.42], ceil: null },
   { name: 'Pearl & 16th Corner', key: 'se_corner', pos: [36.5, 6.2, -20.08], tgt: [9.0, 2.5, 2.42], ceil: null },
@@ -2733,12 +2736,12 @@ const WALK = [
   [14.0, -2.2, 8.8, 12.5, -1.0, 7.5, 74],       // straight UP main staircase F1 -> F2
   [14.0, -0.45, 5.8, 11.0, 1.0, 6.5, 76],
   [10.5, 1.52, 5.8, 9.4, 1.5, 5.6, 76],
-  [9.2, 1.52, 5.6, 12.0, 1.5, 4.2, 76],         // 2nd-Floor Landing — turn RIGHT
-  [12.0, 1.52, 4.2, 14.8, 1.5, 2.64, 76],
-  [14.8, 1.52, 2.64, 18.2, 1.5, 2.4, 76],       // open Billiards north doorway (x_v=14.825, z_v=2.635)
+  [9.2, 1.52, 5.4, 14.825, 1.5, 2.588, 76],     // Job 809: Floor 2 Landing — turn IMMEDIATELY RIGHT
+  [12.0, 1.52, 4.2, 14.825, 1.5, 2.588, 76],    // straight at the new West Pool Hall Door
+  [14.825, 1.52, 2.588, 18.2, 1.5, 2.4, 76],    // West Pool Hall Door IN (X_bldg=-1.70 -> x_v=14.825, z_v=2.588)
   [18.2, 1.52, 2.4, 19.2, 1.45, -2.0, 76],      // looking East: Pearl tripartite + IOOF seal + pool tables
   [17.8, 1.52, -1.6, 18.9, 1.4, -2.1, 76],
-  [14.7, 1.52, 2.75, 11.0, 1.5, 4.6, 76],       // smoothly back through doorway (nudged off exact dup point)
+  [14.7, 1.52, 2.66, 11.0, 1.5, 4.6, 76],       // cleanly back out the SAME West door (nudged off dup point)
   [9.4, 1.52, 5.2, 8.0, 1.5, 4.35, 76],         // back on the landing — bear slightly LEFT
   [8.0, 1.52, 4.35, 5.8, 1.5, 2.4, 76],
   [6.9, 1.52, 5.5, 4.5, 1.6, 2.5, 76],          // Job 806: SW Exit / NW vestibule doorway IN (x_v=6.9, z_v=5.5)
@@ -2808,8 +2811,10 @@ function sampleRailPose() {
   posCurve.getPointAt(u, _rp);                    // arc-length parameterized — zero teleporting
   tgtCurve.getPointAt(u, _rt);
   // Sync building cutaway mode ONCE as the camera clears the West parapet (finale leg).
+  // Job 809: ONLY while the rail is actually playing/moving — a STILL boot must never
+  // clobber an explicit ?mode= cutaway request with the default 'full'.
   const wantMode = u >= FINALE_U ? 'floor3' : 'full';
-  if (wantMode !== BUILDING_STATS.mode) applyMode(wantMode);
+  if ((railPlaying || railTau > 0.0005) && wantMode !== BUILDING_STATS.mode) applyMode(wantMode);
   return sampleFov(u);
 }
 function applyRailPose() {
@@ -3049,6 +3054,14 @@ window.__VIEWER_NAV__ = {
     const vis = (name) => { const o = modelRoot?.getObjectByName(name); return o ? o.visible : null; };
     return { mode: currentMode, camKey, cove: vis('ceiling_cove'), flat: vis('ceiling_flat') };
   },
+  // Job 809 QA surface: Floor 2 Middle Core visibility per cutaway mode
+  // (fountain + 2 bathrooms + tiny East anteroom w/ dresser + West locker corridor + stairs).
+  f2CoreState: () => ({
+    mode: currentMode,
+    baths: floor2BathsRoot ? floor2BathsRoot.visible : null,
+    corridor: westCorridorRoot ? westCorridorRoot.visible : null,
+    staircase: wrapStaircaseRoot ? wrapStaircaseRoot.visible : null,
+  }),
   maxPolarAngle: () => controls.maxPolarAngle,
   hasContextMenu: () => Boolean(document.querySelector('#ctxmenu')),
   getPlaying: () => railPlaying,
