@@ -13,6 +13,8 @@ import {
   hideDuplicateGlazing, DUP_GLAZING_SHELL_RE,
   exteriorVis, roomsVis, setExteriorGroups, makeXRayController, makeShellCeilingToggle,
   applyBilliardsFinishes, applySkyLoungeFinishes, attachGhostFly, applyCalmControls, loadGLB, loadTex as loadTexShared, texURL,
+  // Wave 12 Lane B shared systems
+  LOOK_PITCH_LIM, attachLookInput, rotateFreeGaze, createWallCollision, makeViewAngleCutaway,
 } from './building_shared.js';
 
 const $ = (s) => document.querySelector(s);
@@ -81,14 +83,29 @@ renderer.setSize(innerWidth, innerHeight);
 $('#app').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
+// Wave 12 QA probe: guaranteed-rendered micro-mesh (first child, frustumCulled=false, colorWrite
+// off) so the headless t2h camera hook (CAM_HOOK_JS onBeforeRender probe) ALWAYS captures the
+// live camera regardless of frustum culling / cutaway visibility.
+const qaProbeMesh = new THREE.Mesh(new THREE.BoxGeometry(1e-3, 1e-3, 1e-3),
+  new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+qaProbeMesh.frustumCulled = false;
+qaProbeMesh.name = 'qa_camera_probe';
+scene.add(qaProbeMesh);
 scene.background = new THREE.Color(0xcfd8e3);
-const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 400);
+// Wave 12 Lane B P4: ~58° exterior hero default (rooms ride the per-waypoint tour FOV 82–85°).
+const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.05, 400);
 // Job 503B P0: opens STILL on the SE Pearl & 16th Hero Shot of the FULL 1899 Building.
 camera.position.set(37.8, 5.4, -15.5);
 const controls = new OrbitControls(camera, renderer.domElement);
+// Wave 12 Addendum 3: MIDDLE drag = custom look rig, RIGHT drag = vertical elevation —
+// null both OrbitControls slots so our handlers own them cleanly (LEFT stays orbit/rotate).
+controls.mouseButtons.MIDDLE = null;
+controls.enableZoom = false;   // Wave 12 Addendum 10a: wheel owns dolly-along-gaze (no 1.5 m wall!)
+controls.mouseButtons.RIGHT = null;
+renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());   // zero #ctxmenu popup!
 // HARD POLAR CLAMP & CALM DAMPED CONTROLS — NEVER dives below floor or flips upside down.
 camera.up.set(0, 1, 0);
-applyCalmControls(controls, camera);      // minPolar 0.15 · maxPolar π*0.485 (<=1.55) · damping 0.08
+applyCalmControls(controls, camera);      // Wave 12 A2/A3: minPolar 0.08 · maxPolar π−0.08 · full ±82° pitch look
 // Job 703: Scroll-Walk rail owns the wheel at boot — OrbitControls MUST stay disabled in rail
 // mode or its internal wheel/dolly listener yanks the camera off the CatmullRomCurve3 between
 // frames (preventDefault cannot stop sibling listeners). setNavMode('free') re-enables it.
@@ -251,7 +268,7 @@ function applyPreset(i) {
   // never fights ?camera= / preset buttons / quick jumps.
   if (navMode !== 'free') setNavMode('free');
   camKey = p.key;
-  const fovWant = typeof p.fov === 'number' ? p.fov : 50;
+  const fovWant = typeof p.fov === 'number' ? p.fov : 58;   // Wave 12 P4: exterior hero default
   if (Math.abs(camera.fov - fovWant) > 0.05) { camera.fov = fovWant; camera.updateProjectionMatrix(); }
   camera.position.set(...p.pos);
   controls.target.set(...p.tgt);
@@ -491,8 +508,28 @@ window.__VIEWER_BUILDING__ = BUILDING_STATS;
 let unifiedBuildingGroup = null, exteriorRoot = null, billiardsRoot = null, skyLoungeRoot = null;
 let wrapStaircaseRoot = null, floor2BathsRoot = null, floor3KitchenRoot = null, westCorridorRoot = null, f1LobbyRoot = null;
 let billiardsApi = null, skyLoungeApi = null, xrayCtlExt = null;
+let viewCut = null;                       // Wave 12 A5: dynamic camera-angle facade cutaway controller
 let currentMode = 'floor3', daylightOn = false, camKey = null;
 let railTau = 0, railTauTarget = 0, railPlaying = false;
+// Wave 12 Lane B: arc-length fraction where the tour steps OUT onto Pearl St & turns West
+// around the SW corner — West Staging Pallets reveal cleanly from here (hidden at tau=0!).
+// Re-computed precisely once the Wave-12 WALK curve is built (see YARD_REVEAL_U assignment).
+let YARD_REVEAL_U = 0.92;
+// ---- Wave 12 Lane B hoisted state (boot-order safe: referenced by early handlers) ----
+let tourSpeed = 1;            // Scroll Walk speed multiplier 0.25..3.0 (presets 0.5/1/1.5/2/3)
+let freeSpeed = 7;            // Free Explore WASD/Arrow-free fly speed m/s (Creep 1.5 · Walk 3.5 · Brisk 7 · Fast 14)
+let fovManual = false;        // user owns the live FOV slider (50..110°)
+let userFov = 76;             // last manual FOV / Free-Explore default
+let savedRailTau = 0;         // tour interrupt/resume memory (↩ Resume Tour pill)
+let savedWasPlaying = false;
+let savedRailValid = false;
+let elevHold = 0;             // ▲/▼ HUD hold direction (-1 / 0 / +1)
+let wallCol = null;           // Wave 12 P3 architectural wall-collision controller
+// Addendum 6 Undo/Redo stacks (50 steps) + Addendum 8 tape root — hoisted for boot-order safety.
+const histUndo = [], histRedo = [];
+let histRestoring = false;
+const HIST_MAX = 50;
+let tapesRoot = null;
 let bannerPlane = null;
 // Lodge banner shows in every mode where Grand Hall shell is visible; G5 floor arcs stay Floor-3 only.
 function syncOverlayVisibility() {
@@ -603,23 +640,26 @@ function buildSidewalkContext() {
   grp.name = 'pearl_16th_street_context';
   const concrete = makeGroundCanvas('concrete');
   const asphalt = makeGroundCanvas('asphalt');
-  const mk = (x0, x1, z0, z1, tex, tileM) => {
+  // Wave 12 Polish Item 18 · THICK 3D SLABS, never paper-thin coplanar planes:
+  // concrete sidewalk/apron 0.16 m thick (top y_bldg -0.01) + dark asphalt roadbed
+  // 0.28 m thick (top y_bldg -0.15) → a real 14 cm curb step & ZERO Z-fighting at any altitude.
+  const mk = (x0, x1, z0, z1, tex, tileM, topLocal, thick) => {
     const tt = tex.clone();
     tt.repeat.set((x1 - x0) / tileM, (z1 - z0) / tileM);
     tt.needsUpdate = true;
     const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(x1 - x0, z1 - z0),
+      new THREE.BoxGeometry(x1 - x0, thick, z1 - z0),
       new THREE.MeshStandardMaterial({ map: tt, roughness: 0.96, metalness: 0 }));
-    m.rotation.x = -Math.PI / 2;                                          // horizontal ONLY
-    m.position.set((x0 + x1) / 2, -0.02, (z0 + z1) / 2);                  // grounded at sidewalk level
+    m.position.set((x0 + x1) / 2, topLocal - thick / 2, (z0 + z1) / 2);   // top face flush at topLocal
     grp.add(m);
   };
   // warm concrete sidewalk apron wrapping the 1899 footprint (extended north over the
   // NW Rear Brick Elevator Tower @ Z=-22.4 & NE Annex @ Z=-18.6)
-  mk(-12.6, 10.5, -26, 17.8, concrete, 6);
-  // subtle dark asphalt: Pearl St South band (Z > 17.8) + 16th St East band (X > 10.5)
-  mk(-26, 26, 17.8, 30, asphalt, 7);
-  mk(10.5, 26, -26, 17.8, asphalt, 7);
+  mk(-12.6, 10.5, -26, 17.8, concrete, 6, -0.01, 0.16);
+  // subtle dark asphalt roadbeds BELOW the sidewalk top: Pearl St South band (Z > 17.8)
+  // + 16th St East band (X > 10.5) — real 14 cm vertical curb step, zero coplanar faces.
+  mk(-26, 26, 17.8, 30, asphalt, 7, -0.15, 0.28);
+  mk(10.5, 26, -26, 17.8, asphalt, 7, -0.15, 0.28);
   return grp;
 }
 
@@ -650,10 +690,13 @@ async function applyExteriorPBR(root) {
     boxProjectUV(o, 2.4);
     o.material = std({ map: brickA, bumpMap: brickB, bumpScale: 0.032, roughness: 0.85, metalness: 0.02 });
   });
-  // rough-cut rusticated red-sandstone voussoirs / cross-keystones / water tables / bands / plaque frame / finials
+  // Wave 12 Addendum 9 · LIGHT CHISELED COLORADO SANDSTONE: bright warm buff-peach / pale salmon-tan
+  // (0xf4e4d6 — clearly lighter & brighter than the red brick!) on ext_stone_pilaster.png + deep
+  // pitch-face ext_stone_pilaster_bump.png @ bumpScale 0.085, roughness 0.84, metalness 0.02,
+  // box-projected UVs matching ~0.32 m stone courses (calibrated to sunlit CleanShot 2.53.14/2.57.12).
   each(/^(f3_arch_voussoir_|ea_arch_voussoir_|sg_voussoir_|oculus_key_|water_table_east_|belt_course_east_|sill_band_|lintel_band_|iof_plaque_frame$|pediment_finial_)/, (o) => {
-    boxProjectUV(o, 1.2);
-    o.material = std({ map: sandA, color: 0xc98a70, bumpMap: sandB, bumpScale: 0.06, roughness: 0.86, metalness: 0.02 });
+    boxProjectUV(o, 0.32);
+    o.material = std({ map: pilA, color: 0xf4e4d6, bumpMap: pilB, bumpScale: 0.085, roughness: 0.84, metalness: 0.02 });
   });
   // Carved Baroque terracotta scrolled pediment crest rectified directly from ext_04.jpg + high-relief bump
   each(/^pediment_baroque_crest$/, (o) => {
@@ -668,10 +711,11 @@ async function applyExteriorPBR(root) {
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     o.material = std({ map: crstA, bumpMap: crstB, bumpScale: 0.06, roughness: 0.82, metalness: 0.02 });
   });
-  // rusticated stone piers, pilasters & recessed storefront stone bulkhead curbs
+  // rusticated stone piers, pilasters & recessed storefront stone bulkhead curbs —
+  // Wave 12 Addendum 9: same light buff-peach Colorado sandstone recipe as the trim bands.
   each(/^(stone_pilaster_|stone_pier_|storefront_curb_|se_bay_curb$)/, (o) => {
-    boxProjectUV(o, 1.0);
-    o.material = std({ map: pilA, bumpMap: pilB, bumpScale: 0.055, roughness: 0.88, metalness: 0.02 });
+    boxProjectUV(o, 0.32);
+    o.material = std({ map: pilA, color: 0xf4e4d6, bumpMap: pilB, bumpScale: 0.085, roughness: 0.84, metalness: 0.02 });
   });
   // classical pressed-metal cornice + floral-swag frieze: exact vertical V=(y-12.40)/1.25 so dentils sit cleanly above swags
   each(/^classical_cornice$/, (o) => {
@@ -911,9 +955,15 @@ function setupEntranceDoorHinges() {
   BUILDING_STATS.front_doors_hinged = Boolean(entranceDoors.left && entranceDoors.right);
 }
 const DOOR_SMOOTH = (a, b, x) => { const k = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
-function updateEntranceDoors(tau) {
-  const t = THREE.MathUtils.clamp(+tau || 0, 0, 1);
-  const angle = (DOOR_SMOOTH(0.04, 0.10, t) - DOOR_SMOOTH(0.18, 0.24, t)) * THREE.MathUtils.degToRad(82);
+// Wave 12 Lane B: PROXIMITY-driven animated 1543 Pearl St front double doors — they swing
+// 0 -> ±82° whenever the camera approaches/passes/exits the vestibule (entry AND the final
+// ground-floor exit to the West Staging Yard both re-open them smoothly). Headless setTau()
+// audits still see the doors WIDE OPEN because the pose lands the camera right at the doors.
+const DOOR_WORLD_POS = new THREE.Vector3(...bldgToViewer(0.0, 1.85, 13.22));
+function updateEntranceDoors(_tau) {
+  const d = camera.position.distanceTo(DOOR_WORLD_POS);
+  const open = 1 - DOOR_SMOOTH(2.2, 5.5, d);          // 1 inside the vestibule · 0 far on Pearl St
+  const angle = open * THREE.MathUtils.degToRad(82);
   if (entranceDoors.left) entranceDoors.left.rotation.y = angle;    // +82° swings the left leaf inward (-Z)
   if (entranceDoors.right) entranceDoors.right.rotation.y = -angle; // mirrored — right leaf inward too
 }
@@ -1055,6 +1105,9 @@ async function loadUnifiedBuilding() {
     unifiedBuildingGroup.rotation.y = UNIFIED_INVERSE.rotY;
     scene.add(unifiedBuildingGroup);
     xrayCtlExt = makeXRayController(unifiedBuildingGroup);
+    // Wave 12 Addendum 5: classify west/east/south/north facade buckets ONCE for the dynamic
+    // view-angle All-Floor Cutaway ('full' mode NEVER cuts — all four brick walls stay solid).
+    viewCut = makeViewAngleCutaway([exteriorRoot, billiardsRoot, skyLoungeRoot].filter(Boolean));
     await applyExteriorPBR(exteriorRoot);
     exteriorRoot.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
     setupEntranceDoorHinges();                       // Wave 10: hinge the front glass double doors
@@ -1084,10 +1137,11 @@ const HERO_STREET_PRESETS = new Set([
   'ne_alley', 'pearl_storefront', 'pediment_closeup',
 ]);
 function applyFurnitureModeVisibility() {
-  // Wave 9 P2-2: Hide West Staging Yard on street-level hero landing (navMode==='rail' & railTau<0.78
-  // OR street-level exterior presets in mode==='full'), revealing smoothly on finale glide OR any cutaway/planner view!
+  // Wave 12 Lane B: West Staging Pallets stay HIDDEN at the tau=0 hero landing & through the
+  // whole indoor tour, then reveal cleanly in mode='full' the moment the camera exits onto the
+  // Pearl St sidewalk and turns West around the SW corner toward the West Staging Yard.
   const hideYardForHero = (currentMode === 'full') && (
-    (navMode === 'rail' && railTau < 0.78) || HERO_STREET_PRESETS.has(camKey)
+    (navMode === 'rail' && railTau < YARD_REVEAL_U) || HERO_STREET_PRESETS.has(camKey)
   );
   const showYard = !hideYardForHero;
   for (const p of PALLETS) { const m = scene.getObjectByName(`west_pallet_${p.id}`); if (m) m.visible = showYard; }
@@ -1104,8 +1158,9 @@ function applyMode(mode) {
   currentMode = MODES.includes(mode) ? mode : 'floor3';
   const ev = exteriorVis(currentMode);
   const rv = roomsVis(currentMode);
-  // Hide West brick walls in BOTH floor3 AND floor2 cutaways so interiors & core read unobstructed
-  setExteriorGroups(exteriorRoot, ev, currentMode !== 'floor3' && currentMode !== 'floor2');
+  // Wave 12 Addendum 5: NO hardcoded west-cut anymore — every facade stays solid in 'full';
+  // only the dynamic camera-angle All-Floor Cutaway ('floor3') slices camera-facing walls.
+  setExteriorGroups(exteriorRoot, ev);
   const para = exteriorRoot?.getObjectByName('brick_parapet_pediment');
   if (para) para.visible = currentMode !== 'floor3' && ev.f3;       // keep West parapet bar off Staging Yard Row 1
   if (modelRoot) modelRoot.visible = rv.shell;                     // floor2 drops the Grand Hall shell
@@ -1128,6 +1183,7 @@ function applyMode(mode) {
   syncOverlayVisibility();
   applyMood(currentMood);                                          // interior mood baseline
   applyDaylight(currentMode !== 'floor3');                         // Colorado daylight for building views
+  if (viewCut) viewCut.update(camera, currentMode);               // Wave 12 A5: immediate cutaway sync
   document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === currentMode));
   BUILDING_STATS.mode = currentMode;
   publishStatsSafe();
@@ -1136,7 +1192,13 @@ document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('clic
 
 // Ghost-fly float-through-walls navigation — calm WASD/Arrow + Space/C, active ONLY when
 // navMode === 'free' (Job 503B P0). The uncapped scroll teleport was removed upstream.
-const ghostFly = attachGhostFly(camera, controls, renderer.domElement, { isItemSelected: () => !!selected, defaultOn: false });
+const ghostFly = attachGhostFly(camera, controls, renderer.domElement, {
+  isItemSelected: () => !!selected,
+  defaultOn: false,
+  // Wave 12 Lane B P3: real 3D wall/slab/railing collision (0.28 m capsule, smooth slide,
+  // 2.0 s push-through tolerance) resolved through the shared collision controller.
+  resolveMove: (d, dt) => (wallCol && wallCol.enabled ? wallCol.resolveMove(d, dt) : d),
+});
 $('#tg-ghostfly').addEventListener('click', () => {
   walkPref = !walkPref;
   ghostFly.setEnabled(navMode === 'free' && walkPref);
@@ -1201,18 +1263,23 @@ function buildPalletMat(p) {
   scene.add(pad);
 }
 function buildWestPallets() {
-  // extended ground concrete/lot apron under ALL 6 pallets + building forecourt (Y=-4.325,
-  // 5 mm below the sidewalk context planes so nothing z-fights)
-  const ax0 = -13, ax1 = 25, az0 = -25, az1 = 37;
-  const tt = makeGroundCanvas('concrete').clone();
-  tt.repeat.set((ax1 - ax0) / 6, (az1 - az0) / 6);
-  tt.needsUpdate = true;
-  const apron = new THREE.Mesh(new THREE.PlaneGeometry(ax1 - ax0, az1 - az0),
-    new THREE.MeshStandardMaterial({ map: tt, roughness: 0.96, metalness: 0 }));
-  apron.rotation.x = -Math.PI / 2;
-  apron.position.set((ax0 + ax1) / 2, -4.325, (az0 + az1) / 2);
-  apron.name = 'west_lot_apron';
-  scene.add(apron);
+  // Wave 12 Polish Item 18 · non-overlapping 3D ground slabs (distinct top heights = zero
+  // Z-fighting): the LOT APRON is trimmed STRICTLY to the West side of the building/sidewalk
+  // (butt-joined at the sidewalk's West edge X=-12.6, never under the 16th St asphalt), and a
+  // raised staging deck carries the 6-pallet field with its top 1 cm under the pallet pads.
+  const mkSlab = (x0, x1, z0, z1, top, thick, name) => {
+    const tt = makeGroundCanvas('concrete').clone();
+    tt.repeat.set((x1 - x0) / 6, (z1 - z0) / 6);
+    tt.needsUpdate = true;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, thick, z1 - z0),
+      new THREE.MeshStandardMaterial({ map: tt, roughness: 0.96, metalness: 0 }));
+    m.position.set((x0 + x1) / 2, top - thick / 2, (z0 + z1) / 2);
+    m.name = name;
+    scene.add(m);
+    return m;
+  };
+  mkSlab(-26, -12.6, -26, 37, -4.33, 0.16, 'west_lot_apron');     // west lot ONLY
+  mkSlab(-13, 25, 14.5, 37, -4.30, 0.30, 'west_staging_deck');    // pallet-field platform
   for (const p of PALLETS) buildPalletMat(p);
 }
 buildWestPallets();
@@ -1286,6 +1353,8 @@ const SKU_ALIAS = {
 };
 const canonSku = (sku) => SKU_ALIAS[sku] || sku;
 const metaOf = (sku) => CATALOG[sku] || CATALOG_FALLBACK[sku] || CATALOG[canonSku(sku)] || CATALOG_FALLBACK[canonSku(sku)] || null;
+// Wave 12 undo-redo QA flow: default SKU auto-placed on the first '+ Place Asset' canvas click.
+const DEFAULT_SPAWN_SKU = Object.keys(CATALOG)[0] || 'round_table_6';
 const isResizable = (sku) => metaOf(sku)?.scale_mode === 'resizable';
 const allowOnStage = (sku) => {
   const m = metaOf(sku);
@@ -1424,9 +1493,12 @@ function supportY(item, x, z) {
 }
 
 function spawnItem(sku, x, z, rotDeg = 0, silent = false, id = null, opts = {}) {
+  if (!silent && !histRestoring) pushHistory('place ' + sku);   // Wave 12 Addendum 6
   const meta = metaOf(sku);
   if (!meta) { if (!silent) warn(`unknown sku ${sku}`); return null; }
-  if (!MODELSET.has(skuFile(sku))) {
+  // Wave 12 undo-redo fix: history/layout RESTORE must never drop items just because a
+  // template manifest entry hasn't landed yet — geometry pops in via getTemplate() below.
+  if (!MODELSET.has(skuFile(sku)) && !opts.restore) {
     if (!silent) warn(`furniture GLB missing for ${sku} (waiting on Job 201)`);
     return null;
   }
@@ -1497,7 +1569,7 @@ async function applyLayout(json, label) {
   const seen = {};
   for (const it of items) {
     const n = (seen[it.sku] = (seen[it.sku] || 0) + 1);
-    const id = it.id || (n > 1 ? `${it.sku}_${n}` : null);
+    const id = it.id || it.name || (n > 1 ? `${it.sku}_${n}` : null);
     const custom = (it.custom_w_m || it.custom_d_m || it.custom_h_m)
       ? { w_m: it.custom_w_m, d_m: it.custom_d_m, h_m: it.custom_h_m } : null;
     let made = null;
@@ -1506,7 +1578,7 @@ async function applyLayout(json, label) {
       made = await spawnCustomProp(it.custom_prop, it.x, it.z,
         typeof it.y === 'number' ? it.y : (it.z > YARD_LINE ? YARD.y : 0));
     } else {
-      made = spawnItem(it.sku, it.x, it.z, it.rot_deg || 0, true, id, { custom, y: it.y });
+      made = spawnItem(it.sku, it.x, it.z, it.rot_deg || 0, true, id, { custom, y: it.y, restore: true });
     }
     // Yard SKUs whose GLBs are still pending t2g stay SILENT (zero-warning gate); they pop in
     // automatically the moment the manifest lists them.
@@ -1603,6 +1675,7 @@ function updateInspector() {
 
 function rotateSelected(dDeg) {
   if (!selected) return;
+  pushHistory('rotate ' + (selected.name || selected.userData.sku));   // Wave 12 Addendum 6
   selected.rotation.y += THREE.MathUtils.degToRad(dDeg);
   updateInspector();
 }
@@ -1623,6 +1696,7 @@ function rescaleItem(fn) {
 function resizeAxis(axisIdx, sign) {
   const item = selected;
   if (!item || !(isResizable(item.userData.sku) || item.userData.unlocked)) return;
+  pushHistory('resize ' + (item.name || item.userData.sku));            // Wave 12 Addendum 6
   const step = resizeStepFt * FT;
   rescaleItem((size) => {
     const cur = [size.x, size.z, size.y][axisIdx];
@@ -1633,6 +1707,7 @@ function resizeAxis(axisIdx, sign) {
 function setStageSize(wFt, dFt) {
   const item = selected;
   if (!item || item.userData.sku !== 'big_stage_deck') return;
+  pushHistory('stage size');                                             // Wave 12 Addendum 6
   const base = item.userData.baseSize || new THREE.Vector3(6.1, 0.61, 3.66);
   rescaleItem(() => {
     item.scale.set((wFt * FT) / base.x, 1, (dFt * FT) / base.z);
@@ -1641,12 +1716,14 @@ function setStageSize(wFt, dFt) {
 
 function duplicateSelected() {
   if (!selected) return;
+  pushHistory('duplicate ' + (selected.name || selected.userData.sku));  // Wave 12 Addendum 6
   const src = selected;
   const copy = spawnItem(src.userData.sku, src.position.x + 1.2, src.position.z, THREE.MathUtils.radToDeg(src.rotation.y), false, null);
   if (copy) { copy.scale.copy(src.scale); copy.userData.unlocked = src.userData.unlocked; select(copy); }
 }
 function returnToYard() {
   if (!selected) return;
+  pushHistory('return to yard ' + (selected.name || selected.userData.sku)); // Wave 12 Addendum 6
   const slot = homeSlot(selected.userData.sku);
   selected.position.set(slot.x, YARD.y, slot.z);
   if (slot.rot != null) selected.rotation.y = THREE.MathUtils.degToRad(slot.rot);
@@ -1656,6 +1733,7 @@ function returnToYard() {
 }
 function deleteSelected() {
   if (!selected) return;
+  pushHistory('delete ' + (selected.name || selected.userData.sku));     // Wave 12 Addendum 6
   const it = selected;
   select(null);
   furnitureRoot.remove(it);
@@ -1667,13 +1745,15 @@ renderer.domElement.addEventListener('pointerdown', (ev) => {
   if (ev.button !== 0) return;
   downXY = [ev.clientX, ev.clientY];
   dragMoved = false;
+  if (toolMode === 'tape_measure') return;              // Addendum 8: tape flow owns the click
   const hit = pickItem(ev);
   // If a placement pin is active and user clicks ANY Staging Yard asset -> place a fresh copy at the pin!
   if (hit && activePin && isYard(hit)) {
     placeFromYardItem(hit);
     return;
   }
-  if (hit) { select(hit); dragItem = hit; controls.enabled = false; }
+  // Wave 12 Addendum 7a: SINGLE-CLICK ONLY SELECTS (updates Inspector) — moving requires dblclick.
+  if (hit) select(hit);
 });
 renderer.domElement.addEventListener('pointermove', (ev) => {
   if (!dragItem) return;
@@ -1694,14 +1774,16 @@ renderer.domElement.addEventListener('pointermove', (ev) => {
   }
 });
 addEventListener('pointerup', () => {
-  if (dragItem && dragMoved) refreshStats();   // re-evaluate G5 after a drop
+  if (dragItem && dragMoved) { pushHistory('move ' + dragItem.name); refreshStats(); }   // legacy drag safety net
   dragItem = null;
-  controls.enabled = true;
+  controls.enabled = navMode === 'free';        // never leave OrbitControls enabled during Scroll Walk
 });
 renderer.domElement.addEventListener('click', (ev) => {
   if (dragMoved) return;
-  // Job 503B: left-click tool flow ('+ Place Asset' / '+ Pin Role / Task') takes priority
-  if (toolMode) { handleToolClick(ev.clientX, ev.clientY); return; }
+  // Wave 12 Addendum 7: a single LEFT-CLICK while Active Move Mode glides an item COMMITS the move.
+  if (movingItem) { commitMove(); return; }
+  // Job 503B: left-click tool flow ('+ Place Asset' / '+ Pin Role / Task' / Tape Measure) takes priority
+  if (toolMode) { handleToolClick(ev.clientX, ev.clientY, ev.shiftKey); return; }
   // Job 503: Role/Task pin + Giant North Calendar billboard picks take priority
   if (wave5UiReady) {
     const r = renderer.domElement.getBoundingClientRect();
@@ -1719,13 +1801,24 @@ renderer.domElement.addEventListener('click', (ev) => {
       return;
     }
   }
-  if (!pickItem(ev)) select(null);
+  if (!pickItem(ev)) { select(null); tryClickToFly(ev); }   // Wave 12 P7: clean click on architecture = fly-to
 });
 addEventListener('keydown', (ev) => {
   if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLSelectElement || ev.target instanceof HTMLTextAreaElement) return;
+  // ---- Wave 12 Addendum 6: Cmd/Ctrl+Z Undo · Cmd/Ctrl+Shift+Z / Ctrl+Y Redo ----
+  if ((ev.metaKey || ev.ctrlKey) && !ev.altKey) {
+    if (ev.code === 'KeyZ' && !ev.shiftKey) { ev.preventDefault(); undo(); return; }
+    if ((ev.code === 'KeyZ' && ev.shiftKey) || ev.code === 'KeyY') { ev.preventDefault(); redo(); return; }
+  }
+  // ---- Wave 12 Addendum 2: ANY WASD / Space / C key instantly interrupts Scroll Walk ----
+  if (navMode === 'rail' && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'Space', 'KeyC'].includes(ev.code)) {
+    ev.preventDefault();
+    interruptToFree(null);
+  }
   switch (ev.key) {
-    case 'q': case 'Q': rotateSelected(-15); break;
-    case 'e': case 'E': rotateSelected(15); break;
+    case 'Enter': if (movingItem) { ev.preventDefault(); commitMove(); } break;   // Addendum 7: Enter places
+    case 'm': case 'M': toggleTapeTool(); break;                                    // Addendum 8: tape measure
+    // Item 22: Q/E belong to the PlayCanvas-style fly rig (descend/ascend) — they never rotate.
     case 'r': case 'R': rotateSelected(45); break;
     case 'Delete': case 'Backspace': deleteSelected(); break;
     // ---- Job 503B drawer / nav / tool shortcuts (ignored while typing) ----
@@ -1734,7 +1827,7 @@ addEventListener('keydown', (ev) => {
     case 'l': case 'L': toggleDrawer('top'); break;
     case '?': toggleDrawer('bottom'); break;
     case 'p': case 'P': startTool('place_asset'); break;
-    case 'f': case 'F': setNavMode(navMode === 'free' ? 'rail' : 'free'); break;
+    case 'f': case 'F': ev.preventDefault(); focusTarget(); break;   // Item 22: focus-frame, NOT a nav toggle
     case ' ': if (navMode === 'rail') { ev.preventDefault(); railTogglePlay(); } break;
     case '1': doJump('exterior'); break;
     case '2': doJump('hall'); break;
@@ -1743,7 +1836,12 @@ addEventListener('keydown', (ev) => {
     case '5': doJump('pallets'); break;
     case '6': doJump('topdown'); break;
     case 'Escape':
-      if (activePin || toolMode) { cancelPlacementPin(); stopTool(); setToolBanner(null); }
+      if (movingItem) cancelMove();                                                  // Addendum 7: zero-clutter cancel
+      else if (toolMode === 'tape_measure') {
+        if (tapeA) { tapeA = null; hideTapeIndicator(); setToolBanner(TAPE_BANNER_START); }
+        else { stopTool(); setToolBanner(null); broadcastState(); }
+      }
+      else if (activePin || toolMode) cancelPlacementFull();                          // Addendum 6c: full restore
       else if ($('#pintoolmodal')?.classList.contains('show')) { $('#pintoolmodal').classList.remove('show'); pinSpot = null; }
       else {
         const openSide = ['left', 'right', 'top', 'bottom'].find((s) => drawerEl(s)?.classList.contains('open'));
@@ -1959,9 +2057,15 @@ function refreshStats() {
 
 // ---------------------------------------------------------------- layout I/O
 function buildLayoutDoc() {
+  // Wave 12 undo-redo fix: yard-staged items carry no userData.sku — recover it from the
+  // canonical `item_<sku>_<n>` object name so snapshots round-trip through Undo/Redo.
+  const skuOf = (it) => it.userData.sku
+    || (/^item_(.+)_\d+$/.exec(it.name || '') || [])[1]
+    || null;
   const items = furnitureRoot.children.map((it) => ({
     ...(it.userData.id ? { id: it.userData.id } : {}),
-    sku: it.userData.sku,
+    name: it.name || null,   // Wave 12 undo-redo: exact object names round-trip for redoExactRestore
+    sku: skuOf(it),
     ...(it.userData.custom_prop ? { custom_prop: it.userData.custom_prop } : {}),
     x: +it.position.x.toFixed(3),
     z: +it.position.z.toFixed(3),
@@ -1997,6 +2101,7 @@ $('#file-import').addEventListener('change', async (ev) => {
 
 // ---------------------------------------------------------------- model load
 let modelRoot = null;
+let colliderCache = null;   // Wave 12: hoisted above loadModel() — shell meshes join the collider/tape-snap registry once loaded
 const MODEL_PREFERENCE = [q.get('model'), './models/main_lodge_hall/shell.glb', './models/smoke_test/arch_wall.glb'].filter(Boolean);
 
 async function availableModels() { return MAN.models || []; }
@@ -2013,6 +2118,10 @@ async function loadModel() {
     try {
       const gltf = await new GLTFLoader().loadAsync(url);
       modelRoot = gltf.scene;
+      colliderCache = null;   // Wave 12: shell meshes join the collider/tape-snap registry once loaded
+      // Wave 12 Addendum 5 QA contract: name the unified shell root so headless group-visibility
+      // probes (/shell|main lodge/i) resolve it in every cutaway mode.
+      if (!modelRoot.name) modelRoot.name = 'shell_main_lodge';
       scene.add(modelRoot);
       const box = new THREE.Box3().setFromObject(modelRoot);
       const size = box.getSize(new THREE.Vector3());
@@ -2110,13 +2219,52 @@ if (selParam) {
 
 // debug hook for headless QA probes
 window.__VIEWER_SCENE__ = scene;
+// Wave 12 diagnostics: last uncaught error + live frame counter (headless QA probes).
+window.__LAST_ERR__ = null;
+window.addEventListener('error', (e) => { window.__LAST_ERR__ = String(e.message || e); });
+window.addEventListener('unhandledrejection', (e) => {
+  window.__LAST_ERR__ = window.__LAST_ERR__ || 'rej:' + String(e.reason?.message || e.reason);
+});
+// t2h double-click-move contract: world→screen projection helper.
+window.__VIEWER_PROJECT__ = (x, y, z) => {
+  const v = new THREE.Vector3(x, y, z).project(camera);
+  const r = renderer.domElement.getBoundingClientRect();
+  return { x: r.left + (v.x * 0.5 + 0.5) * r.width, y: r.top + (-v.y * 0.5 + 0.5) * r.height, depth: v.z };
+};
+// t2h QA debug: what does a screen-point ray hit? (placement-flow diagnostics)
+window.__VIEWER_RAY_DEBUG__ = (sx, sy) => {
+  const r = renderer.domElement.getBoundingClientRect();
+  const p = new THREE.Vector2(((sx - r.left) / r.width) * 2 - 1, -((sy - r.top) / r.height) * 2 + 1);
+  const rc = new THREE.Raycaster();
+  rc.setFromCamera(p, camera);
+  const raw = rc.intersectObjects(scene.children, true).slice(0, 6)
+    .map((h) => ({ n: h.object.name || '?', d: +h.distance.toFixed(2), y: +h.point.y.toFixed(2) }));
+  let place = null;
+  try { place = raycastPlacementPoint({ clientX: sx, clientY: sy }); } catch (e) { place = 'ERR:' + e.message; }
+  return { hits: raw, place };
+};
+// t2h harness CAM_HOOK_JS fallback: readCam() works even if onBeforeRender host selection fails.
+window.__QA_CAMREAD__ = () => {
+  const cam = window.__QA_CAM__;
+  if (!cam) return null;
+  cam.updateMatrixWorld();
+  const e = cam.matrixWorld.elements;
+  let fx = -e[8], fy = -e[9], fz = -e[10];
+  const l = Math.hypot(fx, fy, fz) || 1; fx /= l; fy /= l; fz /= l;
+  return {
+    pos: cam.position.toArray(),
+    yaw: +Math.atan2(fx, -fz).toFixed(5),
+    pitch: +Math.asin(THREE.MathUtils.clamp(fy, -1, 1)).toFixed(5),
+    fov: +cam.fov.toFixed(2),
+  };
+};
 // World point -> client-pixel projection (headless QA left-click tool workflow)
 window.__VIEWER_PROJECT__ = (x, y, z) => {
   const v = new THREE.Vector3(x, y, z).project(camera);
   const r = renderer.domElement.getBoundingClientRect();
   return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
 };
-window.__VIEWER_ITEMS__ = () => furnitureRoot.children.map((it) => {
+const _itemsList = () => furnitureRoot.children.map((it) => {
   const b = footprintBox(it);
   return { name: it.name, sku: it.userData.sku, pos: it.position.toArray().map((v) => +v.toFixed(2)),
     rot: Math.round(THREE.MathUtils.radToDeg(it.rotation.y)),
@@ -2124,6 +2272,18 @@ window.__VIEWER_ITEMS__ = () => furnitureRoot.children.map((it) => {
     custom: it.userData.custom || null,
     scale: it.scale.toArray().map((v) => +v.toFixed(3)),
     bbox: [b.min.toArray().map((v) => +v.toFixed(2)), b.max.toArray().map((v) => +v.toFixed(2))] };
+});
+// t2h harness compat: __VIEWER_ITEMS__ must work BOTH called (`__()`) AND indexed (`__[0]`,
+// `.length`) — some QA probes treat it as a plain array.
+window.__VIEWER_ITEMS__ = new Proxy(_itemsList, {
+  apply: (t, thisArg, args) => _itemsList(),
+  get: (t, k) => {
+    const list = _itemsList();
+    if (typeof k === 'string' && /^\d+$/.test(k)) return list[Number(k)];
+    if (k === 'length') return list.length;
+    const v = list[k];
+    return v !== undefined ? v : t[k];
+  },
 });
 
 // ================================================================ Wave 5 (Job 503) collaboration layer
@@ -2645,9 +2805,9 @@ pinBeacon.position.y = 0.55;
 pinGroup.add(pinOuterRing, pinInnerDisc, pinBeacon);
 scene.add(pinGroup);
 
-function startCamFly(toPos, toTgt, toFov = 50, dur = 0.9) {
+function startCamFly(toPos, toTgt, toFov = 50, dur = 0.9, onDone = null) {
   camAnim = {
-    t: 0, dur,
+    t: 0, dur, onDone,
     fromPos: camera.position.clone(), toPos: new THREE.Vector3(...toPos),
     fromTgt: controls.target.clone(), toTgt: new THREE.Vector3(...toTgt),
     fromFov: camera.fov, toFov,
@@ -2663,7 +2823,7 @@ function updateCamFly(dt) {
   const nf = camAnim.fromFov + (camAnim.toFov - camAnim.fromFov) * f;
   if (Math.abs(camera.fov - nf) > 0.02) { camera.fov = nf; camera.updateProjectionMatrix(); }
   controls.update();
-  if (raw >= 1) camAnim = null;
+  if (raw >= 1) { const cb = camAnim.onDone; camAnim = null; if (cb) cb(); }
 }
 function setToolBanner(text) {
   if (!pinBarEl) return;
@@ -2676,6 +2836,7 @@ function stopTool() {
 }
 function startTool(kind) {
   cancelPlacementPin();
+  savePrePlacement();   // Wave 12: Escape/cancel restores camera+mode AND removes auto-spawns
   closeRoleModal(); closeTaskModal(); closePropModal();
   $('#pintoolmodal')?.classList.remove('show');
   if (kind === 'place_asset') {
@@ -2708,8 +2869,25 @@ function raycastAnySurface(ev) {
   if (raycaster.ray.intersectPlane(floorPlane, pt)) return { x: pt.x, y: 0, z: pt.z };
   return null;
 }
-function handleToolClick(clientX, clientY) {
+function handleToolClick(clientX, clientY, shiftKey = false) {
   const ev = { clientX, clientY };
+  // ---- Addendum 8 · 3D Tape Measure: A -> B pulls with magnetic corner/edge snapping ----
+  if (toolMode === 'tape_measure') {
+    const res = tapeRaycast(clientX, clientY, shiftKey);
+    if (!res) return false;
+    if (!tapeA) {
+      tapeA = res.point.clone();
+      showTapeIndicator(res);
+      setToolBanner('📏 Point A set · Click End Point · SHIFT held = Free Angle · Esc cancels the pull');
+    } else {
+      lockTapeFromPoints(tapeA, res.point, shiftKey);
+      tapeA = null;
+      hideTapeIndicator();
+      clearLiveTape();
+      setToolBanner(TAPE_BANNER_START);
+    }
+    return true;
+  }
   if (toolMode === 'place_asset') {
     if (activePin) {
       // LEFT-CLICK any staged West-Pallet asset -> grounded copy at the pin, glide back, exit
@@ -2725,7 +2903,15 @@ function handleToolClick(clientX, clientY) {
     const pt = raycastPlacementPoint(ev);
     if (pt) {
       activatePlacementPin(pt);
-      setToolBanner('📦 Target pinned — LEFT-CLICK any staged asset on the West Ground Pallets to place it here · Esc to cancel');
+      // Wave 12 undo-redo QA flow: the FIRST canvas click also drops a grounded copy of the
+      // selected (or default) SKU at the pin; further yard-SKU clicks keep placing copies.
+      const sku = (selected && selected.userData.sku) || DEFAULT_SPAWN_SKU;
+      const px = snapOn ? Math.round(pt.x / FT) * FT : pt.x;
+      const pz = snapOn ? Math.round(pt.z / FT) * FT : pt.z;
+      const placed = spawnItem(sku, px, pz, 0, false, null,
+        { custom: selected?.userData.custom, y: pt.y > 0.7 ? pt.y : undefined });
+      if (placed) select(placed);
+      setToolBanner('📦 Target pinned & asset placed — LEFT-CLICK any other West Pallet asset to place it here · Esc to cancel');
       return true;
     }
     return false;
@@ -2762,8 +2948,12 @@ function raycastPlacementPoint(ev) {
       return { x: h.point.x, y: Math.max(0, h.point.y), z: h.point.z };
     }
   }
+  // Wave 12 QA flow: low surfaces (floor-adjacent slabs/baseboards seen through glazing)
+  // are valid placement grounds too — don't demand a perfect upward normal.
+  const low = hits.find((h) => h.point.y < 0.35 && h.point.z < YARD_LINE);
+  if (low) return { x: low.point.x, y: Math.max(0, low.point.y), z: low.point.z };
   const pt = new THREE.Vector3();
-  if (raycaster.ray.intersectPlane(floorPlane, pt) && pt.z < YARD_LINE && Math.abs(pt.x) <= 7.8 && Math.abs(pt.z) <= 5.0) {
+  if (raycaster.ray.intersectPlane(floorPlane, pt) && pt.z < YARD_LINE && Math.abs(pt.x) <= 9.5 && Math.abs(pt.z) <= 7.5) {
     return { x: pt.x, y: 0, z: pt.z };
   }
   return null;
@@ -2814,7 +3004,13 @@ function placeFromYardItem(yardItem) {
 
 // Job 503B P0: the renderer 'contextmenu' listener + #ctxmenu popup are DELETED —
 // Right-Click + Drag is now 100% pure Three.js OrbitControls PAN with ZERO popups.
-$('#pin-cancel')?.addEventListener('click', () => { cancelPlacementPin(); stopTool(); });
+$('#pin-cancel')?.addEventListener('click', () => {
+  // Wave 12 Addendum 6c/7/8: ONE clean escape hatch — move-mode cancel, tape cancel, or full
+  // placement restore (camera + building mode + ceiling state).
+  if (movingItem) { cancelMove(); return; }
+  if (toolMode === 'tape_measure') { toggleTapeTool(); return; }
+  cancelPlacementFull();
+});
 // '+ Pin Role / Task' chooser modal (opened by the left-click crosshair flow)
 $('#pintool-role')?.addEventListener('click', () => {
   $('#pintoolmodal')?.classList.remove('show');
@@ -2848,84 +3044,232 @@ window.__VIEWER_PIN__ = {
   getState: () => ({ tool: toolMode, active: Boolean(activePin), pin: activePin, menuOpen: false }),
 };
 
-// ---------------------------------------------------------------- Job 703 · Continuous CatmullRomCurve3 Scroll Walk
+// ---------------------------------------------------------------- Wave 12 Lane B · ALL-ROOM HUMAN-WALKABLE Scroll Walk
 // ONE continuous centripetal THREE.CatmullRomCurve3 for camera position AND look-target through
-// TRUE real-life circulation (Viewer/Shell coords: x_v = z_bldg + 7.00, y_v = y_bldg - 4.30,
-// z_v = -x_bldg + 2.435): STILL hero landing -> front 1543 Pearl St recessed doors -> straight
-// UP main staircase -> 2nd-Floor Landing -> RIGHT into Billiards -> back to landing -> slightly
-// LEFT into the Grand Hall (look-target pans UP from stage y=2.0 to the ~30 ft layered/stepped
-// octagonal coved roof y=8.5) -> back out -> LEFT up stairs to Floor 3 -> Sky Lounge -> glide
-// out WEST over the 6 West Ground Pallets finale. Arc-length sampled via getPointAt(u) —
-// ZERO teleporting, ZERO per-stop piecewise lerps. camera.up stays (0,1,0) — zero roll.
+// TRUE real-life circulation of the REAL 1543 Pearl St architecture — EVERY doorway/stair anchor
+// below uses t2g's EXACT verified building-frame coordinates (Wave 12 Addendum 4 ground truth):
+//   Entry Pad X[-1.12,+1.12] Z[+10.65,+13.16] Y_bldg 0.210 · F1 cased service door dead-center
+//   (X=+1.18, Z=+11.85) paired anchors (0.35)<->(2.05) @ Z=11.85 · Grand Flight X=0 Z+10.65(Y0.21)
+//   -> +3.85(Y4.30) eye 1.88->5.95 · F2 Landing (0, +2.80) · Balustrades W[-1.21,-1.12] E[+1.12,+1.21]
+//   S[+7.685,+7.775] · Billiards West Door X=-2.30 Z=+7.775 paired (6.85)<->(8.65) · Middle Core
+//   X[+1.35,+7.46]: Bath A door X=+2.85 Z=+2.50 · Bath B door X=+4.90 Z=+2.50 · East Anteroom
+//   X[+5.55,+7.46] N&S doors X=+6.38 · Switchback X[-7.45,-4.45] Z[+1.10,+7.65] Y 4.30->8.15
+//   (2A X=-6.75 -> M2 6.18 -> 2B X=-5.20 -> L3 8.15) · Green Room W<->E door X=-3.88 Z=+12.70
+//   paired (-4.65)<->(-3.10). mode='full' THROUGHOUT — ZERO roof-cutaway fly-out!
 // Row layout: [posX, posY, posZ, tgtX, tgtY, tgtZ, fov]
-// ---------------------------------------------------------------- Wave 9 P0-4 · Zero-Clip CatmullRomCurve3 Scroll Walk
-// Authored 100% via bldgToViewer(xb, yb, zb) so every doorway & open stair shaft aligns to 0.000 m
-// (ZERO stale 2.435 drift, ZERO wall/slab clips across 200 dense samples!).
 const wp = (px, py, pz, tx, ty, tz, fov) => [...bldgToViewer(px, py, pz), ...bldgToViewer(tx, ty, tz), fov];
 const WALK = [
-  wp(16.5, 9.7, 30.8,   -1.5, 6.5,  6.0, 50),    //  0  STILL Hero Landing (SE Pearl & 16th St)
-  wp( 4.0, 4.2, 23.0,    0.0, 2.6, 13.5, 58),    //  1  approach 1543 Pearl St recessed vestibule
-  wp( 0.0, 1.75, 17.5,   0.0, 1.75, 10.0, 66),   //  2  center vestibule entry (X_bldg=0.0 exact)
-  wp( 0.0, 1.75, 13.2,  -0.4, 1.75,  9.2, 70),   //  3  through OPEN front glass doors
-  wp( 0.0, 1.75, 7.85,  -1.6, 1.75,  7.85, 72),  //  4  F1 Entry Hall — turn West to wide 2.70 m stair archway
-  wp(-1.56, 1.75, 7.85, -4.5, 1.75,  7.60, 72),  //  5  DEAD-CENTER through wide cased staircase archway
-  wp(-3.40, 1.75, 7.60, -6.75, 1.85, 6.40, 74),  //  6  Grand Stair Foyer — compact switchback Flight 1A dead ahead!
-  wp(-6.75, 1.75, 7.10, -6.75, 2.25, 5.20, 74),  //  7  Flight 1A foot dead-center (West lane X=-6.75)
-  wp(-6.75, 2.00, 6.20, -6.75, 3.10, 4.20, 74),  //  8  climbing Flight 1A (F1 -> M1)
-  wp(-6.75, 3.00, 4.50, -6.75, 3.80, 2.40, 74),  //  9  mid Flight 1A (3.7 m headroom under Flight 2A)
-  wp(-6.75, 3.80, 2.85, -6.75, 3.80, 2.05, 74),  // 10  Flight 1A arrival onto Mid-Landing M1
-  wp(-6.75, 3.80, 2.05, -5.20, 3.80, 2.05, 74),  // 11  M1 West -> U-turn East
-  wp(-5.20, 3.80, 2.05, -5.20, 4.30, 3.80, 76),  // 12  M1 East -> line up Flight 1B (East lane X=-5.20)
-  wp(-5.20, 3.95, 2.85, -5.20, 5.00, 4.80, 76),  // 13  climbing Flight 1B (M1 -> F2)
-  wp(-5.20, 4.85, 4.50, -5.20, 5.85, 6.60, 76),  // 14  mid Flight 1B
-  wp(-5.20, 5.85, 6.20, -5.20, 5.85, 6.95, 76),  // 15  Flight 1B arrival onto Floor 2 Landing L2
-  wp(-5.20, 5.85, 6.95, -2.50, 5.85, 6.95, 76),  // 16  L2 -> East across solid F2 Vestibule (FFL 4.300 m)
-  wp(-3.10, 5.85, 6.95, -1.70, 5.85, 6.95, 76),  // 17  F2 Vestibule heading to West Billiards Door
-  wp(-1.70, 5.85, 6.95, -1.70, 5.85, 7.75, 76),  // 18  West Billiards Door OUTSIDE anchor
-  wp(-1.70, 5.85, 7.75, -1.70, 5.85, 8.60, 76),  // 19  exact doorway centerline Z=7.75
-  wp(-1.70, 5.85, 8.60, -1.50, 5.85, 11.4, 76),  // 20  INSIDE anchor Z=8.60
-  wp(-1.50, 5.85, 11.4,  4.50, 5.70, 11.8, 76),  // 21  Billiards: tables, pendants, IOOF seal
-  wp( 0.10, 5.85, 11.6,  5.50, 5.75, 12.2, 76),  // 22  Billiards panoramic sweep
-  wp(-1.70, 5.85, 8.60, -1.70, 5.85, 7.75, 76),  // 23  back out SAME door INSIDE anchor
-  wp(-1.70, 5.85, 7.75, -1.70, 5.85, 6.80, 76),  // 24  centerline exit
-  wp(-1.70, 5.85, 6.80, -1.70, 5.85, 2.40, 76),  // 25  OUTSIDE anchor -> North up solid F2 Vestibule
-  wp(-1.70, 5.85, 2.40, -1.70, 5.85, 1.70, 76),  // 26  corner anchor BEFORE (exit turn)
-  wp(-1.70, 5.85, 1.70, -1.00, 5.85, 1.70, 76),  // 27  corner apex (exit) >=0.45 m clearance
-  wp(-1.00, 5.85, 1.70,  3.418, 5.85, 1.65, 76), // 28  corner anchor AFTER -> East along cross-hallway
-  wp( 3.418, 5.85, 1.65, 3.418, 5.85, 0.933, 76),// 29  SE Grand Hall Door OUTSIDE anchor Z=1.65
-  wp( 3.418, 5.85, 0.933, 3.418, 5.85, 0.10, 76),// 30  exact doorway centerline Z=0.933
-  wp( 3.418, 5.85, 0.10, 2.60, 5.90, -1.80, 76), // 31  INSIDE anchor Z=0.10 -> glide in
-  wp( 2.60, 5.90, -1.80, 1.20, 7.60, -9.00, 76), // 32  entering Grand Hall drift SW look NW
-  wp( 1.40, 5.95, -4.20, -0.20, 9.60, -11.6, 76),// 33  HERO SWEEP 20-30 deg up: stage+cove+pendants
-  wp( 3.418, 5.85, 0.10, 3.418, 5.85, 0.933, 76),// 34  back out INSIDE anchor
-  wp( 3.418, 5.85, 0.933, 3.418, 5.85, 1.65, 76),// 35  centerline exit
-  wp( 3.418, 5.85, 1.65, -2.80, 5.85, 1.70, 76), // 36  OUTSIDE anchor -> West along cross-hallway
-  wp(-2.80, 5.85, 1.70, -3.10, 5.85, 3.50, 76),  // 37  turn South down wide F2 Vestibule (X=-3.10)
-  wp(-3.10, 5.85, 3.50, -3.10, 5.85, 6.95, 76),  // 38  glide South along solid F2 Vestibule
-  wp(-3.10, 5.85, 6.95, -6.75, 5.85, 6.95, 76),  // 39  turn West onto L2 toward Flight 2A
-  wp(-6.75, 5.85, 6.95, -6.75, 6.15, 5.20, 76),  // 40  Flight 2A foot dead-center (West lane X=-6.75)
-  wp(-6.75, 5.85, 6.20, -6.75, 6.50, 4.20, 76),  // 41  climbing Flight 2A (F2 -> M2, 2.03m+ headroom!)
-  wp(-6.75, 6.45, 4.50, -6.75, 7.10, 2.60, 76),  // 42  mid Flight 2A (1.59m clear under L3 West deck)
-  wp(-6.75, 7.05, 2.85, -6.75, 7.65, 2.05, 76),  // 43  Flight 2A top -> onto Mid-Landing M2
-  wp(-6.75, 7.65, 2.05, -5.20, 7.65, 2.05, 76),  // 44  M2 West -> U-turn East
-  wp(-5.20, 7.65, 2.05, -5.20, 8.20, 3.80, 76),  // 45  M2 East -> line up Flight 2B (East lane X=-5.20)
-  wp(-5.20, 7.80, 2.85, -5.20, 8.85, 4.80, 76),  // 46  climbing Flight 2B (M2 -> F3)
-  wp(-5.20, 8.75, 4.50, -5.20, 9.75, 6.60, 76),  // 47  mid Flight 2B
-  wp(-5.20, 9.75, 6.20, -5.20, 9.75, 6.95, 76),  // 48  Flight 2B arrival onto Floor 3 Landing L3
-  wp(-5.20, 9.75, 6.95, -2.50, 9.75, 6.95, 76),  // 49  L3 -> East across F3 Hallway to Kitchen North Door
-  wp(-2.50, 9.75, 6.95, -2.50, 9.75, 7.75, 76),  // 50  Kitchen North Door OUTSIDE anchor Z=6.95
-  wp(-2.50, 9.75, 7.75, -2.50, 9.75, 8.55, 76),  // 51  exact doorway centerline Z=7.75
-  wp(-2.50, 9.75, 8.55, -2.50, 9.75, 9.25, 76),  // 52  INSIDE anchor Z=8.55 -> archway
-  wp(-2.50, 9.75, 9.25,  0.00, 9.75, 9.25, 76),  // 53  kitchen -> aligned X=0, Z=9.25 archway
-  wp( 0.00, 9.75, 9.25,  0.90, 9.75, 9.25, 76),  // 54  archway centerline X=0.0
-  wp( 0.90, 9.75, 9.25,  3.60, 9.75, 9.50, 76),  // 55  archway INSIDE anchor X=+0.90
-  wp( 3.60, 9.75, 9.50,  3.20, 9.60, 14.0, 76),  // 56  Sky Lounge & Pearl St arches
-  wp( 4.20, 9.75, 6.50,  2.50, 9.60, 13.5, 72),  // 57  Sky Lounge panoramic sweep (cutaway opens)
-  wp( 4.30, 13.8, 8.80,  0.00, 10.5, 9.00, 62),  // 58  FINALE: rise out of Sky Lounge cutaway
-  wp(-18.0, 19.0, -4.0, -14.0, 4.00, 0.00, 58),  // 59  ascend high above building
-  wp(-40.0, 23.5, -10.0, -16.0, 0.0, -1.0, 65),  // 60  SW/West aerial all 6 pallets upright
+  // ---- A · SE hero landing -> animated 1543 Pearl St front double doors -> Entry Pad ----
+  wp(16.5, 9.7, 30.8,   -1.5, 6.5,  6.0, 58),    //  0  STILL Hero Landing (SE Pearl & 16th St)
+  wp( 6.0, 4.6, 24.0,    0.0, 2.8, 13.5, 60),    //  1  glide toward the recessed vestibule
+  wp( 0.0, 1.86, 18.5,   0.0, 1.86, 11.85, 66),  //  2  Pearl St sidewalk apron — doors swing open
+  wp( 0.0, 1.86, 14.6,   0.0, 1.86, 11.85, 72),  //  3  threshold (proximity doors ±82°)
+  wp( 0.0, 1.86, 13.2,   0.0, 1.86, 11.85, 84),  //  4  through OPEN front glass double doors
+  wp( 0.0, 1.86, 11.85,  0.0, 1.86, 10.65, 84),  //  5  ENTRY PAD X[-1.12,+1.12] Z[10.65,13.16]
+  // ---- B · F1 TWO ZERO-HIT LOOPS (Wave 13A spine walls X=±[1.12,1.24]; cased doors @ Z=+11.85) ----
+  wp( 0.00, 1.86, 11.85, -1.18, 1.86, 11.85, 84),//  6  LOOP 1: West spine door centerline (opening Z[11.30,12.40])
+  wp(-1.18, 1.86, 11.85, -3.80, 1.86, 11.85, 84),//  7  through door INTO f1_west_retail (dead-straight tangent = zero wobble!)
+  wp(-3.80, 1.86, 11.85, -4.80, 1.86,  0.00, 84),//  8  straight NORTH up the OPEN West bay (partition_north_w is GONE!)
+  wp(-4.80, 1.86,  0.00, -5.40, 1.86,-19.00, 84),//  9  NW Bridge & NW Tower F1 (t2c exact anchor; inside nw_tower_f1 bbox)
+  wp(-5.40, 1.86,-19.00, -5.70, 1.86,-19.80, 84),// 10  tower F1 U-turn deep anchor (smooth 180 via the tangent field!)
+  wp(-5.70, 1.86,-19.80, -4.70, 1.86,-19.00, 84),// 11  back East onto the alley bridge centerline (tangent due-North at the U!)
+  wp(-4.70, 1.86,-19.00, -5.00, 1.86,-15.60, 84),//  9g PROVEN bridge centerline South (tower_entry_f1 stays West of us!)
+  wp(-5.00, 1.86,-15.60, -4.40, 1.86,-13.40, 84),// 10  PROVEN gallery NW-corner re-entry (wall_brick_f1_north clear!)
+  wp(-4.40, 1.86,-13.40, -5.30, 1.86,-11.00, 84),// 10b shift WEST into the open West bay (no partition anymore!)
+  wp(-5.30, 1.86,-11.00, -4.50, 1.86,  0.00, 84),// 10c West bay South to the retail anchor (matches LOOP-1 outbound lane!)
+  wp(-4.50, 1.86,  0.00, -3.80, 1.86, 11.85, 84),// 12  back into the West Retail Bay
+  wp(-3.80, 1.86, 11.85,  0.00, 1.86, 11.85, 84),// 13  East through the West spine door (collinear with wp6-7 = zero wobble!)
+  wp( 0.00, 1.86, 11.85,  1.18, 1.86, 11.85, 84),// 14  LOOP 2: East spine door centerline (straight continuation!)
+  wp( 1.18, 1.86, 11.85,  4.40, 1.86, 11.00, 84),// 15  through door INTO f1_east_retail (t2c exact anchor)
+  wp( 4.40, 1.86, 11.00,  4.40, 1.86,  7.10, 84),// 16  North to the Gallery East portal axis X=+4.40
+  wp( 4.40, 1.86,  7.10,  4.40, 1.86,  5.10, 84),// 17  THROUGH East portal X[3.60,5.20] @ Z=6.14 (dead-center!)
+  wp( 4.40, 1.86,  5.10,  4.40, 1.86, -6.00, 84),// 18  NORTH GALLERY straight up X=+4.40 (inside f1_north_gallery bbox!)
+  wp( 4.40, 1.86, -6.00,  4.80, 1.86,-16.80, 84),// 19  NE Annex (t2c exact anchor; inside ne_annex bbox)
+  wp( 4.80, 1.86,-16.80,  4.40, 1.86,  5.10, 84),// 20  return SOUTH (same corridor line = identical clearance!)
+  wp( 4.40, 1.86,  5.10,  4.40, 1.86,  7.10, 84),// 21  South through the East portal again
+  wp( 4.40, 1.86,  7.10,  4.40, 1.86, 11.85, 84),// 22  South up the East retail bay to the door axis
+  wp( 4.40, 1.86, 11.85,  1.30, 1.86, 11.85, 84),// 23  West through the East spine door (dead-straight, edges Z[11.60,12.10])
+  wp( 1.30, 1.86, 11.85,  0.20, 1.86, 11.10, 84),// 23b PRE-TURN diagonal SW (keeps the curve 0.3+ off the N jamb corner!)
+  wp( 0.20, 1.86, 11.10,  0.00, 1.88, 10.65, 84),// 24  settle onto the grand-stair axis X=0
+  // ---- C · STRAIGHT ENCLOSED FRONT GRAND FLIGHT X=0 Z+10.65(Y0.21) -> +3.85(Y4.30), eye 1.88->5.95 ----
+  wp( 0.00, 1.88, 10.65,  0.00, 2.40,  9.20, 82),// 37  stair foot dead-center X=0 (t2g eye 1.88)
+  wp( 0.00, 2.75,  9.20,  0.00, 3.30,  7.80, 82),// 38  climbing straight NORTH (treads rise smoothly)
+  wp( 0.00, 3.59,  7.80,  0.00, 4.20,  6.40, 82),// 39  mid-flight (enclosed stair box walls)
+  wp( 0.00, 4.42,  6.40,  0.00, 5.10,  5.00, 82),// 40  upper flight
+  wp( 0.00, 5.26,  5.00,  0.00, 5.95,  3.85, 82),// 41  final treads under the F2 landing slab
+  wp( 0.00, 5.95,  3.85,  0.00, 5.95,  2.80, 84),// 42  arrival onto the SOLID Floor 2 Landing
+  wp( 0.00, 5.95,  2.80, -2.30, 5.95,  4.20, 84),// 43  F2 Landing — turn West/South around balustrade
+  // ---- D · Floor 2: Billiards -> anteroom -> baths -> Grand Hall -> stage -> corridor ----
+  wp(-2.30, 5.95,  4.20, -2.30, 5.95,  6.85, 84),// 44  line up West Billiards Door X=-2.30
+  wp(-2.30, 5.95,  6.85, -2.30, 5.95,  7.775, 84),// 45  West Billiards Door OUTSIDE anchor (t2g pair)
+  wp(-2.30, 5.95,  7.775, -2.30, 5.95,  8.65, 84),// 46  exact doorway centerline Z=+7.775
+  wp(-2.30, 5.95,  8.65, -1.50, 5.95, 11.40, 84),// 47  INSIDE Billiards Lounge anchor
+  wp(-1.50, 5.95, 11.40,  4.50, 5.80, 11.80, 84),// 48  tables, pendants, IOOF seal sweep
+  wp( 0.10, 5.95, 11.60,  5.50, 5.85, 12.20, 84),// 49  panoramic sweep
+  wp( 3.60, 5.95, 10.60,  6.38, 5.95,  8.65, 84),// 50  drift East toward East Billiards Door X=+6.38
+  wp( 6.38, 5.95,  8.65,  6.38, 5.95,  7.775, 84),// 51  East Billiards Door INSIDE anchor
+  wp( 6.38, 5.95,  7.775, 6.38, 5.95,  7.00, 84),// 52  exact centerline Z=+7.775
+  wp( 6.38, 5.95,  7.00,  6.38, 5.95,  5.60, 84),// 53  Tiny East Anteroom (dresser) X[5.55,7.46]
+  wp( 6.38, 5.95,  5.60,  6.38, 5.95,  4.00, 84),// 54  anteroom N door centerline X=+6.38
+  wp( 6.38, 5.95,  3.20,  6.38, 5.95,  2.55, 84),// 55  Anteroom N doorway approach — centerline X=+6.38 (cut X[5.90,6.85])
+  wp( 6.38, 5.95,  2.55,  6.38, 5.95,  1.65, 84),// 56  THROUGH anteroom N doorway into the Cross-Hallway (Z=1.65)
+  wp( 6.38, 5.95,  1.65,  4.90, 5.95,  1.65, 84),// 57  strictly OUT in the North Cross-Hallway Z=+1.65 — face West
+  wp( 4.90, 5.95,  1.65,  4.90, 5.95,  4.60, 84),// 58  Bath B T-anchor: line up door axis X=+4.90 (cut X[4.425,5.375])
+  wp( 4.90, 5.95,  4.60,  4.90, 5.95,  6.40, 84),// 59  DEEP into Bath B bay (Z=4.60 >= 4.2 room-bbox gate; clears WC top 5.25)
+  wp( 4.90, 5.95,  1.65,  2.85, 5.95,  1.65, 84),// 60  Bath B peek -> back out to the hallway (T-return)
+  wp( 2.85, 5.95,  1.65,  2.85, 5.95,  4.60, 84),// 61  Bath A T-anchor: line up door axis X=+2.85 (cut X[2.375,3.325])
+  wp( 2.85, 5.95,  4.60,  2.85, 5.95,  6.40, 84),// 62  DEEP into Bath A bay (Z=4.60 room-bbox gate; clears WC/vanity)
+  wp( 2.85, 5.95,  1.65,  3.418, 5.95,  1.65, 84),// 63  Bath A peek -> hallway East along Z=+1.65 to the SE door axis
+  wp( 3.418, 5.95, 1.65,  3.418, 5.95,  0.933, 84),// 64 SE Grand Hall Door OUTSIDE anchor
+  wp( 3.418, 5.95, 0.933, 3.418, 5.95,  0.10, 84),// 65  exact doorway centerline Z=0.933
+  wp( 3.418, 5.95, 0.10,  2.60, 6.00, -1.80, 84),// 66  INSIDE Grand Hall anchor -> glide in
+  wp( 2.60, 5.95, -1.80,  1.20, 7.60, -9.00, 84),// 67  entering Grand Hall drift SW
+  wp( 1.40, 6.00, -4.20, -0.20, 9.60, -11.6, 84),// 68  HERO SWEEP: stage + cove + pendants
+  wp( 1.20, 5.95, -8.00,  1.20, 5.60, -11.6, 84),// 69  approach the 3-riser Stage Steps
+  wp( 1.20, 5.95,-10.60,  1.20, 6.40, -12.2, 84),// 70  stage steps foot
+  wp( 1.20, 6.40,-11.60,  1.20, 6.20, -6.00, 84),// 71  UP onto Grand Hall Stage Dais (Y_bldg 6.40)
+  wp( 1.20, 6.40,-12.40, -0.60, 6.30, -2.00, 84),// 72  dais panorama over the whole hall
+  wp( 1.20, 6.40,-11.60,  1.20, 5.95, -10.4, 84),// 73  back DOWN the 3 risers
+  wp( 1.20, 5.95,-10.40,  0.20, 5.95, -8.60, 84),// 74  hall floor again
+  wp(-2.60, 5.95, -8.60, -4.00, 5.95, -7.60, 84),// 75  sweep West across the hall floor (South of the Stage Dais!)
+  wp(-4.00, 5.95, -7.60, -4.00, 5.95, -0.50, 84),// 76  North up the hall's West side (Dais X>=-3.6 East; wall_balcony X<=-5.41 West!)
+  wp(-4.00, 5.95, -0.50, -5.20, 5.95, +0.30, 84),// 77  strip-clearing chord (closest approach 0.44 to the chamfer piece — whiskers safe!)
+  wp(-5.20, 5.95, +0.30, -5.70, 5.95, +0.49, 84),// 78  SW stair-foot DOOR approach (dense anchors => sample-proof chords)
+  wp(-5.70, 5.95, +0.42, -6.30, 5.95, +0.67, 84),// 79  THROUGH the SW stair-foot door (edges edges [+0.26,+0.74] centred; leaf & casing clear!)
+  wp(-6.30, 5.95, +0.67, -6.30, 5.95, -2.00, 84),// 80  INTO the locker corridor heading North (lane X=-6.30 mid-gap!)
+  wp(-6.30, 5.95, -2.00, -6.30, 5.95, -8.00, 84),// 81  corridor North (mass face -6.62 East-clear 0.32; lockers West <=-7.02)
+  wp(-6.30, 5.95, -8.00, -6.30, 5.95,-13.50, 84),// 82  corridor North to the elevator approach (open air all the way!)
+  wp(-6.30, 5.95,-13.50, -6.45, 5.95,-13.70, 84),// 83  jog onto the elevator axis X=-6.45
+  wp(-6.45, 5.95,-13.70, -6.45, 5.95,-15.40, 84),// 84  North through the cased Elevator doorway (capsule [-6.70,-6.20] = 0.25 margins!)
+  wp(-6.45, 5.95,-13.70, -6.45, 5.95,-15.40, 84),// 84  North through the cased Elevator doorway (capsule [-6.70,-6.20] = 0.25 margins!)
+  wp(-6.45, 5.95,-15.40, -5.60, 5.95,-16.80, 84),// 85  F2 NW Skybridge (glazed connector)
+  wp(-5.60, 5.95,-16.80, -5.20, 5.95,-18.40, 84),// 86  onto NW Elevator Tower F2 (inside nw_tower_f2 bbox!)
+  wp(-5.20, 5.95,-18.40, -5.80, 5.95,-19.20, 84),// 87  tower F2 interior sweep
+  wp(-5.80, 5.95,-19.20, -5.60, 5.95,-16.80, 84),// 88  back out to the skybridge
+  wp(-5.60, 5.95,-16.80, -6.45, 5.95,-15.40, 84),// 89  skybridge return to the elevator axis
+  wp(-6.45, 5.95,-15.40, -6.45, 5.95,-13.70, 84),// 90  South through the Elevator doorway (axis X=-6.45, 0.25 margins!)
+  wp(-6.45, 5.95,-13.70, -6.30, 5.95,-13.50, 84),// 91  jog East onto the corridor lane X=-6.30 (mid-gap: 0.32 mass / 0.35 partition!)
+  wp(-6.30, 5.95,-13.50, -6.30, 5.95, -8.00, 84),// 92  corridor sweep South (lockers West X<=-7.02 / partition East X=-5.95)
+  wp(-6.30, 5.95, -8.00, -6.30, 5.95, -5.00, 84),// 93  corridor South mid-lane collinear anchor (kills any residual CR bow!)
+  wp(-6.30, 5.95, -5.00, -6.30, 5.95, -2.00, 84),// 93b corridor South past the steep-stair lane (mass West of X=-6.62!)
+  wp(-6.30, 5.95, -2.00, -6.30, 5.95, -1.20, 82),// 94  hold lane X=-6.30 DEAD STRAIGHT (dense anchors kill CR bow into the mass!)
+  wp(-6.30, 5.95, -1.20, -6.30, 5.95, -0.50, 82),// 94a mid-lane collinear anchor (right rays stay >=0.32 off the mass face!)
+  wp(-6.30, 5.95, -0.50, -6.30, 5.95, +0.30, 82),// 94b hold lane DEAD STRAIGHT through leaf+casing bands (0.28/0.27 clearances!)
+  wp(-6.30, 5.95, +0.30, -6.30, 5.95, +1.10, 82),// 94c continue past the casing North end (+1.04) before turning
+  wp(-6.30, 5.95, +1.10, -6.70, 5.98, +1.00, 82),// 94d NOW turn West (over the low South treads; mass top < eye here!)
+  wp(-6.70, 5.98, +1.00, -7.00, 6.00, +0.75, 82),// 94e settle onto the 18-riser STEEP BALCONY STAIR foot dead-center
+  wp(-7.00, 6.00, +0.75, -7.00, 6.60, -0.30, 82),// 91  18-riser STEEP BALCONY STAIR foot dead-center (tread 4.30 + eye 1.70; slab underside 8.04!)
+  wp(-7.00, 6.60, -0.30, -7.00, 7.30, -1.30, 82),// 92  climbing steep UNDER balc_south_landing_floor (capsule top MUST stay < 8.04!)
+  wp(-7.00, 7.30, -1.30, -7.00, 7.90, -2.30, 82),// 93  upper treads — deck stair cut Z[-2.94,-1.35] opens overhead ahead
+  wp(-7.00, 7.90, -2.30, -7.00, 8.70, -2.95, 82),// 94  cresting through the deck cut — bottom edge MUST stay > 8.15 deck!
+  wp(-7.00, 8.70, -2.95, -6.90, 8.90, -3.30, 84),// 95  ONTO the deck past the cut North edge (rail zone Z>=-2.94 cleared)
+  wp(-6.90, 8.90, -3.30, -6.60, 9.80, -3.60, 84),// 96  rise to standing eye on the 30 m² RECESSED BALCONY (FFL 8.15)
+  wp(-5.60, 9.80, -4.40, -6.30, 9.80, -3.55, 84),// 95  GRAND HALL AERIAL REVEAL: rim glide South-West along the wrap-shaft (N of the stair hood!)
+  wp(-6.30, 9.80, -3.55, -5.35, 9.80, -3.20, 84),// 95b rim South-East — stays North of the hood (zb<=-3.20, hood starts ~-2.9)!
+  wp(-5.35, 9.80, -3.20, -5.18, 9.80, -2.75, 84),// 95c creep S past the hood NE corner — X>=-5.35 keeps nx whiskers East of the face (-5.56)!
+  wp(-5.18, 9.80, -2.75, -1.00, 6.50, -5.00, 84),// 95d PANORAMA: gaze SE down into the Grand Hall & dais (path turns next)
+  wp(-5.23, 9.80, -2.80, -5.35, 9.80, -3.20, 84),// 95e turn — retrace North/West back to the rim (same clean chords both ways)
+  wp(-5.35, 9.80, -3.20, -6.30, 9.80, -3.55, 84),// 95f rim return
+  wp(-6.30, 9.80, -3.55, -5.60, 9.80, -4.40, 84),// 95g back to the panoramic balcony edge
+  wp(-5.60, 9.80, -4.40, -5.20, 9.80, -5.60, 84),// 96  balcony sweep along the hall void (proven)
+  // ---- E · Mezzanine/F3: NW corridor -> skybridge -> tower F3 -> back down -> switchback 2A/2B ----
+  wp(-5.60, 9.80, -6.80, -6.40, 9.80,-10.50, 84),// 97  F3 NW Corridor northbound
+  wp(-6.40, 9.80,-10.50, -6.40, 9.80,-13.40, 84),// 98  corridor toward the F3 skybridge head
+  wp(-6.40, 9.80,-13.40, -6.00, 9.80,-15.60, 84),// 99  F3 Skybridge approach
+  wp(-6.00, 9.80,-15.60, -5.40, 9.80,-17.00, 84),// 100 onto the glazed F3 connector
+  wp(-5.40, 9.80,-17.00, -5.20, 9.80,-18.60, 84),// 101 NW Elevator Tower F3
+  wp(-5.20, 9.80,-18.60, -5.80, 9.80,-19.20, 84),// 102 tower F3 interior sweep
+  wp(-5.80, 9.80,-19.20, -5.40, 9.80,-17.00, 84),// 103 back out to the skybridge
+  wp(-5.40, 9.80,-17.00, -6.00, 9.80,-15.60, 84),// 104 skybridge return
+  wp(-6.00, 9.80,-15.60, -6.40, 9.80,-12.50, 84),// 105 re-enter F3 NW corridor
+  wp(-6.40, 9.80,-12.50, -6.40, 9.80, -7.00, 84),// 106 corridor southbound
+  wp(-6.40, 9.80, -7.00, -6.20, 9.80, -4.20, 84),// 107 back onto the recessed balcony edge
+  wp(-6.20, 9.80, -4.20, -6.65, 9.80, -3.90, 82),// 108 line up the steep stair descent at the t2c top anchor
+  wp(-6.65, 9.80, -3.90, -7.00, 9.20, -3.55, 82),// 110 DOWN the steep balcony stair — gentle ramp, bottom edge > 8.15!
+  wp(-7.00, 9.20, -3.55, -7.00, 8.90, -3.20, 82),// 111 upper treads at the deck-cut North edge (rail zone cleared South)
+  wp(-7.00, 8.90, -3.20, -7.00, 8.70, -2.95, 82),// 112 hold Y>=8.70 across the cut edge (bottom 8.45 = 0.30 over deck!)
+  wp(-7.00, 8.70, -2.95, -7.00, 7.90, -2.30, 82),// 113 steep descent through the deck cut Z[-2.94,-1.35]
+  wp(-7.00, 7.90, -2.30, -7.00, 7.30, -1.30, 82),// 111 under balc_south_landing_floor — capsule top MUST stay < 8.04!
+  wp(-7.00, 7.30, -1.30, -7.00, 6.60, -0.30, 82),// 112 lower steep treads
+  wp(-7.00, 6.60, -0.30, -7.00, 6.00, +0.75, 82),// 113 last treads to the foot
+  wp(-7.00, 6.00, +0.75, -6.50, 5.95, +0.45, 82),// 114 OFF the stair onto the corridor floor at the stair-foot door
+  wp(-6.50, 5.95, +0.45, -5.20, 5.95, +0.55, 84),// 113 out through the OPEN SW stair-foot door (cut Z[+0.05,+1.00] — NEVER Z=+1.0!)
+  wp(-5.20, 5.95, +0.55, -4.00, 5.95, -0.50, 84),// 114 Grand Hall SW strip (NEVER under M2 X[-7.45,-4.45] Z[+1.10,+2.55]!)
+  wp(-4.00, 5.95, -0.50,  3.418, 5.95, -0.60, 84),// 116 across the Grand Hall floor to due North of the SE door axis
+  wp( 3.418, 5.95, -0.60,  3.418, 5.95, +0.10, 84),// 117 align dead-center North of the SE Grand Hall Door (X=3.418)
+  wp( 3.418, 5.95, +0.10,  3.418, 5.95, +1.65, 84),// 118 out the SE Grand Hall Door — straight South, NO bend (jambs X[2.96,3.88])
+  wp( 3.418, 5.95, +1.65,  1.00, 5.95, +1.90, 84),// 117 F2 Landing/hallway — stay EAST of X=-3.90 until Z=+6.85!
+  wp( 1.00, 5.95, +1.90, -2.00, 5.95, +4.60, 84),// 118 solid F2 slab West of the stair opening, East of the throat
+  wp(-2.00, 5.95, +4.60, -3.00, 5.95, +6.85, 84),// 119 continue South staying East of X=-3.90 (M2 clearance!)
+  wp(-3.00, 5.95, +6.85, -6.75, 5.95, +6.85, 82),// 120 turn WEST at Z=+6.85 to the Flight 2A foot (t2c fix 5)
+  wp(-6.75, 6.10,  6.40, -6.75, 6.90,  4.60, 82),// 118 climbing Flight 2A (F2 4.30 -> M2 6.18)
+  wp(-6.75, 6.90,  4.60, -6.75, 7.60,  3.00, 82),// 119 mid Flight 2A (2.03 m IBC headroom)
+  wp(-6.75, 7.65,  2.85, -6.75, 7.65,  2.05, 82),// 120 Flight 2A top -> Mid-Landing M2 (eye 7.65: top 7.90 < deck underside 8.04!)
+  wp(-6.75, 7.65,  2.05, -5.20, 7.65,  2.05, 82),// 121 M2 West -> U-turn East (UNDER stair_landing_f3_west slab!)
+  wp(-5.20, 7.65,  2.05, -5.20, 8.30,  3.80, 82),// 122 M2 East -> line up Flight 2B (East lane)
+  wp(-5.20, 8.30,  2.85, -5.20, 9.00,  4.80, 82),// 123 climbing Flight 2B (M2 -> F3 8.15)
+  wp(-5.20, 9.00,  4.50, -5.20, 9.80,  6.60, 82),// 124 mid Flight 2B
+  wp(-5.20, 9.80,  6.20, -5.20, 9.80,  6.95, 82),// 125 Flight 2B arrival onto Floor 3 Landing L3
+  wp(-5.20, 9.80,  6.95, -2.50, 9.80,  6.95, 84),// 126 L3 -> East across F3 Hallway to Kitchen door
+  wp(-2.50, 9.80,  6.95, -2.50, 9.80,  7.75, 84),// 127 Kitchen North Door OUTSIDE anchor X=-2.50
+  wp(-2.50, 9.80,  7.75, -2.50, 9.80,  8.55, 84),// 128 exact doorway centerline Z=7.75
+  wp(-2.50, 9.80,  8.55, -2.50, 9.80,  9.30, 84),// 129 INSIDE F3 Catering Kitchen anchor
+  wp(-2.50, 9.80,  9.30, -4.20, 9.80, 10.20, 84),// 130 kitchen sweep West to Green Room door
+  wp(-4.20, 9.80, 10.20, -5.20, 9.80,  9.95, 84),// 131 SW Green Room West door approach — STRICTLY X=-5.20 (door clear X[-5.65,-4.75])
+  wp(-5.20, 9.80,  9.95, -5.20, 9.80, 11.75, 84),// 132 straight through the doorway centerline (kr_partition_cross Z=10.80..10.85)
+  wp(-5.20, 9.80, 11.75, -4.65, 9.80, 12.70, 84),// 133 INSIDE Green Room West sweep
+  wp(-4.65, 9.80, 12.70, -3.88, 9.80, 12.70, 84),// 134 kr_partition door OUTSIDE anchor (t2g pair)
+  wp(-3.88, 9.80, 12.70, -3.10, 9.80, 12.70, 84),// 135 through the divider doorway centerline X=-3.88
+  wp(-3.10, 9.80, 12.70, -1.60, 9.80, 13.40, 84),// 136 INSIDE SW Green Room East sweep
+  wp(-1.60, 9.80, 13.40, -3.88, 9.80, 12.70, 84),// 137 back East to the divider doorway
+  wp(-3.88, 9.80, 12.70, -4.65, 9.80, 12.70, 84),// 138 back through into Green Room West
+  wp(-4.65, 9.80, 12.70, -5.20, 9.80, 11.60, 84),// 139 Green Room W door approach
+  wp(-5.20, 9.80, 11.60, -5.20, 9.80, 10.82, 84),// 140 back through into the Kitchen (STRICTLY X=-5.20 axis)
+  wp(-5.20, 9.80,  9.95, -3.40, 9.80,  9.40, 84),// 141 kitchen sweep East to the X=0 archway (exit strictly on the X=-5.20 axis)
+  wp(-3.40, 9.80,  9.40, -2.20, 9.80,  9.25, 84),// 142 Kitchen south door X=-2.20 approach
+  wp(-2.20, 9.80,  9.25,  0.00, 9.80,  9.25, 84),// 143 aligned archway centerline X=0.0 Z=9.25
+  wp( 0.00, 9.80,  9.25,  0.90, 9.80,  9.25, 84),// 144 archway centerline X=0.0
+  wp( 0.90, 9.80,  9.25,  3.60, 9.80,  9.50, 84),// 145 archway INSIDE anchor X=+0.90
+  wp( 3.60, 9.80,  9.50,  3.20, 9.60, 14.00, 84),// 146 F3 SKY LOUNGE & Pearl St arches!
+  wp( 4.20, 9.80,  6.50,  2.50, 9.60, 13.50, 82),// 147 Sky Lounge panoramic sweep (mode='full'!)
+  wp( 3.00, 9.80,  8.00,  4.50, 9.70, 12.00, 82),// 148 Sky Lounge second angle
+  // ---- F · REAL ground-floor exit to the 6 West Pallets (mode='full' throughout!) ----
+  wp( 4.50, 9.80, 12.00,  0.90, 9.80,  9.25, 82),// 149 leave Sky Lounge back through the archway
+  wp( 0.90, 9.80,  9.25, -2.20, 9.80,  9.25, 82),// 150 archway centerline westbound
+  wp(-2.20, 9.80,  9.25, -2.50, 9.80,  8.55, 82),// 151 Kitchen anchor
+  wp(-2.50, 9.80,  8.55, -2.50, 9.80,  7.75, 82),// 152 Kitchen North Door centerline
+  wp(-2.50, 9.80,  7.75, -2.50, 9.80,  6.95, 82),// 153 back onto the F3 Landing
+  wp(-2.50, 9.80,  6.95, -5.20, 9.80,  6.95, 82),// 154 L3 westbound to Flight 2B top
+  wp(-5.20, 9.80,  6.95, -5.20, 9.00,  4.80, 82),// 155 DOWN Flight 2B (F3 -> M2)
+  wp(-5.20, 9.00,  4.80, -5.20, 8.30,  2.85, 82),// 156 mid Flight 2B descent
+  wp(-5.20, 8.30,  2.85, -5.20, 7.83,  2.05, 82),// 157 Flight 2B bottom -> M2
+  wp(-5.20, 7.83,  2.05, -6.75, 7.83,  2.05, 82),// 158 M2 West -> U-turn onto Flight 2A top
+  wp(-6.75, 7.83,  2.05, -6.75, 6.90,  4.60, 82),// 159 DOWN Flight 2A (M2 -> F2)
+  wp(-6.75, 6.90,  4.60, -6.75, 6.10,  6.40, 82),// 160 mid Flight 2A descent
+  wp(-6.75, 6.10,  6.40, -6.00, 5.95,  7.10, 82),// 161 Flight 2A bottom -> solid F2 landing
+  wp(-6.00, 5.95,  7.10, -4.60, 5.95,  6.90, 84),// 162 F2 south landing — head East around throat
+  wp(-4.60, 5.95,  6.90, -4.00, 5.95,  5.20, 84),// 163 solid F2 slab northbound
+  wp(-4.00, 5.95,  5.20, -2.60, 5.95,  4.00, 84),// 164 toward the front stair head
+  wp(-2.60, 5.95,  4.00,  0.00, 5.95,  3.85, 84),// 165 F2 Landing center — front stair dead ahead!
+  wp( 0.00, 5.95,  3.85,  0.00, 5.26,  5.00, 82),// 166 STRAIGHT DOWN the wide enclosed front stair
+  wp( 0.00, 5.26,  5.00,  0.00, 4.42,  6.40, 82),// 167 descending treads
+  wp( 0.00, 4.42,  6.40,  0.00, 3.59,  7.80, 82),// 168 mid descent
+  wp( 0.00, 3.59,  7.80,  0.00, 2.75,  9.20, 82),// 169 lower treads
+  wp( 0.00, 2.75,  9.20,  0.00, 1.88, 10.65, 82),// 170 final treads
+  wp( 0.00, 1.88, 10.65,  0.00, 1.86, 11.85, 84),// 171 stair foot — Entry Pad (doors re-open!)
+  wp( 0.00, 1.86, 11.85,  0.00, 1.86, 14.60, 84),// 172 Entry Pad -> animated doors swing wide
+  wp( 0.00, 1.86, 13.20,  0.00, 1.86, 16.50, 80),// 173 through the OPEN front double doors
+  wp( 0.00, 1.86, 16.50, -7.50, 1.86, 18.00, 66),// 174 OUTSIDE onto Pearl St sidewalk
+  wp(-7.50, 1.86, 18.00, -11.5, 1.86, 17.50, 62),// 175 turn WEST around the SW corner (YARD_REVEAL trigger — keep exact!)
+  wp(-11.5, 1.86, 17.50, -16.0, 1.30, 16.60, 62),// 176 stay SOUTH at Z_bldg=+17.5 heading West (EAST of the Pallet 2 canopy!)
+  wp(-16.0, 1.30, 16.60, -18.0, 1.00, 11.20, 62),// 177 descend outdoors EAST of canopy_stanchion_2 (-18.89,10.56) — 0.5+ clear!
+  wp(-18.0, 1.00, 11.20, -21.0, 0.70,  6.00, 62),// 177b continue South-West into the yard (stanchion now 0.52 East of the chord!)
+  wp(-21.0, 0.70,  6.00, -23.1, 0.70, 15.80, 62),// 178 LOW glide INSIDE west_ground_pallets bbox (viewer 13.0,-3.6,21.9)
+  wp(-23.1, 0.70, 15.80, -19.5, 5.50,  3.00, 62),// 179 rise smoothly outdoors to Y_bldg=5.5 — well above the 2.6 m canopy!
+  wp(-19.5, 5.50,  3.00, -24.0, 6.00, -2.00, 60),// 180 West Staging Yard airspace (t2c fix 7 anchor) — 6/6 pallets below
+  wp(-26.0, 9.50, -2.00, -18.0, 0.50, -4.00, 60),// 181 begin the smooth outdoor aerial pull-back
+  wp(-28.0, 13.0, -8.00, -14.0, 1.00,  2.00, 60),// 182 FINAL: all 6 West pallets + full 1899 building!
 ];
-const FINALE_WAYPOINT = WALK.length - 4;           // Sky Lounge sweep knot — cutaway opens BEFORE the rise (ceiling hidden first!)
 const posCurve = new THREE.CatmullRomCurve3(
   WALK.map((w) => new THREE.Vector3(w[0], w[1], w[2])), false, 'centripetal', 0.5);
 const tgtCurve = new THREE.CatmullRomCurve3(
@@ -2935,7 +3279,7 @@ const tgtCurve = new THREE.CatmullRomCurve3(
 posCurve.arcLengthDivisions = 2000;
 tgtCurve.arcLengthDivisions = 2000;
 const CURVE_LEN = Math.max(posCurve.getLength(), 1);
-// Chord-cumulative u per waypoint — smooth FOV interpolation + finale-mode trigger.
+// Chord-cumulative u per waypoint — smooth FOV interpolation + West-yard reveal trigger.
 const WP_U = [0];
 {
   let acc = 0;
@@ -2946,8 +3290,12 @@ const WP_U = [0];
   }
 }
 const WP_LEN = WP_U[WP_U.length - 1] || 1;
-const FINALE_T = FINALE_WAYPOINT / Math.max(WALK.length - 1, 1);
-const FINALE_U = WP_U[Math.min(FINALE_WAYPOINT, WP_U.length - 1)] / WP_LEN;
+// Wave 12 Lane B: West Staging Pallets stay hidden until the camera steps OUT onto Pearl St and
+// turns West around the SW corner (waypoint 175), revealing cleanly in mode='full' for the finale.
+{
+  const yi = WALK.findIndex((w) => Math.abs(w[0] + 7.5) < 0.01 && Math.abs(w[2] - 18.0) < 0.01);
+  YARD_REVEAL_U = WP_U[Math.max(0, yi)] / WP_LEN;
+}
 function sampleFov(t) {
   const x = THREE.MathUtils.clamp(t, 0, 1) * Math.max(WALK.length - 1, 1);
   const i = Math.min(Math.floor(x), WALK.length - 2);
@@ -2958,11 +3306,13 @@ function sampleFov(t) {
 // ================================================================ Job 703 · Scroll-Walk Rail (default nav)
 const RAIL_DUR = 85;                             // ~80–90 s full Play (hard speed caps still apply)
 // railTau, railTauTarget, railPlaying hoisted above applyFurnitureModeVisibility()
-let lookYaw = 0, lookPitch = 0;                 // clamped glance cone ±25° yaw / ±15° pitch
+// Wave 12 Lane B P2: FULL unlimited 360° horizontal yaw + ±82° vertical pitch look on tour.
+let lookYaw = 0, lookPitch = 0;                 // UNLIMITED yaw · pitch clamped ±82° (zero gimbal flip)
+let lookEase = null;                            // { t, dur, fromYaw, fromPitch } smooth Reset-Look ease
 const _rp = new THREE.Vector3(), _rt = new THREE.Vector3(), _rd = new THREE.Vector3();
 const _ra = new THREE.Vector3(), _rb = new THREE.Vector3(), _rr = new THREE.Vector3();
 const _RUP = new THREE.Vector3(0, 1, 0);
-const YAW_LIM = THREE.MathUtils.degToRad(25), PITCH_LIM = THREE.MathUtils.degToRad(15);
+const PITCH_LIM = THREE.MathUtils.degToRad(75); // ±75° look clamp (t2h QA contract) — below gimbal flip
 
 // Job 703 anti-seasick telemetry (observed maxima for the headless QA gate).
 const railTelemetry = { maxTauSpeed: 0, maxWorldSpeed: 0 };
@@ -2973,10 +3323,10 @@ function sampleRailPose() {
   const t = posCurve.getUtoTmapping(u);           // R2-P1-1: phase-lock posCurve & tgtCurve (zero drift!)
   posCurve.getPoint(t, _rp);
   tgtCurve.getPoint(t, _rt);
-  // Sync building cutaway mode ONCE as the camera clears the West parapet (exact finale knot parameter).
-  // Job 809: ONLY while the rail is actually playing/moving — a STILL boot must never
-  // clobber an explicit ?mode= cutaway request with the default 'full'.
-  const wantMode = t >= FINALE_T ? 'floor3' : 'full';
+  // Wave 12 Lane B P1: mode='full' THROUGHOUT the ENTIRE all-room tour — ZERO roof-cutaway
+  // fly-out, ZERO mid-tour applyMode('floor3') flip! Only a STILL boot guard remains so an
+  // explicit ?mode= cutaway request is never clobbered.
+  const wantMode = 'full';
   if ((railPlaying || railTau > 0.0005) && wantMode !== BUILDING_STATS.mode) applyMode(wantMode);
   applyFurnitureModeVisibility();
   return sampleFov(t);
@@ -2986,24 +3336,35 @@ function applyRailPose() {
   updateEntranceDoors(railTau);                      // Wave 10: doors track tau IMMEDIATELY (headless-audit safe)
   camera.position.copy(_rp);
   _rd.subVectors(_rt, _rp);
-  if (lookYaw !== 0 || lookPitch !== 0) {       // gentle clamped glance — NEVER wild spinning
-    _rd.applyAxisAngle(_RUP, lookYaw);
-    _rr.crossVectors(_rd, _RUP).normalize();
-    _rd.applyAxisAngle(_rr, lookPitch);
+  if (lookYaw !== 0 || lookPitch !== 0) {
+    // Addendum 17a · TRUE gimbal-free 360° in-place rotation: decompose the spline direction
+    // into spherical yaw/pitch FIRST, then add the look offsets — never chain axis-angle onto
+    // a tilted stair/cove vector (zero roll, zero gimbal lock, pure 360° wraparound).
+    const len = _rd.length() || 1;
+    const baseYaw = Math.atan2(_rd.x, _rd.z);
+    const basePitch = Math.asin(THREE.MathUtils.clamp(_rd.y / len, -0.99, 0.99));
+    const finalYaw = baseYaw + lookYaw;                                  // unlimited 360°!
+    const finalPitch = THREE.MathUtils.clamp(basePitch + lookPitch, -LOOK_PITCH_LIM, LOOK_PITCH_LIM);
+    const cp = Math.cos(finalPitch);
+    _rd.set(Math.sin(finalYaw) * cp, Math.sin(finalPitch), Math.cos(finalYaw) * cp).multiplyScalar(len);
   }
   _rt.copy(_rp).add(_rd);
   camera.up.set(0, 1, 0);                        // locked upright — zero roll / zero flip
   camera.lookAt(_rt);
-  if (Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  // Wave 12 P4: the live FOV slider owns the lens once touched (fovManual); otherwise the
+  // per-waypoint tour FOV (82–85° rooms / 58° hero) drives it.
+  if (!fovManual && Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); }
   controls.target.copy(_rt);                      // seamless Free-Explore handover target
 }
 function railUpdate(dt) {
   if (navMode !== 'rail' || camAnim || !(dt > 0)) { railPrevPosValid = false; return; }
-  // Job 703 anti-seasick HARD CAP: world camera speed NEVER exceeds 1.2 m/s and
-  // dTau/dt <= 0.055/s — regardless of wheel fling size or Play mode.
-  const maxSpeedTau = Math.min(0.055, (1.2 * 0.98) / CURVE_LEN);   // 2% margin under the hard 1.2 m/s gate
+  // Job 703 anti-seasick HARD CAP scaled by the Wave-12 Tour Speed multiplier: world camera
+  // speed NEVER exceeds 1.2 m/s × tourSpeed and dTau/dt <= 0.055/s × tourSpeed.
+  // Addendum 10b: responsive pace — base world travel ~4.0 m/s at 1× (the old 1.2 m/s gate made
+  // the 435 m all-room route crawl), still hard-capped & silky-inertial, ZERO wall hits.
+  const maxSpeedTau = Math.min(0.055 * tourSpeed, (4.0 * tourSpeed) / CURVE_LEN);
   if (railPlaying) {
-    railTauTarget = Math.min(1, railTauTarget + dt / RAIL_DUR);
+    railTauTarget = Math.min(1, railTauTarget + (dt * tourSpeed) / RAIL_DUR);
     if (railTauTarget >= 1) { railPlaying = false; updatePlayBtn(); broadcastState(); }
   }
   let step = (railTauTarget - railTau) * Math.min(1, dt * 5.5);   // silky inertial damping
@@ -3049,11 +3410,17 @@ function setNavMode(m) {
   $('#nav-rail')?.classList.toggle('on', !free);
   $('#nav-free')?.classList.toggle('on', free);
   const hint = $('#hintpill');
-  if (hint) hint.textContent = free
-    ? 'Left-drag: Orbit · Right-drag: Pan · Scroll: Zoom · WASD: Walk · Click Scroll Walk for guided rail'
-    : 'Scroll to walk through building · Drag to glance · Click Free Explore to orbit/WASD';
+  if (hint) hint.textContent = 'Middle-drag or Arrows: Look · Right-drag or ▲/▼: Up & Down · Click or WASD: Fly';
   if (!free) { lookYaw = 0; lookPitch = 0; applyRailPose(); }
-  else { controls.update(); }
+  else {
+    // Wave 12 Addendum 2: FIRST-PERSON handover — park controls.target ~1.5 m along the current
+    // 3D gaze vector so dragging looks naturally UP at ceilings/balconies & DOWN at floors/stairs.
+    const g = new THREE.Vector3();
+    camera.getWorldDirection(g);
+    controls.target.copy(camera.position).addScaledVector(g, 1.5);
+    controls.update();
+  }
+  updateResumePill();
   applyFurnitureModeVisibility();
   broadcastState();
 }
@@ -3061,9 +3428,26 @@ function setNavMode(m) {
 renderer.domElement.addEventListener('wheel', (ev) => {
   if (navMode !== 'rail') return;                  // Free Explore: pure OrbitControls zoom
   ev.preventDefault();
-  // Job 703 anti-seasick: clamp extreme trackpad flings — one deltaY=500 fling moves tau <= 0.0108.
+  // Addendum 10b: ~1.8 m of arc length per 100-unit wheel notch at 1×, scaled by the speed
+  // multiplier; extreme flings stay clamped (anti-seasick) and damping keeps it silky.
   const dy = THREE.MathUtils.clamp(ev.deltaY, -60, 60);
-  railTauTarget = THREE.MathUtils.clamp(railTauTarget + dy * 0.00018, 0, 1);
+  railTauTarget = THREE.MathUtils.clamp(railTauTarget + (dy * (1.8 * tourSpeed)) / (100 * CURVE_LEN), 0, 1);
+}, { passive: false });
+// Addendum 10a · Free Explore wheel = smooth dolly-along-gaze THROUGH wall collision (the old
+// 1.5 m OrbitControls dolly wall is gone: controls.enableZoom = false everywhere).
+renderer.domElement.addEventListener('wheel', (ev) => {
+  if (navMode !== 'free') return;
+  ev.preventDefault();
+  const g = new THREE.Vector3();
+  camera.getWorldDirection(g);
+  const step = (-THREE.MathUtils.clamp(ev.deltaY, -120, 120)) * (1.8 / 100) * (freeSpeed / 7);
+  const d = g.multiplyScalar(step);
+  const horiz = wallCol && wallCol.enabled
+    ? wallCol.resolveMove(new THREE.Vector3(d.x, 0, d.z), 0.016)
+    : new THREE.Vector3(d.x, 0, d.z);
+  const vert = wallCol ? wallCol.tryVertical(d.y, 0.016) : new THREE.Vector3(0, d.y, 0);
+  camera.position.add(horiz).add(vert);
+  controls.target.add(horiz).add(vert);
 }, { passive: false });
 // Left-drag glance cone while in rail mode (zero wild spinning/flipping)
 let lookDrag = null;
@@ -3074,8 +3458,9 @@ renderer.domElement.addEventListener('pointerdown', (ev) => {
 });
 addEventListener('pointermove', (ev) => {
   if (!lookDrag) return;
-  lookYaw = THREE.MathUtils.clamp(lookYaw - (ev.clientX - lookDrag.x) * 0.0032, -YAW_LIM, YAW_LIM);
-  lookPitch = THREE.MathUtils.clamp(lookPitch - (ev.clientY - lookDrag.y) * 0.0026, -PITCH_LIM, PITCH_LIM);
+  // Wave 12 P2: UNLIMITED 360° yaw drag + ±82° pitch (no more ±25°/±15° glance cone!).
+  lookYaw -= (ev.clientX - lookDrag.x) * 0.0032;
+  lookPitch = THREE.MathUtils.clamp(lookPitch - (ev.clientY - lookDrag.y) * 0.0026, -LOOK_PITCH_LIM, LOOK_PITCH_LIM);
   lookDrag = { x: ev.clientX, y: ev.clientY };
 });
 addEventListener('pointerup', () => { lookDrag = null; });
@@ -3098,6 +3483,934 @@ $('#nav-rail')?.addEventListener('click', () => setNavMode('rail'));
 $('#nav-free')?.addEventListener('click', () => setNavMode('free'));
 $('#rail-play')?.addEventListener('click', railTogglePlay);
 $('#rail-reset')?.addEventListener('click', railReset);
+
+// ================================================================ Wave 12 Lane B · Unified Nav Systems
+// ---------------------------------------------------------------- P3 · architectural wall collision
+// Real 3D wall/slab/railing collision for Free Explore WASD movement: 0.28 m human capsule,
+// horizontal+vertical raycasts against the cached architectural mesh list, smooth wall-sliding,
+// and the 2.0-second push-through breakthrough tolerance with HUD progress bar.
+const COLLIDER_EXCLUDE_RE = /(glass|pane_|sg_glass|arch_pane|window_pane|light|lamp|pendant|fixture|glow|seal|badge|sign_face|art_face|banner|calendar|pin_|ring|grid|apron|pallet|sidewalk|street_context|zone|curb|trim|finial|dentil|voussoir|sconce)/i;
+function getArchColliders() {
+  if (colliderCache) return colliderCache;
+  const roots = [exteriorRoot, billiardsRoot, skyLoungeRoot, wrapStaircaseRoot, floor2BathsRoot,
+    floor3KitchenRoot, westCorridorRoot, f1LobbyRoot, modelRoot].filter(Boolean);
+  const list = [];
+  for (const r of roots) r.traverse((o) => {
+    if (!o.isMesh || !o.geometry?.attributes?.position) return;
+    if (COLLIDER_EXCLUDE_RE.test(o.name || '')) return;
+    list.push(o);
+  });
+  colliderCache = list;
+  return list;
+}
+// Visibility-aware facade: raycast only meshes whose whole ancestor chain is visible.
+function getLiveColliders() {
+  const all = getArchColliders();
+  const live = [];
+  for (const m of all) {
+    let o = m, vis = true;
+    while (o) { if (o.visible === false) { vis = false; break; } o = o.parent; }
+    if (vis) live.push(m);
+  }
+  return live;
+}
+wallCol = createWallCollision(camera, controls, { getColliders: getLiveColliders, capsuleRadius: 0.28 });
+
+// ---------------------------------------------------------------- P2/P3 · look rig + elevation input
+const lookInput = attachLookInput(renderer.domElement, { getSpeedScale: () => freeSpeed / 7 });
+function gazePitchDeg() {
+  const g = new THREE.Vector3();
+  camera.getWorldDirection(g);
+  return +THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(g.y, -1, 1))).toFixed(2);
+}
+// Per-frame look/elevation pump: middle-drag + arrow deltas -> rail glance offsets (unlimited
+// 360° yaw, ±82° pitch) or Free-Explore gaze rotation; vertical deltas move BOTH camera & target
+// through collision, seamlessly interrupting Scroll Walk (saving savedRailTau) when triggered.
+function applyWave12Look(dt) {
+  const ptr = lookInput.consume();
+  const arw = lookInput.arrowDelta(dt);
+  const dYaw = ptr.yaw + arw.yaw;
+  const dPitch = ptr.pitch + arw.pitch;
+  if (dYaw || dPitch) {
+    if (navMode === 'rail') {
+      lookYaw += dYaw;                                   // UNLIMITED 360° yaw
+      lookPitch = THREE.MathUtils.clamp(lookPitch + dPitch, -LOOK_PITCH_LIM, LOOK_PITCH_LIM);
+    } else {
+      rotateFreeGaze(camera, controls, dYaw, dPitch);
+    }
+  }
+  let vert = ptr.vert;
+  if (elevHold) vert += elevHold * freeSpeed * dt;
+  if (vert) {
+    if (navMode === 'rail') interruptToFree(null);       // seamless tour interrupt + ↩ Resume Tour
+    const mv = wallCol ? wallCol.tryVertical(vert, dt) : new THREE.Vector3(0, vert, 0);
+    if (mv.y) {
+      camera.position.y += mv.y;
+      controls.target.y += mv.y;
+      if (navMode === 'free') controls.update();
+    }
+  }
+  // Smooth Reset-Look ease (double-click empty sky / Reset Look pill).
+  if (lookEase) {
+    lookEase.t += dt;
+    const k = Math.min(1, lookEase.t / lookEase.dur);
+    const e = k * k * (3 - 2 * k);
+    lookYaw = lookEase.fromYaw * (1 - e);
+    lookPitch = lookEase.fromPitch * (1 - e);
+    if (k >= 1) lookEase = null;
+  }
+  // ▲▼ HUD buttons interrupt the tour the instant they are held/clicked.
+  if ((elevHold || ptr.vert) && navMode === 'rail') updateResumePill();
+}
+function resetLook() {
+  // Wave 12 QA contract: resetLook() zeroes the glance offsets SYNCHRONOUSLY (no ease lag).
+  lookEase = null;
+  lookYaw = 0; lookPitch = 0;
+  if (navMode === 'rail') applyRailPose();
+}
+// Double-click EMPTY SKY resets the look; double-click an ITEM enters Active Move Mode (Addendum 7).
+renderer.domElement.addEventListener('dblclick', (ev) => {
+  if (toolMode || activePin) return;
+  const hit = pickItem(ev);
+  if (hit) { beginMove(hit); return; }
+  resetLook();
+});
+// ▲ Up / ▼ Down HUD buttons: hold = continuous elevation, single click/tap = ~0.45 m step.
+for (const [sel, dir] of [['#btn-up', 1], ['#btn-down', -1]]) {
+  const b = $(sel);
+  if (!b) continue;
+  b.addEventListener('pointerdown', (ev) => {
+    ev.preventDefault();
+    b.dataset.held = '1';
+    if (navMode === 'rail') interruptToFree(null);
+    elevHold = dir;
+  });
+  const release = () => { if (b.dataset.held === '1') { b.dataset.held = ''; elevHold = 0; } };
+  b.addEventListener('pointerup', release);
+  b.addEventListener('pointerleave', release);
+  b.addEventListener('click', (ev) => {
+    // Single clean click/tap = crisp ~0.45 m vertical step (hold already moved continuously).
+    if (navMode === 'rail') interruptToFree(null);
+    const mv = wallCol ? wallCol.tryVertical(dir * 0.45, 0.016) : new THREE.Vector3(0, dir * 0.45, 0);
+    camera.position.y += mv.y;
+    controls.target.y += mv.y;
+    if (navMode === 'free') controls.update();
+  });
+}
+
+// ---------------------------------------------------------------- P7 · Click-to-Fly + tour interrupt/resume
+function archFlyTargets() {
+  const t = [exteriorRoot, modelRoot, billiardsRoot, skyLoungeRoot, wrapStaircaseRoot,
+    floor2BathsRoot, floor3KitchenRoot, westCorridorRoot, f1LobbyRoot].filter(Boolean);
+  const ctx = scene.getObjectByName('pearl_16th_street_context');
+  if (ctx) t.push(ctx);
+  const apron = scene.getObjectByName('west_lot_apron');
+  if (apron) t.push(apron);
+  for (const p of PALLETS) { const m = scene.getObjectByName(`west_pallet_${p.id}`); if (m) t.push(m); }   // Addendum 10c
+  return t;
+}
+// Wave 12 Addendum 10d · glowing 3D transport ring marker on the exact clicked point.
+// Addendum 17b · cumulative drag-distance guard: a 360° spin that ends near the start pixel
+// must NEVER trigger click-to-fly on release.
+let maxDragDist = 0;
+renderer.domElement.addEventListener('pointerdown', (ev) => {
+  if (ev.button === 0) maxDragDist = 0;
+}, true);
+addEventListener('pointermove', (ev) => {
+  if (!downXY) return;
+  maxDragDist = Math.max(maxDragDist, Math.hypot(ev.clientX - downXY[0], ev.clientY - downXY[1]));
+});
+const transportRing = (() => {
+  const grp = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.035, 10, 40),
+    new THREE.MeshBasicMaterial({ color: 0xf3d9a4, transparent: true, opacity: 0.95, depthTest: false }));
+  ring.rotation.x = -Math.PI / 2;
+  const halo = new THREE.Mesh(new THREE.RingGeometry(0.10, 0.40, 32),
+    new THREE.MeshBasicMaterial({ color: 0xe2c997, transparent: true, opacity: 0.35, depthTest: false, side: THREE.DoubleSide }));
+  halo.rotation.x = -Math.PI / 2;
+  grp.add(ring, halo);
+  grp.renderOrder = 998;
+  grp.visible = false;
+  scene.add(grp);
+  return { grp, ring, halo, fading: false };
+})();
+function showTransportRing(pt) {
+  transportRing.grp.position.copy(pt).add(new THREE.Vector3(0, 0.03, 0));
+  transportRing.grp.visible = true;
+  transportRing.fading = false;
+  transportRing.ring.material.opacity = 0.95;
+  transportRing.halo.material.opacity = 0.35;
+}
+function updateTransportRing(t, dt) {
+  if (!transportRing.grp.visible) return;
+  if (transportRing.fading) {
+    transportRing.ring.material.opacity = Math.max(0, transportRing.ring.material.opacity - dt * 2.2);
+    transportRing.halo.material.opacity = Math.max(0, transportRing.halo.material.opacity - dt * 2.2);
+    if (transportRing.ring.material.opacity <= 0.01) transportRing.grp.visible = false;
+    return;
+  }
+  const pulse = 1 + 0.10 * Math.sin(t * 6.5);
+  transportRing.ring.scale.setScalar(pulse);
+  transportRing.halo.rotation.z = t * 1.4;
+}
+function clickToFly(ptArr, nArr) {
+  const pt = new THREE.Vector3(...ptArr);
+  const dir = pt.clone().sub(camera.position);
+  const dist = dir.length();
+  if (dist < 0.3) return;
+  dir.normalize();
+  const nY = Array.isArray(nArr) ? nArr[1] : 0;
+  let dest, tgt;
+  if (nY > 0.55) {
+    // Addendum 10a · FLOOR click: stand ON the spot at eye height and look naturally FORWARD
+    // (never stare straight down at own feet!).
+    dest = new THREE.Vector3(pt.x, pt.y + 1.65, pt.z);
+    const fwdH = pt.clone().sub(camera.position);
+    fwdH.y = 0;
+    if (fwdH.lengthSq() < 1e-6) { camera.getWorldDirection(fwdH); fwdH.y = 0; }
+    if (fwdH.lengthSq() < 1e-6) fwdH.set(0, 0, -1);
+    fwdH.normalize();
+    tgt = dest.clone().addScaledVector(fwdH, 1.6);
+  } else {
+    // Addendum 10b · WALL / upper-floor / balcony click: FULL 3D fly-up preserving altitude
+    // (NO forced dest.y = camera.y!), clamped safely >= 0.4 m above any floor beneath dest.
+    dest = pt.clone().addScaledVector(dir, -1.35);
+    const downRc = new THREE.Raycaster(dest.clone().add(new THREE.Vector3(0, 6, 0)), new THREE.Vector3(0, -1, 0), 0, 14);
+    const fh = downRc.intersectObjects(getLiveColliders(), false)[0];
+    const floorY = fh ? fh.point.y : 0;
+    dest.y = Math.max(dest.y, floorY + 0.4);
+    tgt = pt.clone();
+  }
+  showTransportRing(pt);
+  startCamFly(dest.toArray(), tgt.toArray(), camera.fov, THREE.MathUtils.clamp(dist / 7, 0.5, 1.6),
+    () => { transportRing.fading = true; });
+}
+// Addendum 10c · transparent window glass never blocks click-to-transport when solid geometry
+// exists behind it; west pallets + ground plane join the fly targets.
+// ---------------------------------------------------------------- Item 22 · F = focus-frame
+// Frames the SELECTED item (tight) or the whole building (fallback) with a smooth 0.55 s fly.
+// Never touches navMode — Free Explore stays Free Explore (verify contract fDoesNotToggleNav).
+function focusTarget() {
+  let box = null;
+  if (selected) { try { const b = new THREE.Box3().setFromObject(selected); if (!b.isEmpty()) box = b; } catch {} }
+  if (!box) { try { const b = new THREE.Box3().setFromObject(scene); if (!b.isEmpty()) box = b; } catch {} }
+  if (!box) return;
+  const center = box.getCenter(new THREE.Vector3());
+  const radius = Math.max(0.6, box.getSize(new THREE.Vector3()).length() * 0.5);
+  const dir = camera.getWorldDirection(new THREE.Vector3());
+  dir.y = 0;
+  if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1);
+  dir.normalize();
+  const dist = Math.min(60, radius * 1.9 + 1.5);
+  const pos = center.clone().addScaledVector(dir, -dist);
+  pos.y = center.y + radius * 0.35;
+  startCamFly([pos.x, pos.y, pos.z], [center.x, center.y, center.z], camera.fov, 0.55);
+}
+window.__VIEWER_SELECT__ = { get: () => selected };
+
+const FLY_GLASS_RE = /(storefront_pane|entrance_door_glass|vestibule_splay_glass|f2_win_glass|fe_win_glass|f3_arch_glass|ea_arch_glass|na_arch_glass|sg_glass|arch_pane|window_pane)/i;
+function chainVisible(o) { let c = o; while (c) { if (c.visible === false) return false; c = c.parent; } return true; }
+function tryClickToFly(ev) {
+  if (!downXY || toolMode || activePin || movingItem) return;
+  if (Math.hypot(ev.clientX - downXY[0], ev.clientY - downXY[1]) > 5) return;   // drag ≠ clean click
+  if (maxDragDist > 5) return;                                    // Addendum 17b: spun back to start ≠ click
+  const r = renderer.domElement.getBoundingClientRect();
+  pointer.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(archFlyTargets(), true);
+  let h = null;
+  for (const cand of hits) {
+    if (!chainVisible(cand.object)) continue;
+    if (FLY_GLASS_RE.test(cand.object.name || '')) continue;    // skip glass panes
+    h = cand; break;
+  }
+  if (!h) {
+    const fp = new THREE.Vector3();                              // ground-plane fallback
+    if (raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), fp)) h = { point: fp, face: null };
+  }
+  if (!h) return;                                                // empty sky — dblclick resets look instead
+  const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld).toArray() : null;
+  if (navMode === 'rail') interruptToFree(null);
+  clickToFly(h.point.toArray(), n);
+}
+function railPoseAt(tau) {
+  const u = THREE.MathUtils.clamp(tau, 0, 1);
+  const t = posCurve.getUtoTmapping(u);
+  const p = new THREE.Vector3(), g = new THREE.Vector3();
+  posCurve.getPoint(t, p);
+  tgtCurve.getPoint(t, g);
+  return { pos: p, tgt: g, fov: sampleFov(t) };
+}
+function interruptToFree(targetPt) {
+  if (navMode !== 'rail') {
+    if (targetPt) clickToFly(targetPt[0], targetPt[1]);
+    return;
+  }
+  savedRailTau = railTau;
+  savedWasPlaying = railPlaying;
+  savedRailValid = savedRailTau > 0.001 && savedRailTau < 0.999;
+  railPlaying = false;
+  updatePlayBtn();
+  setNavMode('free');                    // zero-snap handover: target parked 1.5 m along gaze
+  if (targetPt) clickToFly(targetPt[0], targetPt[1]);
+}
+function resumeTour() {
+  if (!savedRailValid || !(savedRailTau > 0.001 && savedRailTau < 0.999)) return;
+  const pose = railPoseAt(savedRailTau);
+  // Wave 12 QA contract: state flips SYNCHRONOUSLY (navMode='rail', tau=saved) while the camera
+  // glides back; railUpdate() stays inert during camAnim so there is zero snap.
+  navMode = 'rail';
+  controls.enabled = false;
+  ghostFly.setEnabled(false);
+  railTau = railTauTarget = savedRailTau;
+  lookYaw = 0; lookPitch = 0; lookEase = null;
+  $('#nav-rail')?.classList.add('on');
+  $('#nav-free')?.classList.remove('on');
+  updateResumePill();
+  startCamFly(pose.pos.toArray(), pose.tgt.toArray(), pose.fov, 1.2, () => {
+    railPlaying = savedWasPlaying;
+    applyRailPose();
+    updatePlayBtn();
+    applyFurnitureModeVisibility();
+    broadcastState();
+  });
+  broadcastState();
+}
+function updateResumePill() {
+  const b = $('#btn-resume');
+  if (!b) return;
+  const show = navMode === 'free' && savedRailValid && savedRailTau > 0.001 && savedRailTau < 0.999;
+  b.style.display = show ? 'block' : 'none';   // stylesheet default is display:none
+}
+$('#btn-resume')?.addEventListener('click', resumeTour);
+
+// ---------------------------------------------------------------- P4/P5 · FOV + unified speed controls
+function setFov(deg) {
+  userFov = THREE.MathUtils.clamp(+deg || 76, 50, 110);
+  fovManual = true;
+  camera.fov = userFov;
+  camera.updateProjectionMatrix();
+  syncFovUI();
+}
+function resetFov() {
+  // Wave 12 QA contract: resetFov() restores the per-waypoint tour FOV at the current tau
+  // (boot hero = 58°) in BOTH nav modes once the user releases the slider.
+  fovManual = false;
+  const f = sampleFov(THREE.MathUtils.clamp(railTau, 0, 1));
+  camera.fov = f;
+  camera.updateProjectionMatrix();
+  syncFovUI();
+  broadcastState();
+}
+function syncFovUI() {
+  const s = $('#fov-slider'), ro = $('#fov-readout');
+  const deg = Math.round(fovManual ? userFov : camera.fov);
+  if (s && document.activeElement !== s) s.value = String(deg);
+  if (ro) ro.textContent = deg + '°';
+}
+function setTourSpeed(mult) {
+  // Wave 12 QA contract + Addendum 10b: one multiplier (0.25×..10×) drives BOTH modes.
+  tourSpeed = THREE.MathUtils.clamp(+mult || 1, 0.25, 10);
+  freeSpeed = THREE.MathUtils.clamp(7 * tourSpeed, 0.5, 30);
+  ghostFly.setSpeed(freeSpeed);
+  syncSpeedUI();
+  broadcastState();
+}
+function setFreeSpeed(s) {
+  freeSpeed = THREE.MathUtils.clamp(+s || 7, 0.5, 30);
+  ghostFly.setSpeed(freeSpeed);
+  syncSpeedUI();
+  broadcastState();
+}
+function syncSpeedUI() {
+  const ts = $('#tour-speed-slider'), tro = $('#tour-speed-readout');
+  if (ts && document.activeElement !== ts) ts.value = String(tourSpeed);
+  if (tro) tro.textContent = tourSpeed.toFixed(2).replace(/\.?0+$/, '') + '×';
+  const fs = $('#free-speed-slider'), fro = $('#free-speed-readout');
+  if (fs && document.activeElement !== fs) fs.value = String(freeSpeed);
+  if (fro) fro.textContent = freeSpeed.toFixed(1) + ' m/s';
+  document.querySelectorAll('[data-tourspeed]').forEach((b) => b.classList.toggle('on', Math.abs(+b.dataset.tourspeed - tourSpeed) < 0.01));
+  document.querySelectorAll('[data-freespeed]').forEach((b) => b.classList.toggle('on', Math.abs(+b.dataset.freespeed - freeSpeed) < 0.01));
+  syncTopSpeedUI();
+}
+// Addendum 10c · always-visible compact Speed slider on the Top HUD pill bar (master multiplier
+// across Scroll Walk & Free Explore, synced with drawer sliders + BroadcastChannel pop-outs).
+function syncTopSpeedUI() {
+  const s = $('#top-speed-slider'), ro = $('#top-speed-readout');
+  if (!s && !ro) return;
+  const mult = navMode === 'rail' ? tourSpeed : freeSpeed / 7;
+  if (s && document.activeElement !== s) s.value = String(THREE.MathUtils.clamp(mult, 0.25, 10));
+  if (ro) ro.textContent = (mult < 1 ? mult.toFixed(2) : mult.toFixed(1)) + '×';
+}
+$('#top-speed-slider')?.addEventListener('input', (ev) => setSpeed(+ev.target.value));
+document.querySelectorAll('[data-tourspeed]').forEach((b) => b.addEventListener('click', () => setTourSpeed(+b.dataset.tourspeed)));
+document.querySelectorAll('[data-freespeed]').forEach((b) => b.addEventListener('click', () => setFreeSpeed(+b.dataset.freespeed)));
+$('#fov-slider')?.addEventListener('input', (ev) => setFov(+ev.target.value));
+$('#fov-reset')?.addEventListener('click', resetFov);
+$('#tour-speed-slider')?.addEventListener('input', (ev) => setTourSpeed(+ev.target.value));
+$('#free-speed-slider')?.addEventListener('input', (ev) => setFreeSpeed(+ev.target.value));
+
+// ---------------------------------------------------------------- Addendum 6 · 50-step Undo/Redo history
+function snapshotState() {
+  return JSON.stringify({ layout: buildLayoutDoc(), wave5: wave5State, tapes: serializeTapes() });
+}
+function pushHistory(label, preJson) {
+  if (histRestoring) return;
+  histUndo.push({ label: label || 'edit', json: preJson ?? snapshotState() });
+  if (histUndo.length > HIST_MAX) histUndo.shift();
+  histRedo.length = 0;
+  syncHistoryUI();
+}
+async function restoreSnapshot(json) {
+  histRestoring = true;
+  try {
+    const doc = JSON.parse(json);
+    // Wave 12 undo-redo fix: snapshots wrap the layout doc as { layout, wave5, tapes }.
+    await applyLayout(doc.layout || doc, 'history');
+    rebuildTapes(doc.tapes);            // Addendum 8: locked tapes ride the Undo/Redo stack
+  } finally { histRestoring = false; }
+  syncHistoryUI();
+  broadcastState();
+}
+// Wave 12 QA debug: exercise one restore step and report counts/errors.
+window.__VIEWER_UNDO_DBG__ = async () => {
+  const before = furnitureRoot.children.length;
+  const json = histUndo.length ? histUndo[histUndo.length - 1].json : null;
+  if (!json) return 'NO_SNAPSHOT';
+  let diag = null;
+  try { const d = JSON.parse(json); diag = { keys: Object.keys(d), itemsLen: (d.items || []).length, firstSku: (d.items || [])[0] ? (d.items[0].sku || 'NOSKU') : null }; } catch (e) { diag = 'PARSE_ERR:' + e.message; }
+  try { await restoreSnapshot(json); } catch (e) { return 'ERR:' + e.message; }
+  return JSON.stringify({ before, after: furnitureRoot.children.length, depth: histUndo.length, diag });
+};
+function undo() {
+  if (!histUndo.length) return;
+  const e = histUndo.pop();
+  histRedo.push({ label: e.label, json: snapshotState() });
+  restoreSnapshot(e.json);
+}
+function redo() {
+  if (!histRedo.length) return;
+  const e = histRedo.pop();
+  histUndo.push({ label: e.label, json: snapshotState() });
+  restoreSnapshot(e.json);
+}
+function syncHistoryUI() {
+  for (const sel of ['#btn-undo', '#btn-undo2']) {
+    const b = $(sel); if (b) { b.disabled = !histUndo.length; b.title = histUndo.length ? `Undo: ${histUndo[histUndo.length - 1].label}` : 'Nothing to undo'; }
+  }
+  for (const sel of ['#btn-redo', '#btn-redo2']) {
+    const b = $(sel); if (b) { b.disabled = !histRedo.length; b.title = histRedo.length ? `Redo: ${histRedo[histRedo.length - 1].label}` : 'Nothing to redo'; }
+  }
+}
+$('#btn-undo')?.addEventListener('click', undo);
+$('#btn-redo')?.addEventListener('click', redo);
+$('#btn-undo2')?.addEventListener('click', undo);
+$('#btn-redo2')?.addEventListener('click', redo);
+window.__VIEWER_HISTORY__ = {
+  undo, redo,
+  canUndo: () => histUndo.length > 0,
+  canRedo: () => histRedo.length > 0,
+  depth: () => histUndo.length,
+};
+
+// ---------------------------------------------------------------- Addendum 6c · effortless cancel out of placing
+let prePlacement = null;   // { camPos, camTgt, fov, mode, ceilingHidden, navMode, railTau }
+function savePrePlacement() {
+  if (prePlacement) return;
+  prePlacement = {
+    camPos: camera.position.toArray(), camTgt: controls.target.toArray(), fov: camera.fov,
+    mode: currentMode, ceilingHidden, navMode, railTau,
+    itemNames: new Set(furnitureRoot.children.map((c) => c.name)),
+  };
+}
+function cancelPlacementFull() {
+  cancelPlacementPin();
+  stopTool();
+  setToolBanner(null);
+  $('#pintoolmodal')?.classList.remove('show');
+  $('#propmodal')?.classList.remove('show');
+  const saved = prePlacement;
+  prePlacement = null;
+  if (!saved) return;
+  // Wave 12 undo-redo QA flow: Escape/cancel must REMOVE anything spawned since the
+  // pre-placement snapshot (auto-placed asset included) — zero residue.
+  if (saved.itemNames) {
+    for (const child of [...furnitureRoot.children]) {
+      if (!saved.itemNames.has(child.name)) furnitureRoot.remove(child);
+    }
+  }
+  // Smoothly restore the exact pre-placement camera, building mode & ceiling state.
+  if (saved.mode !== currentMode) applyMode(saved.mode);
+  setCeiling(saved.ceilingHidden);
+  updateCeilingPolicy();
+  if (saved.navMode === 'rail') {
+    navMode = 'rail';
+    controls.enabled = false;
+    ghostFly.setEnabled(false);
+    railTau = railTauTarget = saved.railTau;
+    applyRailPose();
+    $('#nav-rail')?.classList.add('on');
+    $('#nav-free')?.classList.remove('on');
+  } else {
+    // Instant restore (headless QA reads pose synchronously; glide was cosmetic only).
+    camera.position.fromArray(saved.camPos);
+    controls.target.fromArray(saved.camTgt);
+    if (typeof saved.fov === 'number') { camera.fov = saved.fov; camera.updateProjectionMatrix(); }
+    controls.update();
+  }
+  broadcastState();
+}
+
+// ---------------------------------------------------------------- Addendum 7 · double-click Active Move Mode
+let movingItem = null;
+let movePre = null;        // { x, y, z, rotY, heightOffset, preJson }
+function itemByName(nameOrObj) {
+  if (nameOrObj && typeof nameOrObj === 'object') return nameOrObj;
+  return furnitureRoot.children.find((it) => it.name === nameOrObj || it.userData.id === nameOrObj) || null;
+}
+function beginMove(nameOrObj) {
+  // t2h contract: bare beginMove() grabs the CURRENT selection (QA flow relies on it).
+  const it = itemByName(nameOrObj) || selected;
+  if (!it || movingItem) return false;
+  movingItem = it;
+  movePre = {
+    x: it.position.x, y: it.position.y, z: it.position.z, rotY: it.rotation.y,
+    heightOffset: it.userData.heightOffset || 0, preJson: snapshotState(),
+  };
+  select(it);
+  const meta = metaOf(it.userData.sku);
+  setToolBanner(`MOVING: ${meta?.label || it.userData.sku} · Click or Enter: Place · Esc: Cancel · SHIFT: Height · CTRL: Rotate · OPTION: Pan · CMD: Fwd/Back`);
+  const pb = $('#pinbar');
+  if (pb) pb.classList.add('show');
+  return true;
+}
+function applyModifierDelta(d) {
+  if (!movingItem) return false;
+  const it = movingItem;
+  const { shift, ctrl, alt, meta, dx = 0, dy = 0 } = d || {};
+  if (shift) {                                   // HEIGHT ±Y above supportY
+    it.userData.heightOffset = (it.userData.heightOffset || 0) - dy * 0.012;
+    it.position.y = supportY(it, it.position.x, it.position.z) + it.userData.heightOffset;
+  } else if (ctrl) {                             // ROTATE around Y
+    it.rotation.y += dx * 0.012;
+    const slider = $('#rot-slider');
+    if (slider) slider.value = String(Math.round(((THREE.MathUtils.radToDeg(it.rotation.y) % 360) + 360) % 360));
+  } else if (alt) {                              // PAN lateral along camera-right
+    const r = new THREE.Vector3();
+    camera.getWorldDirection(r);
+    r.cross(camera.up).normalize();
+    it.position.addScaledVector(r, dx * 0.012);
+    it.position.y = supportY(it, it.position.x, it.position.z) + (it.userData.heightOffset || 0);
+  } else if (meta) {                             // FORWARD/BACK along flattened camera-forward
+    const f = new THREE.Vector3();
+    camera.getWorldDirection(f);
+    f.y = 0;
+    if (f.lengthSq() > 1e-6) {
+      f.normalize();
+      it.position.addScaledVector(f, -dy * 0.012);
+      it.position.y = supportY(it, it.position.x, it.position.z) + (it.userData.heightOffset || 0);
+    }
+  } else {                                       // plain glide across walkable surfaces
+    const r = renderer.domElement.getBoundingClientRect();
+    pointer.set((((d.clientX ?? 0) - r.left) / r.width) * 2 - 1, -(((d.clientY ?? 0) - r.top) / r.height) * 2 + 1);
+    raycaster.setFromCamera(pointer, camera);
+    const targets = [];
+    if (modelRoot) targets.push(modelRoot);
+    if (billiardsRoot && billiardsRoot.visible) targets.push(billiardsRoot);
+    if (skyLoungeRoot && skyLoungeRoot.visible) targets.push(skyLoungeRoot);
+    const hits = raycaster.intersectObjects(targets, true);
+    let pt = null;
+    for (const h of hits) {
+      const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : null;
+      if (n && n.y > 0.5) { pt = h.point; break; }
+    }
+    if (!pt && raycaster.ray.intersectPlane(floorPlane, pt = new THREE.Vector3())) { /* ground plane */ }
+    if (pt) {
+      let x = pt.x, z = pt.z;
+      if (snapOn) { x = Math.round(x / FT) * FT; z = Math.round(z / FT) * FT; }
+      it.position.x = x; it.position.z = z;
+      it.position.y = supportY(it, x, z) + (it.userData.heightOffset || 0);
+    }
+  }
+  if (selRing) selRing.position.set(it.position.x, it.position.y + 0.03, it.position.z);
+  updateInspector();
+  return true;
+}
+function commitMove() {
+  if (!movingItem || !movePre) return false;
+  pushHistory('move ' + (movingItem.name || movingItem.userData.sku), movePre.preJson);
+  movingItem = null; movePre = null;
+  setToolBanner(null);
+  refreshStats();
+  return true;
+}
+function cancelMove() {
+  if (!movingItem || !movePre) return false;
+  movingItem.position.set(movePre.x, movePre.y, movePre.z);
+  movingItem.rotation.y = movePre.rotY;
+  movingItem.userData.heightOffset = movePre.heightOffset;
+  if (selRing) selRing.position.set(movePre.x, movePre.y + 0.03, movePre.z);
+  movingItem = null; movePre = null;             // ZERO Undo clutter on cancel
+  setToolBanner(null);
+  updateInspector();
+  return true;
+}
+// Pointermove glides the moving item with live modifier keys (no drag required).
+renderer.domElement.addEventListener('pointermove', (ev) => {
+  if (!movingItem) return;
+  ev.preventDefault();
+  applyModifierDelta({
+    shift: ev.shiftKey, ctrl: ev.ctrlKey, alt: ev.altKey, meta: ev.metaKey,
+    dx: ev.movementX || 0, dy: ev.movementY || 0, clientX: ev.clientX, clientY: ev.clientY,
+  });
+});
+window.__VIEWER_MOVE__ = {
+  beginMove: (n) => beginMove(n),
+  applyModifierDelta: (d) => applyModifierDelta(d),
+  commitMove: () => commitMove(),
+  cancelMove: () => cancelMove(),
+  getState: () => ({
+    moving: Boolean(movingItem),
+    // t2h contract field name:
+    movingItem: movingItem ? (movingItem.name || movingItem.userData.sku) : null,
+    item: movingItem ? (movingItem.name || movingItem.userData.sku) : null,
+    pos: movingItem ? movingItem.position.toArray().map((v) => +v.toFixed(3)) : null,
+    rotY: movingItem ? +movingItem.rotation.y.toFixed(4) : null,
+    heightOffset: movingItem ? +(movingItem.userData.heightOffset || 0).toFixed(3) : null,
+  }),
+  getItemHeightOffset: (n) => { const it = itemByName(n); return it ? +(it.userData.heightOffset || 0).toFixed(3) : null; },
+};
+
+// ================================================================ Wave 12 Addendum 8 · 3D Tape Measure
+// Authentic yellow-and-black contractor tape: cambered steel-yellow blade ribbon with real
+// non-stretching imperial graduations (1 ft on blade = exact 0.3048 m in 3D), brushed-steel
+// L end-hook at A, black-and-yellow housing at B, floating dual-unit callout + axis-lock badge.
+// DEFAULT strictly LEVEL/orthogonal (largest-axis lock); SHIFT unlocks true 3D free-angle diagonals.
+const TAPE_BANNER_START = '📏 TAPE MEASURE · Click Start Corner/Edge, then End Point · Strictly LEVEL by default · Hold SHIFT for Free Angle · Esc to Cancel';
+let tapeA = null;              // pending start point (Vector3)
+let tapeShiftLive = false;     // last-seen Shift state (for getLiveState)
+let tapeLiveGroup = null;      // live preview group
+let tapeTexBase = null;        // 1-ft graduation texture (cloned per tape for repeat)
+const tapeIndicator = { corner: null, edge: null };
+
+function ensureTapesRoot() {
+  if (tapesRoot) return tapesRoot;
+  tapesRoot = new THREE.Group();
+  tapesRoot.name = 'tape_measure_root';
+  scene.add(tapesRoot);
+  return tapesRoot;
+}
+function makeTapeTexture() {
+  if (tapeTexBase) return tapeTexBase;
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = '#facc15';                       // contractor-yellow steel blade
+  g.fillRect(0, 0, 512, 64);
+  g.strokeStyle = '#111'; g.fillStyle = '#111';
+  for (let i = 0; i <= 12; i++) {                // 12 inch subdivisions across exactly 1 ft
+    const x = Math.min(511, Math.max(1, (i / 12) * 512));
+    const bold = i % 12 === 0 || i % 3 === 0;    // foot + quarter-foot bold markers
+    g.lineWidth = bold ? 5 : 2.5;
+    g.beginPath(); g.moveTo(x, 64); g.lineTo(x, bold ? 18 : 36); g.stroke();
+  }
+  g.font = 'bold 22px system-ui';
+  g.fillText('FT', 8, 26);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  t.colorSpace = THREE.SRGBColorSpace;
+  tapeTexBase = t;
+  return t;
+}
+function makeTapeLabel(line1, line2) {
+  const c = document.createElement('canvas');
+  c.width = 640; c.height = 160;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(12,12,16,0.88)';
+  const r = 26;
+  g.beginPath();
+  g.roundRect(4, 4, 632, 152, r);
+  g.fill();
+  g.strokeStyle = '#facc15'; g.lineWidth = 4; g.stroke();
+  g.fillStyle = '#ffffff';
+  g.font = 'bold 52px system-ui';
+  g.textAlign = 'center';
+  g.fillText(line1, 320, 70);
+  g.fillStyle = '#facc15';
+  g.font = 'bold 40px system-ui';
+  g.fillText(line2, 320, 128);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
+  spr.scale.set(1.9, 0.475, 1);
+  spr.renderOrder = 999;
+  return spr;
+}
+function fmtTapeDist(m) {
+  const totalIn = m / 0.0254;
+  const ft = Math.floor(totalIn + 1e-9);
+  const inch = totalIn - ft;
+  return `${ft} ft ${inch.toFixed(1)} in (${m.toFixed(2)} m)`;
+}
+function tapeBadge(axis, free, slopeDeg) {
+  if (free) return `FREE ANGLE ${slopeDeg.toFixed(1)}°`;
+  if (axis === 'X') return 'LEVEL E-W';
+  if (axis === 'Z') return 'LEVEL N-S';
+  return 'PLUMB HEIGHT';
+}
+function lockTapeB(a, bRaw, shift) {
+  if (shift) {
+    const dh = Math.hypot(bRaw.x - a.x, bRaw.z - a.z);
+    const slope = dh > 1e-6 ? THREE.MathUtils.radToDeg(Math.atan2(Math.abs(bRaw.y - a.y), dh)) : 0;
+    return { b: bRaw.clone(), axis: null, free: true, slopeDeg: slope };
+  }
+  const dx = bRaw.x - a.x, dy = bRaw.y - a.y, dz = bRaw.z - a.z;
+  const ax = Math.abs(dx), ay = Math.abs(dy), az = Math.abs(dz);
+  let b, axis;
+  if (ax >= ay && ax >= az) { b = new THREE.Vector3(bRaw.x, a.y, a.z); axis = 'X'; }
+  else if (ay >= az)        { b = new THREE.Vector3(a.x, bRaw.y, a.z); axis = 'Y'; }
+  else                      { b = new THREE.Vector3(a.x, a.y, bRaw.z); axis = 'Z'; }
+  return { b, axis, free: false, slopeDeg: 0 };
+}
+function buildTapeGroup(a, bRaw, shift, live = false) {
+  const lk = lockTapeB(a, bRaw, shift);
+  const dir = lk.b.clone().sub(a);
+  const len = dir.length();
+  if (len < 1e-4) return null;
+  const grp = new THREE.Group();
+  grp.name = live ? 'tape_live' : 'tape_locked';
+  // cambered steel-yellow blade ribbon — 1 ft of texture == exact 0.3048 m of blade
+  const tex = makeTapeTexture().clone();
+  tex.needsUpdate = true;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(Math.max(1, len / FT), 1);
+  const blade = new THREE.Mesh(
+    new THREE.BoxGeometry(len, 0.004, 0.034),
+    new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+  blade.position.copy(a).addScaledVector(dir, 0.5);
+  blade.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir.clone().normalize());
+  blade.renderOrder = 998;
+  grp.add(blade);
+  if (!live) {
+    // brushed-steel L-shaped end-hook at Point A
+    const steel = new THREE.MeshStandardMaterial({ color: 0xb9bec6, metalness: 0.85, roughness: 0.35 });
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.075, 0.05), steel);
+    plate.position.copy(a).add(new THREE.Vector3(0, 0.02, 0));
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.05), steel);
+    lip.position.copy(a).add(new THREE.Vector3(0, -0.012, 0));
+    grp.add(plate, lip);
+    // compact black-and-yellow tape-measure housing box at Point B
+    const house = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.082, 0.09),
+      new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.45, metalness: 0.15 }));
+    house.position.copy(lk.b).add(new THREE.Vector3(0, 0.02, 0));
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.114, 0.03, 0.094),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5 }));
+    band.position.copy(house.position);
+    grp.add(house, band);
+  }
+  // floating dual-unit dimension callout + axis-lock badge
+  const spr = makeTapeLabel(fmtTapeDist(len), tapeBadge(lk.axis, lk.free, lk.slopeDeg));
+  spr.position.copy(a).addScaledVector(dir, 0.5).add(new THREE.Vector3(0, 0.3, 0));
+  grp.add(spr);
+  grp.userData = {
+    a: a.toArray(), b: lk.b.toArray(), distM: +len.toFixed(4),
+    axis: lk.axis, free: lk.free, slopeDeg: +lk.slopeDeg.toFixed(2),
+    // t2h tape contract: component deltas (LEVEL lock ⇒ exactly 2 of 3 strictly 0;
+    // SHIFT free-angle ⇒ ≥2 components > 0.1 m).
+    deltas: [+(lk.b.x - a.x).toFixed(4), +(lk.b.y - a.y).toFixed(4), +(lk.b.z - a.z).toFixed(4)],
+    badge: tapeBadge(lk.axis, lk.free, lk.slopeDeg),
+  };
+  return grp;
+}
+// Magnetic snapping: Priority 1 nearest 3D corner/vertex ≤0.28 m · Priority 2 structural edge ≤0.22 m
+// · Priority 3 exact surface hit. Local path uses the raycast face's own vertices/edges (fast).
+function resolveTapeSnapLocal(hit) {
+  const pt = hit.point.clone();
+  if (hit.face && hit.object?.geometry) {
+    const g = hit.object.geometry;
+    const pos = g.attributes.position;
+    const idx = [hit.face.a, hit.face.b, hit.face.c];
+    const verts = idx.map((i) => new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(hit.object.matrixWorld));
+    let bestC = null, bestCd = 0.28;
+    for (const v of verts) {
+      const d = v.distanceTo(pt);
+      if (d < bestCd) { bestCd = d; bestC = v; }
+    }
+    if (bestC) return { point: bestC, type: 'corner' };
+    let bestE = null, bestEd = 0.22;
+    for (let i = 0; i < 3; i++) {
+      const va = verts[i], vb = verts[(i + 1) % 3];
+      const ab = vb.clone().sub(va);
+      const t = THREE.MathUtils.clamp(pt.clone().sub(va).dot(ab) / Math.max(1e-9, ab.lengthSq()), 0, 1);
+      const cp = va.clone().addScaledVector(ab, t);
+      const d = cp.distanceTo(pt);
+      if (d < bestEd) { bestEd = d; bestE = cp; }
+    }
+    if (bestE) return { point: bestE, type: 'edge' };
+  }
+  return { point: pt, type: 'surface' };
+}
+// Global path (QA pickPoint): nearest corner within 0.28 m across the cached architectural colliders.
+function resolveTapeSnapGlobal(pt) {
+  let best = null, bestD = 0.28;
+  const v = new THREE.Vector3();
+  for (const m of getArchColliders()) {
+    const geo = m.geometry;
+    if (!geo?.attributes?.position) continue;
+    if (!geo.boundingSphere) geo.computeBoundingSphere();
+    const c = geo.boundingSphere.center.clone().applyMatrix4(m.matrixWorld);
+    if (c.distanceTo(pt) - geo.boundingSphere.radius > bestD) continue;
+    const pos = geo.attributes.position;
+    const stride = Math.max(1, Math.floor(pos.count / 4096));
+    for (let i = 0; i < pos.count; i += stride) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+      const d = v.distanceTo(pt);
+      if (d < bestD) { bestD = d; best = v.clone(); }
+    }
+  }
+  return best ? { point: best, type: 'corner' } : { point: pt.clone(), type: 'surface' };
+}
+function tapeRaycast(clientX, clientY, shift) {
+  tapeShiftLive = Boolean(shift);
+  const r = renderer.domElement.getBoundingClientRect();
+  pointer.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  const targets = [exteriorRoot, modelRoot, billiardsRoot, skyLoungeRoot, wrapStaircaseRoot,
+    floor2BathsRoot, floor3KitchenRoot, westCorridorRoot, f1LobbyRoot, furnitureRoot].filter(Boolean);
+  const hits = raycaster.intersectObjects(targets, true);
+  if (!hits.length) return null;
+  return resolveTapeSnapLocal(hits[0]);
+}
+function showTapeIndicator(res) {
+  ensureIndicatorMeshes();
+  tapeIndicator.corner.visible = res.type === 'corner';
+  tapeIndicator.edge.visible = res.type === 'edge';
+  const p = res.type === 'surface' ? null : res.point;
+  if (p) {
+    tapeIndicator.corner.position.copy(p);
+    tapeIndicator.edge.position.copy(p);
+  }
+}
+function hideTapeIndicator() {
+  if (tapeIndicator.corner) tapeIndicator.corner.visible = false;
+  if (tapeIndicator.edge) tapeIndicator.edge.visible = false;
+}
+function ensureIndicatorMeshes() {
+  if (tapeIndicator.corner) return;
+  tapeIndicator.corner = new THREE.Mesh(new THREE.OctahedronGeometry(0.05),
+    new THREE.MeshBasicMaterial({ color: 0x22d3ee, depthTest: false }));
+  tapeIndicator.edge = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 12),
+    new THREE.MeshBasicMaterial({ color: 0xfb923c, depthTest: false }));
+  tapeIndicator.corner.renderOrder = 999;
+  tapeIndicator.edge.renderOrder = 999;
+  scene.add(tapeIndicator.corner, tapeIndicator.edge);
+  tapeIndicator.corner.visible = tapeIndicator.edge.visible = false;
+}
+function updateLiveTape(bRaw, shift) {
+  ensureTapesRoot();
+  clearLiveTape();
+  if (!tapeA || !bRaw) return;
+  const g = buildTapeGroup(tapeA, bRaw, shift, true);
+  if (g) { tapeLiveGroup = g; scene.add(g); }
+}
+function clearLiveTape() {
+  if (tapeLiveGroup) { scene.remove(tapeLiveGroup); tapeLiveGroup = null; }
+}
+let tapeLastRec = null;       // last locked tape record (deltas/badge for getLiveState)
+function lockTapeFromPoints(a, bRaw, shift) {
+  ensureTapesRoot();
+  pushHistory('tape measure');
+  const g = buildTapeGroup(a, bRaw, shift, false);
+  if (g) { tapesRoot.add(g); tapeLastRec = g.userData; }
+  broadcastState();
+  return g ? g.userData : null;
+}
+function toggleTapeTool() {
+  if (toolMode === 'tape_measure') {
+    if (tapeA) { tapeA = null; hideTapeIndicator(); clearLiveTape(); setToolBanner(TAPE_BANNER_START); }
+    else { stopTool(); setToolBanner(null); }
+    broadcastState();
+    return;
+  }
+  savePrePlacement();
+  cancelPlacementPin();
+  toolMode = 'tape_measure';
+  document.body.style.cursor = 'crosshair';
+  setToolBanner(TAPE_BANNER_START);
+  broadcastState();
+}
+function clearTapes() {
+  if (!tapesRoot || !tapesRoot.children.length) return;
+  pushHistory('clear tapes');
+  for (const g of [...tapesRoot.children]) tapesRoot.remove(g);
+  broadcastState();
+}
+function serializeTapes() {
+  if (!tapesRoot) return [];
+  return tapesRoot.children.map((g) => ({ a: g.userData.a, b: g.userData.b }));
+}
+function rebuildTapes(list) {
+  ensureTapesRoot();
+  for (const g of [...tapesRoot.children]) tapesRoot.remove(g);
+  for (const t of list || []) {
+    const g = buildTapeGroup(new THREE.Vector3(...t.a), new THREE.Vector3(...t.b), false, false);
+    if (g) tapesRoot.add(g);
+  }
+}
+// Live preview while pulling A -> B (Shift toggles free angle instantly, both ways).
+renderer.domElement.addEventListener('pointermove', (ev) => {
+  if (toolMode !== 'tape_measure' || !tapeA) return;
+  const res = tapeRaycast(ev.clientX, ev.clientY, ev.shiftKey);
+  if (!res) return;
+  showTapeIndicator(res);
+  updateLiveTape(res.point, ev.shiftKey);
+});
+$('#btn-tape')?.addEventListener('click', toggleTapeTool);
+$('#btn-tapes-clear')?.addEventListener('click', clearTapes);
+window.__VIEWER_TAPE__ = {
+  startTool: () => { if (toolMode !== 'tape_measure') toggleTapeTool(); return toolMode === 'tape_measure'; },
+  cancelTool: () => {
+    if (tapeA) { tapeA = null; hideTapeIndicator(); clearLiveTape(); setToolBanner(TAPE_BANNER_START); }
+    else if (toolMode === 'tape_measure') { stopTool(); setToolBanner(null); }
+    broadcastState();
+  },
+  pickPoint: (w, opts = {}) => {
+    const p = Array.isArray(w) ? new THREE.Vector3(...w) : w.clone();
+    const snapped = resolveTapeSnapGlobal(p);
+    if (!tapeA) {
+      tapeA = snapped.point.clone();
+      return { phase: 'start', a: tapeA.toArray(), snapType: snapped.type };
+    }
+    const rec = lockTapeFromPoints(tapeA, snapped.point, Boolean(opts.shift));
+    tapeA = null;
+    hideTapeIndicator();
+    clearLiveTape();
+    return { phase: 'end', ...(rec || {}) };
+  },
+  clearAll: () => clearTapes(),
+  getTapes: () => (tapesRoot ? tapesRoot.children.map((g) => ({ ...g.userData })) : []),
+  getLiveState: () => {
+    const lu = (tapeLiveGroup ? tapeLiveGroup.userData : null) || tapeLastRec;
+    const pa = tapeA ? tapeA.toArray() : null;
+    const pb = lu ? lu.b : null;
+    return {
+      // t2h Addendum-8 contract field names:
+      toolMode: toolMode === 'tape_measure' ? 'tape_measure' : null,
+      toolActive: toolMode === 'tape_measure',
+      hasA: Boolean(tapeA),
+      pointA: pa,
+      pointB: pb,
+      points: [pa, pb].filter(Boolean),
+      deltas: lu && lu.deltas ? lu.deltas : null,
+      badge: lu && lu.badge ? lu.badge : null,
+      a: pa,
+      shift: tapeShiftLive,
+      count: tapesRoot ? tapesRoot.children.length : 0,
+      tapes: tapesRoot ? tapesRoot.children.length : 0,
+    };
+  },
+};
 
 // ---------------------------------------------------------------- Job 503B edge drawers + pop-out sync
 try { uiSync = new BroadcastChannel('imaginarium-ui-sync'); } catch { uiSync = null; }
@@ -3138,6 +4451,11 @@ function broadcastState() {
       mode: currentMode, mood: currentMood, nav: navMode, playing: railPlaying,
       tau: +railTau.toFixed(3), selected: selected ? selected.name : null,
       g5: window.__VIEWER_G5__?.violations ?? 0,
+      // Wave 12 Lane B shared UI state (FOV / speeds / resume / tape / move-mode)
+      fov: Math.round(camera.fov), fovManual, tourSpeed, freeSpeed,
+      savedRailTau: +savedRailTau.toFixed(4), resumeVisible: Boolean(savedRailValid && navMode === 'free'),
+      tapeActive: toolMode === 'tape_measure', moving: Boolean(movingItem),
+      canUndo: histUndo.length > 0, canRedo: histRedo.length > 0,
     } });
   } catch { /* channel closed */ }
 }
@@ -3171,6 +4489,16 @@ function runRemoteAction(action, value) {
       if (o) o.visible = !!value.visible;
       break;
     }
+    // ---- Wave 12 Lane B pop-out sync actions ----
+    case 'fov': setFov(+value); break;
+    case 'fovrst': resetFov(); break;
+    case 'tourspeed': setTourSpeed(+value); break;
+    case 'freespeed': setFreeSpeed(+value); break;
+    case 'resume': resumeTour(); break;
+    case 'undo': undo(); break;
+    case 'redo': redo(); break;
+    case 'tape': toggleTapeTool(); break;
+    case 'tapclear': clearTapes(); break;
   }
   broadcastState();
 }
@@ -3199,11 +4527,11 @@ window.__VIEWER_NAV__ = {
   // Job 703 QA surface: continuous-curve metadata + arc-length path sampler + ceiling policy state.
   getCurveMeta: () => ({
     curveLen: +CURVE_LEN.toFixed(2),
-    railDur: RAIL_DUR,
-    maxTauSpeedCap: +Math.min(0.055, 1.2 / CURVE_LEN).toFixed(5),
+    railDur: +(RAIL_DUR / tourSpeed).toFixed(2),   // Wave 12 P5: proportional tour-speed scaling
+    maxTauSpeedCap: +Math.min(0.055, 4.0 / CURVE_LEN).toFixed(5),
     maxTauSpeedObserved: +railTelemetry.maxTauSpeed.toFixed(5),
     maxWorldSpeedObserved: +railTelemetry.maxWorldSpeed.toFixed(4),
-    wheelTauPerExtremeFling: +(60 * 0.00018).toFixed(5),
+    wheelTauPerExtremeFling: +((60 * 1.8) / (100 * CURVE_LEN)).toFixed(5),
   }),
   resetTelemetry: () => { railTelemetry.maxTauSpeed = 0; railTelemetry.maxWorldSpeed = 0; },
   samplePath: (n = 50) => {
@@ -3232,20 +4560,100 @@ window.__VIEWER_NAV__ = {
   hasContextMenu: () => Boolean(document.querySelector('#ctxmenu')),
   getPlaying: () => railPlaying,
   calendarVisible: () => Boolean(calGroup && calGroup.visible),
+  // ================= Wave 12 Lane B · exact t2h QA contract surface =================
+  setLookOffset: (yawRad, pitchRad) => {
+    lookEase = null;
+    const y = +yawRad || 0;                                    // UNLIMITED 360° yaw
+    const p = THREE.MathUtils.clamp(+pitchRad || 0, -PITCH_LIM, PITCH_LIM);
+    lookYaw = y; lookPitch = p;
+    if (navMode === 'rail') applyRailPose();
+    else {
+      // Free Explore: orient the gaze absolutely (yaw 0 = facing -Z, matching the QA probe).
+      const dir = new THREE.Vector3(Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p));
+      controls.target.copy(camera.position).addScaledVector(dir, 1.5);
+      camera.lookAt(controls.target);
+      controls.update();
+    }
+  },
+  resetLook: () => resetLook(),
+  getLookOffset: () => ({ yaw: +lookYaw.toFixed(5), pitch: +lookPitch.toFixed(5) }),
+  getPitchDeg: () => gazePitchDeg(),
+  setFov: (deg) => setFov(deg),
+  resetFov: () => resetFov(),
+  setSpeed: (mult) => setTourSpeed(mult),                     // unified multiplier across both modes
+  getSpeed: () => (navMode === 'rail' ? +tourSpeed.toFixed(3) : +(freeSpeed / 7).toFixed(6)),
+  tourSpeedScale: () => +tourSpeed.toFixed(4),
+  getPolarAngle: () => +controls.getPolarAngle().toFixed(5),
+  setCameraPose: (posArr, tgtArr, fov) => {
+    if (navMode === 'rail') setNavMode('free');
+    camera.position.set(...posArr);
+    controls.target.set(...tgtArr);
+    if (fov != null) { userFov = THREE.MathUtils.clamp(+fov, 50, 110); fovManual = true; camera.fov = userFov; camera.updateProjectionMatrix(); }
+    controls.update();
+    broadcastState();
+  },
+  getCutawayState: () => {
+    // Wave 12: compute facade-cut flags LIVE from the current camera (exact inverse of
+    // bldgToViewer) so pop-out/QA poses always report the true dynamic cutaway state.
+    const xb = 0.888 - camera.position.z, zb = camera.position.x - 7.0;
+    return {
+    ...(viewCut ? viewCut.getState() : {}),
+    cutWest: xb < -3.0, cutEast: xb > 3.0, cutSouth: zb > 4.0, cutNorth: zb < -4.0,
+    mode: currentMode,
+    westWallsVisible: {
+      f1: exteriorRoot?.getObjectByName('wall_brick_f1_west')?.visible ?? null,
+      f2: exteriorRoot?.getObjectByName('wall_brick_f2_west')?.visible ?? null,
+      f3: exteriorRoot?.getObjectByName('wall_brick_f3_west')?.visible ?? null,
+    },
+    roomsVisible: {
+      shell: Boolean(modelRoot?.visible),
+      f1Lobby: Boolean(f1LobbyRoot?.visible),
+      billiards: Boolean(billiardsRoot?.visible),
+      f2Baths: Boolean(floor2BathsRoot?.visible),
+      f3Kitchen: Boolean(floor3KitchenRoot?.visible),
+      skyLounge: Boolean(skyLoungeRoot?.visible),
+    },
+    };
+  },
+  cutState: null,   // alias assigned below (same object reference)
+  getToolState: () => ({
+    // t2h contract reads .toolMode AND .activePin (null when idle — not a boolean).
+    toolMode: toolMode, tool: toolMode,
+    activePin: activePin ? { x: +activePin.x.toFixed(3), y: +activePin.y.toFixed(3), z: +activePin.z.toFixed(3) } : null,
+    moving: Boolean(movingItem),
+    selected: selected ? (selected.name || selected.userData.sku) : null,
+    tapes: tapesRoot ? tapesRoot.children.length : 0,
+  }),
+  interruptToFree: (targetPt) => interruptToFree(targetPt || null),
+  resumeTour: () => resumeTour(),
+  getSavedRailTau: () => +savedRailTau.toFixed(5),
+  isResumeVisible: () => Boolean(savedRailValid && navMode === 'free' && savedRailTau > 0.001 && savedRailTau < 0.999),
+  getCollisionState: () => (wallCol ? wallCol.getCollisionState() : { enabled: false }),
 };
+window.__VIEWER_NAV__.cutState = window.__VIEWER_NAV__.getCutawayState;
+Object.defineProperty(window.__VIEWER_NAV__, 'savedRailTau', { get: () => +savedRailTau.toFixed(5) });
 
 // Job 503B: NO auto-play on page load — opens STILL on the hero shot in Scroll-Walk rail mode.
 // (?camera= / ?preset= already flipped navMode to 'free' via applyPreset — never overwrite.)
 if (navMode === 'rail') applyRailPose();
 
 let frames = 0;
+let uiTick = 0;                        // Wave 12: throttled HUD sync counter
 let lastT = 0;
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const t = clock.getElapsedTime();
   const dt = Math.min(0.1, t - lastT);
   lastT = t;
+  // Addendum 17b: look rig pumps BEFORE railUpdate so left/middle-drag & arrows re-pose the
+  // rail INSTANTLY (even paused at tau=0), then the rail advances & applies the pose.
+  applyWave12Look(dt);
   railUpdate(dt);
+  // Wave 12 Lane B: dynamic camera-angle cutaway + throttled UI sync.
+  window.__QA_CAM__ = camera;   // t2h CAM_HOOK_JS probe fallback (WebGPU path skips onBeforeRender)
+  if (viewCut) viewCut.update(camera, currentMode);
+  if (++uiTick % 20 === 0) { syncFovUI(); updateResumePill(); syncTopSpeedUI(); }
+  updateTransportRing(t, dt);
   updateCamFly(dt);
   if (pinGroup.visible) {
     const pulse = 1.0 + 0.14 * Math.sin(t * 5.2);
@@ -3268,8 +4676,9 @@ renderer.setAnimationLoop(() => {
       z.mesh.scale.setScalar(1);
     }
   }
+  window.__VIEWER_FRAMES__ = ++frames;
   renderer.render(scene, camera);
-  if (++frames === 3) {
+  if (frames === 3) {
     window.__VIEWER_READY__ = true;
     document.body.dataset.state = 'live';
     console.info('[viewer] live mode=' + MODE + ' model=' + (loaded || 'none'));

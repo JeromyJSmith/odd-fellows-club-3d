@@ -227,6 +227,22 @@
   body.popout #popout-host { display: block; }
   #popout-host .drawer { position: absolute; inset: 0; width: auto; height: auto; transform: none;
     opacity: 1; pointer-events: auto; display: flex; border-radius: 0; border: 0; }
+  /* ---- Wave 12 Lane B · nav/UI upgrades ---- */
+  /* Addendum 10c: nudged clear of the right toolbox drawer tab icon (zero UI overlap). */
+  #elevpad { position: fixed; right: 14px; top: 24%; z-index: 22;
+    display: flex; flex-direction: column; gap: 8px; }
+  #elevpad button { width: 44px; height: 44px; border-radius: 12px; border: 1px solid #475569;
+    background: rgba(15,23,42,.82); color: #f1f5f9; font-size: 17px; cursor: pointer; backdrop-filter: blur(6px); }
+  #elevpad button:active { background: #14532d; border-color: #22c55e; }
+  #btn-resume { position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%); z-index: 23;
+    display: none; padding: 8px 16px; border-radius: 999px; border: 1px solid #e2c997;
+    background: rgba(20,16,8,.9); color: #f3d9a4; font-size: 12px; cursor: pointer; backdrop-filter: blur(6px); }
+  #btn-resume:hover { background: #3b2f14; }
+  .w12row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+  .w12row input[type=range] { flex: 1; min-width: 110px; accent-color: #e2c997; }
+  .w12row .ro { font-size: 11px; color: #f3d9a4; min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
+  .w12row button { font-size: 11px; padding: 3px 8px; }
+  .w12row button.on { background: #14532d; border-color: #22c55e; color: #dcfce7; }
 </style>
 </head>
 <body>
@@ -405,8 +421,25 @@
   <button id="nav-free" title="Orbit / pan / zoom + WASD walk-through-walls">Free Explore</button>
   <button id="rail-play" title="Auto-advance the walkthrough">▶ Play</button>
   <button id="rail-reset" title="Reset walkthrough to start">↻</button>
+  <button id="btn-undo" title="Undo (Cmd/Ctrl+Z)" disabled>↶</button>
+  <button id="btn-redo" title="Redo (Cmd/Ctrl+Shift+Z)" disabled>↷</button>
+  <!-- Wave 12 Addendum 10c · always-visible compact Speed multiplier (0.25×..10×) -->
+  <span class="brand" style="letter-spacing:.04em">SPEED</span>
+  <input id="top-speed-slider" type="range" min="0.25" max="10" step="0.25" value="1"
+    style="width:96px;accent-color:#e2c997;vertical-align:middle" title="Scroll Walk & Free Explore speed multiplier" />
+  <span id="top-speed-readout" style="font-size:11px;color:#f3d9a4;min-width:38px;text-align:right;font-variant-numeric:tabular-nums">1.0×</span>
+  <!-- Wave 12 undo-redo QA flow: always-visible '+ Place Asset' entry point (drawer-free) -->
+  <button id="btn-place-asset-top" class="toolchip" data-tool="place_asset"
+    style="font-size:11px;padding:3px 9px;border-radius:999px;border:1px solid #6b5a3e;background:#241c12;color:#f3d9a4;cursor:pointer"
+    title="Crosshair place mode (P)">+ Place Asset</button>
   <button id="top-toggle" title="Lighting &amp; atmosphere  L">▾</button>
 </div>
+<!-- Wave 12 Addendum 3 · on-screen vertical elevation hold buttons -->
+<div id="elevpad" role="group" aria-label="Vertical elevation">
+  <button id="btn-up" title="Hold to rise (interrupts tour seamlessly)">▲</button>
+  <button id="btn-down" title="Hold to descend (interrupts tour seamlessly)">▼</button>
+</div>
+<button id="btn-resume" title="Glide back onto the Scroll Walk rail where you interrupted">↩ Resume Tour</button>
 <aside class="drawer d-top" id="drawer-top" data-side="top" aria-label="Walkthrough and atmosphere">
   <header class="dhead"><span class="dot"></span><b>WALKTHROUGH &amp; ATMOSPHERE</b><span class="sp"></span>
     <button class="hbtn pop" data-pop="top" title="Pop out to 2nd monitor ↗">↗</button>
@@ -424,6 +457,31 @@
       <button data-tool="place_asset">+ Place Asset</button>
       <button data-tool="pin_role_task">+ Pin Role / Task</button>
       <button data-tool="prop">+ Photo Prop</button>
+      <button id="btn-tape" title="3D tape measure (M) — magnetic corner/edge snap, LEVEL by default, SHIFT = free angle">📏 Tape Measure</button>
+      <button id="btn-tapes-clear" title="Remove all locked tape measurements">Clear Tapes</button>
+    </div>
+    <!-- Wave 12 P4/P5 · live FOV + unified speed controls -->
+    <div class="w12row"><label class="t" style="width:100%">FIELD OF VIEW (50–110°)</label>
+      <input id="fov-slider" type="range" min="50" max="110" step="1" value="58" />
+      <span class="ro" id="fov-readout">58°</span>
+      <button id="fov-reset" title="Back to per-waypoint tour FOV / 76° Free Explore">Reset</button>
+    </div>
+    <div class="w12row"><label class="t" style="width:100%">TOUR SPEED (Scroll Walk · 0.25×–10×)</label>
+      <input id="tour-speed-slider" type="range" min="0.25" max="10" step="0.25" value="1" />
+      <span class="ro" id="tour-speed-readout">1×</span>
+      <button data-tourspeed="0.5">0.5×</button>
+      <button data-tourspeed="1" class="on">1×</button>
+      <button data-tourspeed="2">2×</button>
+      <button data-tourspeed="4">4×</button>
+      <button data-tourspeed="8">8×</button>
+    </div>
+    <div class="w12row"><label class="t" style="width:100%">FREE-EXPLORE SPEED</label>
+      <input id="free-speed-slider" type="range" min="0.5" max="20" step="0.5" value="7" />
+      <span class="ro" id="free-speed-readout">7.0 m/s</span>
+      <button data-freespeed="1.5">Creep</button>
+      <button data-freespeed="3.5">Walk</button>
+      <button data-freespeed="7" class="on">Brisk</button>
+      <button data-freespeed="14">Fast</button>
     </div>
     <div class="row"><label class="t">LIGHTING MOODS</label>
       <button data-mood="0" class="on">Daylight Glass</button>
@@ -431,11 +489,8 @@
       <button data-mood="2">Club Uplight</button>
       <button data-mood="3">Rear Projection</button>
     </div>
-    <div class="row"><label class="t">FREE-EXPLORE FLY SPEED</label>
+    <div class="row"><label class="t">WALK MODE</label>
       <button id="tg-ghostfly" class="on">Ghost Fly: ON</button>
-      <button data-flyspeed="3">Slow 3 m/s</button>
-      <button data-flyspeed="7" class="on">Normal 7 m/s</button>
-      <button data-flyspeed="15">Fast 15 m/s</button>
     </div>
     <div class="row"><label class="t">QUICK LINKS</label>
       <a href="./billiards.html" style="color:#9fd0ff;font-size:11px;text-decoration:none;padding:4px 2px">🎱 Billiards Lounge · 2nd Fl standalone viewer →</a>
@@ -474,15 +529,25 @@
       <kbd>L</kbd><span>Top lighting / atmosphere drawer</span>
       <kbd>?</kbd><span>This shortcuts drawer</span>
       <kbd>P</kbd><span>+ Place Asset crosshair mode</span>
-      <kbd>F</kbd><span>Toggle Scroll Walk / Free Explore</span>
-      <kbd>Space</kbd><span>Play / pause walkthrough (rail mode)</span>
-      <kbd>R / Q / E</kbd><span>Rotate selected item</span>
-      <kbd>Esc</kbd><span>Cancel tool / close drawers</span>
+      <kbd>M</kbd><span>📏 Tape Measure (LEVEL default · SHIFT free angle)</span>
+      <kbd>F</kbd><span>Focus-frame selected item (or whole building)</span>
+      <kbd>Space</kbd><span>Interrupt tour → Free Explore (↩ Resume restores)</span>
+      <kbd>WASD</kbd><span>Fly / walk (instantly interrupts Scroll Walk)</span>
+      <kbd>Arrows</kbd><span>Look only (no translation)</span>
+      <kbd>R</kbd><span>Rotate selected item 45°</span>
+      <kbd>Q / E</kbd><span>Descend / Ascend fly (interrupts tour · works with selection)</span>
+      <kbd>⇧ / ⌥ hold</kbd><span>Boost ×2.5 / precision ×0.35 while flying</span>
+      <kbd>Numpad 8/2/4/6</kbd><span>Look only (zero displacement, like Arrows)</span>
+      <kbd>Dbl-click</kbd><span>Item: Active Move Mode · Sky: Reset Look</span>
+      <kbd>Enter</kbd><span>Place moved item</span>
+      <kbd>⇧ / ⌃ / ⌥ / ⌘ + drag</kbd><span>Move: Height / Rotate / Pan / Fwd-Back</span>
+      <kbd>⌘Z / ⌘⇧Z</kbd><span>Undo / Redo (50 steps)</span>
+      <kbd>Esc</kbd><span>Cancel move / tape pull / placement / drawers</span>
     </div>
   </div>
 </aside>
 
-<div id="hintpill">Scroll to walk through building · Drag to glance · Click Free Explore to orbit/WASD</div>
+<div id="hintpill">Middle-drag or Arrows: Look · Right-drag or ▲/▼: Up &amp; Down · Click or WASD: Fly</div>
 <div id="banner"></div>
 <div id="pinbar" role="status">
   <span id="pinbar-text">📍 Placement Target Pinned — click any West Pallet asset (Esc to cancel)</span>

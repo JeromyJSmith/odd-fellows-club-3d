@@ -120,6 +120,9 @@ const MAT_RULES = [
   { re: /se_corner_fascia_return|ne_bay_fascia/i, kind: 'creamFascia' },
   { re: /storefront_fascia|sign_strip/i, kind: 'fascia' },
   { re: /voussoir|oculus_key|belt_course|water_table|sill_band|lintel_band|plaque_frame|finial/i, kind: 'sandstone' },
+  // Wave 12 Addendum 9: stone piers/pilasters/storefront curbs get the SAME light sandstone recipe
+  // (must precede the broad `stone_|pilaster` brick rule below).
+  { re: /stone_pilaster_|stone_pier_|storefront_curb_|se_bay_curb/i, kind: 'sandstone' },
   { re: /brick|parapet|pier|pilaster|annex_ne_brick|oculus_frame|stone_/i, kind: 'brick' },
   { re: /stained|sg_glass/i, kind: 'stained' },
   { re: /step_up|checker/i, kind: 'checker' },
@@ -137,9 +140,12 @@ function recipeMaterial(kind, stainedName = null) {
         bumpScale: 0.035, roughness: 0.86, metalness: 0.02,
       });
     case 'sandstone':
+      // Wave 12 Addendum 9 · LIGHT CHISELED COLORADO SANDSTONE PBR fix: bright warm buff-peach /
+      // pale salmon-tan 0xf4e4d6 (clearly lighter & brighter than the red brick!), ext_stone_pilaster.png
+      // albedo + deep pitch-face ext_stone_pilaster_bump.png @ 0.085, roughness 0.84, metalness 0.02.
       return new THREE.MeshStandardMaterial({
-        map: loadTex('ext_sandstone_albedo.png'), bumpMap: loadTex('ext_sandstone_bump.png', { srgb: false }),
-        color: 0xc98a70, bumpScale: 0.055, roughness: 0.86, metalness: 0.02,
+        map: loadTex('ext_stone_pilaster.png'), bumpMap: loadTex('ext_stone_pilaster_bump.png', { srgb: false }),
+        color: 0xf4e4d6, bumpScale: 0.085, roughness: 0.84, metalness: 0.02,
       });
     case 'cornice':
       // Jero Addendum #1: matte warm-cream painted tin/stone cornice (ZERO glossy/chrome look!)

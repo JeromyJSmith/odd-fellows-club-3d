@@ -47,16 +47,16 @@ export function exteriorVis(mode) {
   }
 }
 // Nested-room visibility + ceiling policy + x-ray per mode.
-// Job 503: Floor 3 cutaway shows Grand Hall + Sky Lounge + F3 West Kitchen/Rooms + Wrap Staircase
-// (hides F2 Billiards & F2 Bathrooms); Floor 2 shows Billiards + F2 Baths + Wrap Staircase;
-// X-Ray keeps ALL rooms + staircase SOLID inside translucent brick.
+// Wave 12 Addendum 5: 'floor3' is now the ALL-FLOOR CUTAWAY — ALL 3 FLOORS stay visible
+// simultaneously (NEVER hide Floor 2 Billiards or f2Baths during Cutaway!). Floor 2 keeps
+// its classic single-floor slice; X-Ray keeps ALL rooms + staircase SOLID in translucent brick.
 export function roomsVis(mode) {
   return {
     shell: true,                      // Wave 9 P0-5: Grand Hall sits on Floor 2 — ALWAYS visible in floor2 too!
-    billiards: mode !== 'floor3',
+    billiards: true,                  // Wave 12 A5: All-Floor Cutaway keeps F2 Billiards SOLID
     skyLounge: mode !== 'floor2',
     f3Kitchen: mode !== 'floor2',
-    f2Baths: mode === 'floor2' || mode === 'xray' || mode === 'full',
+    f2Baths: true,                    // Wave 12 A5: All-Floor Cutaway keeps f2Baths SOLID
     // Job 806: West locker corridor reads in EVERY cutaway (full/floor2/floor3/xray).
     westCorridor: ['full', 'floor2', 'floor3', 'xray'].includes(mode),
     f1Lobby: ['full', 'floor2', 'floor3', 'xray'].includes(mode),
@@ -140,9 +140,11 @@ export async function applySkyLoungeFinishes(roomRoot, manifest) {
 // flips upside down), damped orbit, and the aggressive uncapped scroll-through-walls wheel
 // teleport listener is GONE — wheel belongs to OrbitControls zoom / the rail walkthrough only.
 // WASD/Arrow + Space/C walk-through-walls stays active ONLY while enabled (navMode === 'free').
+// Wave 12 Addendum 2/3: FULL up/down pitch orbit — users can look UP at ceilings/balconies
+// and DOWN at floors/stairs. camera.up stays locked (0,1,0) so the view NEVER rolls/flips.
 export const CALM_CONTROLS = {
-  minPolarAngle: 0.15,
-  maxPolarAngle: Math.PI * 0.485,          // <= 1.55 rad — NEVER below floor / never flips
+  minPolarAngle: 0.08,
+  maxPolarAngle: Math.PI - 0.08,           // ~3.06 rad — full ±~85° vertical freedom, zero roll
   enableDamping: true,
   dampingFactor: 0.08,
   rotateSpeed: 0.55,
@@ -172,7 +174,7 @@ export function attachGhostFly(camera, controls, domElement, opts = {}) {
     'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown'].includes(e.code);
   addEventListener('keydown', (e) => {
     if (isTyping() || !trackable(e)) return;
-    if ((e.code === 'KeyQ' || e.code === 'KeyE') && opts.isItemSelected?.()) return;  // keep Q/E/R rotating furniture
+    // Item 22 (PlayCanvas parity): Q/E are ALWAYS vertical fly keys — selection never steals them.
     keys.add(e.code);
     if (e.code.startsWith('Arrow') || e.code === 'Space' || e.code.startsWith('Page')) e.preventDefault();
   });
@@ -192,20 +194,346 @@ export function attachGhostFly(camera, controls, domElement, opts = {}) {
       camera.getWorldDirection(fwd);
       right.crossVectors(fwd, camera.up).normalize();
       delta.set(0, 0, 0);
-      if (keys.has('KeyW') || keys.has('ArrowUp')) delta.add(fwd);
-      if (keys.has('KeyS') || keys.has('ArrowDown')) delta.sub(fwd);
-      if (keys.has('KeyA') || keys.has('ArrowLeft')) delta.sub(right);
-      if (keys.has('KeyD') || keys.has('ArrowRight')) delta.add(right);
+      // Wave 12 Addendum 3: Arrow keys are PURE LOOK (no translation!) — they drive the
+      // shared look rig in viewer.js/billiards.js. WASD + Space/C/PageUp/PageDown translate.
+      if (keys.has('KeyW')) delta.add(fwd);
+      if (keys.has('KeyS')) delta.sub(fwd);
+      if (keys.has('KeyA')) delta.sub(right);
+      if (keys.has('KeyD')) delta.add(right);
       if (keys.has('Space') || keys.has('PageUp')) delta.y += 1;
       if (keys.has('KeyC') || keys.has('PageDown')) delta.y -= 1;
-      if (keys.has('KeyQ') && !opts.isItemSelected?.()) delta.y -= 1;
-      if (keys.has('KeyE') && !opts.isItemSelected?.()) delta.y += 1;
+      if (keys.has('KeyQ')) delta.y -= 1;   // Item 22: descend (works bare AND with a selection)
+      if (keys.has('KeyE')) delta.y += 1;   // Item 22: ascend
       if (delta.lengthSq() === 0) return;
-      const boost = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 2.5 : 1;
+      // Item 22: Shift = 2.5x boost, Alt/Option = 0.35x precision crawl (both tracked live).
+      const boost = (keys.has('ShiftLeft') || keys.has('ShiftRight')) ? 2.5
+        : (keys.has('AltLeft') || keys.has('AltRight')) ? 0.35 : 1;
       delta.normalize().multiplyScalar(state.speed * boost * dt);
-      camera.position.add(delta);          // move BOTH so you never snap back or get trapped
-      controls.target.add(delta);
+      // Wave 12 Lane B P3: real 3D architectural wall/slab/railing collision (0.28 m human
+      // capsule, smooth wall-sliding, 2.0 s push-through tolerance) when a resolver is wired.
+      const moved = opts.resolveMove ? opts.resolveMove(delta, dt) : delta;
+      camera.position.add(moved);           // move BOTH so you never snap back or get trapped
+      controls.target.add(moved);
     },
+  };
+}
+
+// ---------------------------------------------------------------- Wave 12 Lane B · Look rig
+// FULL unlimited 360° horizontal yaw + ±82° vertical pitch look shared by Scroll Walk and
+// Free Explore. Middle-mouse drag OR held Arrow keys emit smooth look deltas; right-mouse
+// drag emits vertical-elevation deltas (scaled by the caller's current Speed). OrbitControls
+// MIDDLE/RIGHT buttons are nulled by the callers so these handlers own the input cleanly.
+export const LOOK_PITCH_LIM = THREE.MathUtils.degToRad(82);   // safely below gimbal flip
+const _lrDir = new THREE.Vector3(), _lrRight = new THREE.Vector3(), _lrAxis = new THREE.Vector3();
+export function attachLookInput(domElement, opts = {}) {
+  const st = { mid: null, rgt: null, keys: new Set(), pendYaw: 0, pendPitch: 0, pendVert: 0 };
+  const isTyping = () => {
+    const a = document.activeElement;
+    return !!a && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName);
+  };
+  const ARROWS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+  // Item 22: Numpad 8/2/4/6 mirror the arrow look keys — PURE LOOK, ZERO displacement.
+  const NUMPAD_LOOK = { Numpad8: 'ArrowUp', Numpad2: 'ArrowDown', Numpad4: 'ArrowLeft', Numpad6: 'ArrowRight' };
+  const lookCode = (code) => (ARROWS.includes(code) ? code : NUMPAD_LOOK[code] || null);
+  addEventListener('keydown', (e) => {
+    if (isTyping()) return;
+    const mapped = lookCode(e.code);
+    if (!mapped) return;
+    e.preventDefault();
+    st.keys.add(mapped);
+  });
+  addEventListener('keyup', (e) => { const m = lookCode(e.code); if (m) st.keys.delete(m); });
+  addEventListener('blur', () => { st.keys.clear(); st.mid = null; st.rgt = null; });
+  domElement.addEventListener('pointerdown', (e) => {
+    if (e.button === 1) {           // MIDDLE drag = look around (kill browser auto-scroll)
+      e.preventDefault();
+      st.mid = { x: e.clientX, y: e.clientY };
+      try { domElement.setPointerCapture(e.pointerId); } catch {}
+    } else if (e.button === 2) {    // RIGHT drag = vertical elevation up/down
+      e.preventDefault();
+      st.rgt = { y: e.clientY };
+      try { domElement.setPointerCapture(e.pointerId); } catch {}
+    }
+  });
+  domElement.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
+  addEventListener('pointermove', (e) => {
+    if (st.mid) {
+      st.pendYaw -= (e.clientX - st.mid.x) * 0.0032;
+      st.pendPitch -= (e.clientY - st.mid.y) * 0.0026;
+      st.mid = { x: e.clientX, y: e.clientY };
+    }
+    if (st.rgt) {
+      const dyPix = e.clientY - st.rgt.y;
+      st.rgt.y = e.clientY;
+      st.pendVert += -dyPix * 0.012 * (opts.getSpeedScale ? opts.getSpeedScale() : 1);
+    }
+  });
+  addEventListener('pointerup', (e) => {
+    if (e.button === 1) st.mid = null;
+    if (e.button === 2) st.rgt = null;
+  });
+  return {
+    get dragging() { return Boolean(st.mid || st.rgt); },
+    // Consume accumulated pointer deltas (call once per frame from the render loop).
+    consume() {
+      const out = { yaw: st.pendYaw, pitch: st.pendPitch, vert: st.pendVert };
+      st.pendYaw = 0; st.pendPitch = 0; st.pendVert = 0;
+      return out;
+    },
+    // Held-arrow continuous look: ~2.0 rad/s yaw, ~1.4 rad/s pitch.
+    arrowDelta(dt) {
+      let yaw = 0, pitch = 0;
+      if (st.keys.has('ArrowLeft')) yaw += 2.0 * dt;
+      if (st.keys.has('ArrowRight')) yaw -= 2.0 * dt;
+      if (st.keys.has('ArrowUp')) pitch += 1.4 * dt;
+      if (st.keys.has('ArrowDown')) pitch -= 1.4 * dt;
+      return { yaw, pitch };
+    },
+    clear() { st.keys.clear(); st.mid = null; st.rgt = null; st.pendYaw = st.pendPitch = st.pendVert = 0; },
+  };
+}
+// Rotate the Free-Explore gaze (controls.target orbits camera.position) by dYaw/dPitch with
+// the ±82° pitch clamp — zero roll, camera.up stays (0,1,0).
+export function rotateFreeGaze(camera, controls, dYaw, dPitch) {
+  if (!dYaw && !dPitch) return;
+  const dir = _lrDir;
+  camera.getWorldDirection(dir);
+  const dist = Math.max(0.5, camera.position.distanceTo(controls.target));
+  if (dYaw) dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), dYaw);
+  if (dPitch) {
+    const pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
+    const next = THREE.MathUtils.clamp(pitch + dPitch, -LOOK_PITCH_LIM, LOOK_PITCH_LIM);
+    if (next !== pitch) {
+      const h = new THREE.Vector3(dir.x, 0, dir.z);
+      if (h.lengthSq() < 1e-8) h.set(0, 0, 1);
+      h.normalize();
+      _lrAxis.crossVectors(h, new THREE.Vector3(0, 1, 0)).normalize();
+      dir.applyAxisAngle(_lrAxis, next - pitch);
+    }
+  }
+  controls.target.copy(camera.position).addScaledVector(dir, dist);
+  controls.update();
+}
+
+// ---------------------------------------------------------------- Wave 12 Lane B · Wall collision
+// Real 3D architectural wall/slab/railing collision for Free Explore WASD/Arrow movement:
+// 0.28 m human capsule, horizontal + vertical raycasts against opts.getColliders() meshes,
+// smooth wall-sliding, and a 2.0-second push-through breakthrough tolerance with a subtle
+// HUD progress bar ('Hold to pass through wall...' 0..100%). At 2.0 s phasing engages until
+// the capsule clears into open space on the other side, then collision auto re-arms.
+export function createWallCollision(camera, controls, opts = {}) {
+  const R = opts.capsuleRadius ?? 0.28;
+  const BREAKTHROUGH_S = 2.0;
+  const rc = new THREE.Raycaster();
+  let enabled = opts.enabled !== false;
+  let phasing = false, blockedT = 0, vBlockedT = 0;
+  let colliding = false;
+  let lastHit = null;
+  // Subtle floating HUD progress bar (zero #ctxmenu DOM — purely cosmetic div).
+  const hud = document.createElement('div');
+  hud.id = 'ofc-breakthrough-hud';
+  hud.style.cssText = 'position:fixed;left:50%;bottom:74px;transform:translateX(-50%);z-index:29;' +
+    'display:none;flex-direction:column;gap:4px;align-items:center;background:rgba(18,16,15,.88);' +
+    'border:1px solid rgba(235,215,180,.25);border-radius:10px;padding:7px 14px;color:#ece5d8;' +
+    'font:11px ui-monospace,Menlo,monospace;backdrop-filter:blur(10px);pointer-events:none;min-width:210px;';
+  const hudLabel = document.createElement('span');
+  hudLabel.textContent = 'Hold to pass through wall...';
+  const hudTrack = document.createElement('div');
+  hudTrack.style.cssText = 'width:100%;height:5px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden;';
+  const hudFill = document.createElement('div');
+  hudFill.style.cssText = 'width:0%;height:100%;border-radius:99px;background:linear-gradient(90deg,#d4a353,#f3d9a4);transition:width .08s linear;';
+  hudTrack.appendChild(hudFill);
+  hud.append(hudLabel, hudTrack);
+  (opts.hudParent || document.body).appendChild(hud);
+  const showHud = (pct, label) => {
+    hud.style.display = 'flex';
+    hudLabel.textContent = label;
+    hudFill.style.width = Math.round(pct * 100) + '%';
+  };
+  const hideHud = () => { hud.style.display = 'none'; };
+  const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _n = new THREE.Vector3(), _t = new THREE.Vector3();
+  function cast(origin, dir, far) {
+    const list = opts.getColliders ? opts.getColliders() : null;
+    if (!list || !list.length || !(far > 0)) return null;
+    rc.set(origin, dir);
+    rc.near = 0; rc.far = far;
+    const hits = rc.intersectObjects(list, false);
+    for (const h of hits) if (h.distance > 0.002) return h;
+    return null;
+  }
+  function worldNormal(hit, fallback) {
+    _n.copy(hit.face
+      ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld)
+      : fallback);
+    if (_n.lengthSq() < 1e-8) _n.copy(fallback);
+    _n.normalize();
+    return _n;
+  }
+  // Resolve one horizontal+vertical movement delta against architecture (smooth slide).
+  function resolveMove(delta, dt = 0.016) {
+    if (!enabled) return delta;
+    const pos = camera.position;
+    const dl = delta.length();
+    if (dl < 1e-7) return delta;
+    if (phasing) {
+      // Phasing: keep flying until the 0.28 m capsule clears into open space, then re-arm.
+      _d.copy(delta).normalize();
+      const clear = cast(pos, _d, R + 0.10);
+      if (!clear) { phasing = false; blockedT = 0; vBlockedT = 0; hideHud(); }
+      return delta;
+    }
+    const move = delta.clone();
+    colliding = false;
+    // ---- horizontal component (wall slide) ----
+    const hx = move.x, hz = move.z;
+    const hl = Math.hypot(hx, hz);
+    if (hl > 1e-6) {
+      _d.set(hx / hl, 0, hz / hl);
+      const far = hl + R + 0.02;
+      _o.copy(pos);
+      const hit = cast(_o, _d, far);
+      if (hit) {
+        colliding = true;
+        lastHit = { name: hit.object.name || '?', dist: +hit.distance.toFixed(3) };   // Wave 12 debug
+        const n = worldNormal(hit, _t.copy(_d).negate()).clone();
+        if (n.dot(_d) > 0) n.negate();
+        const allowed = Math.max(0, Math.min(hl, hit.distance - R - 0.015));
+        // tangential slide along the wall face (re-cast once for corner smoothing)
+        _t.set(hx - _d.x * hl, 0, hz - _d.z * hl);          // tangential part of horiz motion
+        const tl = _t.length();
+        let tx = 0, tz = 0;
+        if (tl > 1e-6) {
+          _t.multiplyScalar(1 / tl);
+          const h2 = cast(_o, _t, tl + R + 0.02);
+          const tAllowed = h2 ? Math.max(0, Math.min(tl, h2.distance - R - 0.015)) : tl;
+          tx = _t.x * tAllowed; tz = _t.z * tAllowed;
+        }
+        move.x = _d.x * allowed + tx;
+        move.z = _d.z * allowed + tz;
+        const travel = Math.hypot(move.x, move.z);
+        blockedT = travel < 0.25 * hl ? blockedT + dt : Math.max(0, blockedT - dt * 1.5);
+        if (blockedT >= BREAKTHROUGH_S) {
+          phasing = true; blockedT = 0;
+          showHud(1, 'Phasing through wall…');
+          setTimeout(hideHud, 450);
+        } else if (blockedT > 0.12) {
+          showHud(blockedT / BREAKTHROUGH_S, 'Hold to pass through wall...');
+        } else if (!phasing) hideHud();
+      } else {
+        blockedT = Math.max(0, blockedT - dt * 1.5);
+        if (!phasing) hideHud();
+      }
+    }
+    // ---- vertical component (slab/ceiling/floor clamp) ----
+    if (Math.abs(move.y) > 1e-6) {
+      const up = move.y > 0;
+      _d.set(0, up ? 1 : -1, 0);
+      const far = Math.abs(move.y) + R + 0.02;
+      _o.copy(pos);
+      const hit = cast(_o, _d, far);
+      if (hit) {
+        colliding = true;
+        vBlockedT += dt;
+        const clamped = Math.max(0, Math.min(Math.abs(move.y), hit.distance - R - 0.02));
+        move.y = (up ? 1 : -1) * clamped;
+        if (vBlockedT >= BREAKTHROUGH_S) { phasing = true; vBlockedT = 0; blockedT = 0; }
+      } else vBlockedT = Math.max(0, vBlockedT - dt * 1.5);
+    }
+    return move;
+  }
+  // Pure vertical elevation move (right-drag / ▲▼ buttons) with the same tolerance.
+  function tryVertical(dy, dt = 0.016) {
+    return resolveMove(new THREE.Vector3(0, dy, 0), dt);
+  }
+  return {
+    get enabled() { return enabled; },
+    setEnabled(v) { enabled = !!v; if (!enabled) { phasing = false; blockedT = 0; vBlockedT = 0; hideHud(); } },
+    resolveMove, tryVertical,
+    getCollisionState: () => ({
+      enabled, phasing, colliding,
+      lastHit: lastHit || null,
+      capsuleRadius: R,
+      breakthroughProgress: +Math.min(1, Math.max(blockedT, vBlockedT) / BREAKTHROUGH_S).toFixed(3),
+      breakthroughSeconds: BREAKTHROUGH_S,
+    }),
+    dispose() { hideHud(); hud.remove(); },
+  };
+}
+
+// ---------------------------------------------------------------- Wave 12 Addendum 5 · Dynamic view-angle cutaway
+// In 'floor3' All-Floor Cutaway ONLY, the camera-facing facade(s) cut away while the opposite
+// back walls stay SOLID to frame all 3 stacked floors. Buckets are classified ONCE after the
+// GLBs load (name regex + building-frame bbox face check); only the 4-bit cut mask mutates
+// .visible (zero GC, <0.05 ms/frame). 'full' mode NEVER cuts anything.
+const CUT_EXCLUDE_RE = /^(window_pane_glass_[1-4]|window_pane_stage_[1-2]|arch_pane_(pearl|east)_\d+|window_pane_(pearl|east)_\d+)$/;
+const CUT_BUCKETS = {
+  west: [/^wall_brick_f\d_west$/, /^kr_wall_west/, /^wall_west/, /^stairwell_lining_west/, /^wc_wall_west/, /^parapet_w/, /^cornice_w/, /^sl_wall_west/, /^mc_wall_west/],
+  east: [/^wall_brick_f\d_east$/, /^sg_/, /^fe_/, /^f3_arch_east_/, /^ea_arch_/, /^wall_glass/, /^wall_east/, /^sl_wall_east/, /^mc_wall_east/],
+  south: [/^wall_brick_f\d_south$/, /^storefront_/, /^f2_win_/, /^f3_arch_pearl_/, /^wall_south/, /^kr_wall_south/, /^sl_wall_south/, /^se_bay_curb$/],
+  north: [/^wall_brick_f\d_north$/, /^na_/, /^wall_stage/, /^wall_north_outer/, /^rear_tower_f\d$/, /^annex_ne_brick$/],
+};
+export function makeViewAngleCutaway(roots) {
+  const buckets = { west: [], east: [], south: [], north: [] };
+  let classified = false;
+  const bb = new THREE.Box3(), ctr = new THREE.Vector3();
+  function classify() {
+    if (classified) return;
+    classified = true;
+    for (const root of roots) {
+      if (!root) continue;
+      root.updateWorldMatrix(true, true);          // fresh matrices before bbox face checks
+      root.traverse((o) => {
+        if (!o.isMesh) return;
+        const n = o.name || '';
+        if (!n || CUT_EXCLUDE_RE.test(n)) return;
+        // Building-frame centre (roots sit at identity inside exteriorRoot / scene):
+        // West = most-negative X, East = most-positive X, South = most-positive Z, North = negative Z.
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        bb.copy(o.geometry.boundingBox);
+        // local bbox is in the mesh's parent frame; use world matrix relative to root frame
+        o.updateWorldMatrix(true, false);
+        bb.applyMatrix4(o.matrixWorld);
+        bb.getCenter(ctr);
+        // World (viewer) -> Building frame, exact inverse of bldgToViewer:
+        //   xb = 0.888 - z_world   ·   zb = x_world - 7.0
+        const xb = 0.888 - ctr.z, zb = ctr.x - 7.0;
+        for (const [side, res] of Object.entries(CUT_BUCKETS)) {
+          if (!res.some((re) => re.test(n))) continue;
+          // Face-check gate: only bucket meshes that actually lie on that facade band.
+          let ok = false;
+          if (side === 'west') ok = xb < -3.0;
+          else if (side === 'east') ok = xb > 3.0;
+          else if (side === 'south') ok = zb > 4.0;
+          else ok = zb < -4.0;
+          if (ok) buckets[side].push(o);
+        }
+      });
+    }
+  }
+  let lastMask = -1, lastMode = null;
+  const state = { mode: null, cutWest: false, cutEast: false, cutSouth: false, cutNorth: false };
+  function update(camera, mode) {
+    classify();
+    state.mode = mode;
+    // Building-frame camera position (exact inverse of bldgToViewer):
+    const xb = 0.888 - camera.position.z;
+    const zb = camera.position.x - 7.0;
+    const cutW = xb < -3.0, cutE = xb > 3.0, cutS = zb > 4.0, cutN = zb < -4.0;
+    state.cutWest = cutW; state.cutEast = cutE; state.cutSouth = cutS; state.cutNorth = cutN;
+    const active = mode === 'floor3';
+    const mask = active ? (cutW ? 1 : 0) | (cutE ? 2 : 0) | (cutS ? 4 : 0) | (cutN ? 8 : 0) : 0;
+    if (mask === lastMask && mode === lastMode) return;   // zero-GC fast path
+    lastMask = mask; lastMode = mode;
+    const apply = (side, hide) => { for (const m of buckets[side]) m.visible = !hide; };
+    apply('west', active && cutW);
+    apply('east', active && cutE);
+    apply('south', active && cutS);
+    apply('north', active && cutN);
+  }
+  return {
+    update,
+    getState: () => ({ ...state }),
+    bucketCounts: () => ({ west: buckets.west.length, east: buckets.east.length, south: buckets.south.length, north: buckets.north.length }),
   };
 }
 
@@ -405,18 +733,21 @@ export function makeShellCeilingToggle(shellRoot) {
 }
 
 // ---------------------------------------------------------------- exterior group control
-export function setExteriorGroups(exteriorScene, vis, westCut = true) {
+// Wave 12 Addendum 5: the hardcoded westCut boolean is DELETED — in 'full' mode (hero landing,
+// ENTIRE Scroll Walk tour, West Ground Pallets finale/preset!) ALL FOUR exterior brick walls,
+// parapet, cornice & roof stay 100% SOLID. Camera-angle facade cuts happen ONLY in the
+// 'floor3' All-Floor Cutaway via makeViewAngleCutaway() below.
+export function setExteriorGroups(exteriorScene, vis) {
   if (!exteriorScene) return;
   const set = (name, v) => { const n = exteriorScene.getObjectByName(name); if (n) n.visible = v; };
   set('floor1_exterior', vis.f1);
   set('floor2_exterior', vis.f2);
   set('floor3_exterior', vis.f3);
   set('roof', vis.roof);
-  // West cutaway removes BOTH west brick walls + pediment so ZERO brick crosses Row 1
-  // of the 4-Row Exterior Staging Yard at Y_shell=0.
-  set('wall_brick_f3_west', westCut);
-  set('wall_brick_f2_west', westCut);
-  set('brick_parapet_pediment', westCut);
+  // Wave 12 A5: NEVER rip off wall_brick_f*_west / parapet — every facade stays solid.
+  set('wall_brick_f3_west', true);
+  set('wall_brick_f2_west', true);
+  set('brick_parapet_pediment', true);
   // Hide double-height F2+F3 spanning elements cleanly when Floor 3 is sliced off (Floor 2 Cutaway)
   exteriorScene.traverse((o) => {
     if (/^(sg_|na_arch_|brick_divider_pier$|ne_corner_trim$|tower_bridge_f2$)/.test(o.name || '')) {

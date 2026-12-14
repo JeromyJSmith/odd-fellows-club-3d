@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { attachGhostFly, applyCalmControls } from './building_shared.js';
+import { attachGhostFly, applyCalmControls, attachLookInput, rotateFreeGaze, createWallCollision } from './building_shared.js';
 
 const q = new URLSearchParams(location.search);
 const MODE = window.__VIEWER_MODE__ || 'webgl';
@@ -56,14 +56,56 @@ renderer.toneMappingExposure = 1.18;
 $('#app').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.05, 200);   // wide-angle photo match
+// Wave 12 P4: 76° default lens for the standalone Billiards Lounge viewer.
+const camera = new THREE.PerspectiveCamera(76, innerWidth / innerHeight, 0.05, 200);
 const controls = new OrbitControls(camera, renderer.domElement);
 // Job 503B P0: hard polar clamp + calm damped controls — NEVER dives below floor / flips.
 camera.up.set(0, 1, 0);
 applyCalmControls(controls, camera);
+// Wave 12 Addendum 10a: wheel owns smooth dolly-along-gaze through collision (no dolly wall).
+controls.enableZoom = false;
+let billSpeed = 7;
+renderer.domElement.addEventListener('wheel', (ev) => {
+  ev.preventDefault();
+  const g = new THREE.Vector3();
+  camera.getWorldDirection(g);
+  const step = (-THREE.MathUtils.clamp(ev.deltaY, -120, 120)) * (1.8 / 100) * (billSpeed / 7);
+  const d = g.multiplyScalar(step);
+  const horiz = billCol && billCol.enabled
+    ? billCol.resolveMove(new THREE.Vector3(d.x, 0, d.z), 0.016)
+    : new THREE.Vector3(d.x, 0, d.z);
+  const vert = billCol ? billCol.tryVertical(d.y, 0.016) : new THREE.Vector3(0, d.y, 0);
+  camera.position.add(horiz).add(vert);
+  controls.target.add(horiz).add(vert);
+}, { passive: false });
 // Ghost-fly WASD stays available behind its explicit toggle; the uncapped scroll
 // teleport was removed from attachGhostFly (wheel = pure OrbitControls zoom now).
-const ghostFly = attachGhostFly(camera, controls, renderer.domElement, { defaultOn: true });
+// Wave 12 Lane B: shared look rig + architectural wall collision mirrored from the main viewer.
+let billCol = null;
+const ghostFly = attachGhostFly(camera, controls, renderer.domElement, {
+  defaultOn: true,
+  resolveMove: (d, dt) => (billCol && billCol.enabled ? billCol.resolveMove(d, dt) : d),
+});
+billCol = createWallCollision(camera, controls, {
+  getColliders: () => {
+    const list = [];
+    roomRoot?.traverse((o) => { if (o.isMesh && o.geometry?.attributes?.position) list.push(o); });
+    return list;
+  },
+  capsuleRadius: 0.28,
+});
+const billLook = attachLookInput(renderer.domElement, {});
+function billLookPump(dt) {
+  const ptr = billLook.consume();
+  const arw = billLook.arrowDelta(dt);
+  const dYaw = ptr.yaw + arw.yaw, dPitch = ptr.pitch + arw.pitch;
+  if (dYaw || dPitch) rotateFreeGaze(camera, controls, dYaw, dPitch);
+  let vert = ptr.vert;
+  if (vert) {
+    const mv = billCol ? billCol.tryVertical(vert, dt) : new THREE.Vector3(0, vert, 0);
+    if (mv.y) { camera.position.y += mv.y; controls.target.y += mv.y; }
+  }
+}
 $('#tg-ghostfly')?.addEventListener('click', () => {
   const on = !ghostFly.enabled;
   ghostFly.setEnabled(on);
@@ -71,7 +113,8 @@ $('#tg-ghostfly')?.addEventListener('click', () => {
   $('#tg-ghostfly').textContent = on ? 'Ghost Fly: ON' : 'Ghost Fly: OFF';
 });
 document.querySelectorAll('[data-flyspeed]').forEach((b) => b.addEventListener('click', () => {
-  ghostFly.setSpeed(+b.dataset.flyspeed);
+  billSpeed = +b.dataset.flyspeed;
+  ghostFly.setSpeed(billSpeed);
   document.querySelectorAll('[data-flyspeed]').forEach((x) => x.classList.toggle('on', x === b));
 }));
 
@@ -444,6 +487,7 @@ addEventListener('resize', () => {
     const dt = Math.min(0.1, now - (ghostLastT || now));
     ghostLastT = now;
     ghostFly.update(dt);
+    billLookPump(dt);
     controls.update();
     renderer.render(scene, camera);
     if (!firstFrameDone) { firstFrameDone = true; maybeReady(); }
