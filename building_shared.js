@@ -19,17 +19,20 @@ export const BILLIARDS_NEST = { pos: [0.0, 4.30, 11.355], scale: [1.0, 1.0, 1.0]
 // Floor 3 South Upper Pool/Dining Room slot (GLB pending t2g per unified_building_1to1.json
 // "dining_south": null — recorded here + in calibration for future alignment runs).
 export const BILLIARDS_UPPER_NEST = { pos: [0.0, 8.15, 11.355], scale: [1.0, 1.0, 1.0], rotY: 0 };
-// Designer-frame inverse transform: maps Building-frame SHELL_POS (2.435, 4.30, -7.00) → Shell (0,0,0)
-// with 0.000 m error (exact inverse of SHELL_POS=[2.435,4.30,-7.00], SHELL_ROT_Y=-π/2).
-// Job 503 P0: SHELL_POS.x 2.42 -> 2.435 so the Grand Hall East wall flush-mates within <=2 mm
-// of the exterior brick inner face (7.480) — ZERO double-shell gap.
-export const UNIFIED_INVERSE = { pos: [7.0, -4.3, 2.435], rotY: Math.PI / 2 };
+// Designer-frame inverse transform: maps Building-frame SHELL_POS (0.888, 4.30, -7.00) → Shell (0,0,0)
+// with 0.000 m error (exact inverse of SHELL_POS=[0.888,4.30,-7.00], SHELL_ROT_Y=-π/2).
+// Job 806 Wave 8B: W=13.18 m widened Grand Hall + West locker corridor re-seated the shell;
+// SHELL_POS.x 2.435 -> 0.888 keeps the East stained-glass wall flush-mating the brick inner face.
+export const UNIFIED_INVERSE = { pos: [7.0, -4.3, 0.888], rotY: Math.PI / 2 };
 
 // ---------------------------------------------------------------- Wave 5 interiors (Job 503)
 // Nested inside exteriorRoot at [0,0,0] rotY=0 scale=[1,1,1]; skipped gracefully while t2g builds.
 export const WRAP_STAIRCASE_REL = 'models/interiors/wrap_staircase.glb';
 export const FLOOR2_BATHS_REL = 'models/interiors/floor2_west_bathrooms.glb';
 export const FLOOR3_KITCHEN_REL = 'models/interiors/floor3_west_kitchen_rooms.glb';
+// Job 806 Wave 8B: floor-to-ceiling antique wooden lockers + ~1.07 m West corridor
+// (X = -7.02 → -5.95) running South→North to the NW Elevator Tower door.
+export const WEST_LOCKER_CORRIDOR_REL = 'models/interiors/west_locker_corridor.glb';
 
 export const MODES = ['full', 'floor3', 'floor2', 'xray'];
 
@@ -53,6 +56,8 @@ export function roomsVis(mode) {
     skyLounge: mode !== 'floor2',
     f3Kitchen: mode !== 'floor2',
     f2Baths: mode === 'floor2' || mode === 'xray' || mode === 'full',
+    // Job 806: West locker corridor reads in EVERY cutaway (full/floor2/floor3/xray).
+    westCorridor: ['full', 'floor2', 'floor3', 'xray'].includes(mode),
     staircase: true,
     hideCeilings: mode !== 'full',
     xray: mode === 'xray',

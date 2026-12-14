@@ -171,10 +171,13 @@ const NESTED = [
   // [key, rel path under project root, position, rotY]
   ['billiards', 'models/billiards/billiards_room.glb', [0, 4.30, 11.355], 0],
   ['skyLounge', 'models/sky_lounge/sky_lounge.glb', [0, 8.15, 8.185], 0],
-  ['shell', 'models/main_lodge_hall/shell.glb', [2.435, 4.30, -7.00], -Math.PI / 2],
+  // Job 806 Wave 8B: widened W=13.18 m Grand Hall re-seated at x=0.888 (exact inverse of
+  // UNIFIED_INVERSE pos [7.0, -4.3, 0.888]); West locker corridor joins every variant.
+  ['shell', 'models/main_lodge_hall/shell.glb', [0.888, 4.30, -7.00], -Math.PI / 2],
   ['staircase', 'models/interiors/wrap_staircase.glb', [0, 0, 0], 0],
   ['baths', 'models/interiors/floor2_west_bathrooms.glb', [0, 0, 0], 0],
   ['kitchen', 'models/interiors/floor3_west_kitchen_rooms.glb', [0, 0, 0], 0],
+  ['westCorridor', 'models/interiors/west_locker_corridor.glb', [0, 0, 0], 0],
 ];
 
 // Inner-pane duplicates already glazed by the exterior shell — hidden by default.
@@ -316,7 +319,9 @@ export async function loadImaginariumBuilding(scene, opts = {}) {
 
   // --- parallel loads --------------------------------------------------------
   const jobs = [loader.loadAsync(modelUrl('models/exterior/odd_fellows_exterior.glb'))];
-  for (const [, rel] of NESTED) jobs.push(loader.loadAsync(modelUrl(rel)));
+  // Graceful skip: a not-yet-shipped nested GLB (e.g. t2g Job 804 west_locker_corridor)
+  // resolves to null instead of rejecting the whole scene.
+  for (const [, rel] of NESTED) jobs.push(loader.loadAsync(modelUrl(rel)).catch(() => null));
   const results = await Promise.all(jobs);
 
   const exterior = results[0].scene;
@@ -325,13 +330,27 @@ export async function loadImaginariumBuilding(scene, opts = {}) {
 
   const parts = {};
   NESTED.forEach(([key, , pos, rotY], i) => {
-    const g = results[i + 1].scene;
+    const gltf = results[i + 1];
+    if (!gltf) return;                              // pending t2g asset — skip cleanly
+    const g = gltf.scene;
     g.name = key;
     g.position.fromArray(pos);
     g.rotation.y = rotY;
     root.add(g);
     parts[key] = g;
   });
+
+  // Job 806: smooth sweeping plaster cove — preserve smooth normals, never flat facets.
+  const coveNode = parts.shell?.getObjectByName('ceiling_cove');
+  if (coveNode && !coveNode.userData.smoothed) {
+    coveNode.userData.smoothed = true;
+    coveNode.traverse((o) => {
+      if (!o.isMesh) return;
+      if (o.geometry && !o.geometry.attributes.normal) o.geometry.computeVertexNormals();
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) if (m) { m.flatShading = false; m.needsUpdate = true; }
+    });
+  }
 
   // --- recentre: building footprint centered on origin, sidewalk at Y=0 ------
   const box = new THREE.Box3().setFromObject(root);
@@ -496,8 +515,9 @@ export async function loadImaginariumBuilding(scene, opts = {}) {
       if (thin === 'z') art.rotation.y = ctr.z > 0 ? 0 : Math.PI;
       else if (thin === 'x') art.rotation.y = ctr.x > 0 ? Math.PI / 2 : -Math.PI / 2;
       art.position.copy(ctr);
-      if (thin === 'z') art.position.z += ctr.z > 0 ? 0.03 : -0.03;
-      if (thin === 'x') art.position.x += ctr.x > 0 ? 0.03 : -0.03;
+      // Job 806: flush 8 mm proud of the frame face (viewer parity), dynamically fitted.
+      if (thin === 'z') art.position.z += 0.008 * (ctr.z > 0 ? 1 : -1);
+      if (thin === 'x') art.position.x += 0.008 * (ctr.x > 0 ? 1 : -1);
       root.add(art);
     }
   } catch { /* banner optional */ }

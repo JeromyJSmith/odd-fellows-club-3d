@@ -42,6 +42,7 @@
     "./models/furniture/volumetric_cam_ring.glb",
     "./models/interiors/floor2_west_bathrooms.glb",
     "./models/interiors/floor3_west_kitchen_rooms.glb",
+    "./models/interiors/west_locker_corridor.glb",
     "./models/interiors/wrap_staircase.glb",
     "./models/main_lodge_hall/shell.glb",
     "./models/sky_lounge/sky_lounge.glb"

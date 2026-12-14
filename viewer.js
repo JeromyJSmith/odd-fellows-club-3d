@@ -9,7 +9,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
   MODES, EXTERIOR_REL, BILLIARDS_REL, BILLIARDS_NEST, SKY_LOUNGE_REL, SKY_LOUNGE_NEST, UNIFIED_INVERSE,
-  WRAP_STAIRCASE_REL, FLOOR2_BATHS_REL, FLOOR3_KITCHEN_REL, hideDuplicateGlazing, DUP_GLAZING_SHELL_RE,
+  WRAP_STAIRCASE_REL, FLOOR2_BATHS_REL, FLOOR3_KITCHEN_REL, WEST_LOCKER_CORRIDOR_REL,
+  hideDuplicateGlazing, DUP_GLAZING_SHELL_RE,
   exteriorVis, roomsVis, setExteriorGroups, makeXRayController, makeShellCeilingToggle,
   applyBilliardsFinishes, applySkyLoungeFinishes, attachGhostFly, applyCalmControls, loadGLB, loadTex as loadTexShared, texURL,
 } from './building_shared.js';
@@ -231,7 +232,9 @@ const PRESETS = [
   { name: 'North Sundance Calendar', key: 'north_calendar', pos: [6.0, 10.5, 14.0], tgt: [-22.5, 9.5, 2.4], ceil: null },
   // ---- Job 703: Jero critique cameras (great-hall height / stepped cove visibility)
   { name: 'Jero Critique Cutaway', key: 'jero_critique_cutaway', pos: [12.0, 17.5, 29.0], tgt: [2.5, 4.5, -1.5], fov: 46, ceil: null, mode: 'floor3' },
-  { name: 'Great Hall Cove Interior', key: 'great_hall_cove_interior', pos: [5.8, 3.6, 2.8], tgt: [-3.5, 3.4, -1.8], fov: 74, ceil: null, mode: 'full' },
+  // Job 806: frames the FULL 43.3 ft width + smooth plaster cove + recessed balcony +
+  // pleated curtain + stained glass + 0.22 m checkered tiles.
+  { name: 'Great Hall Cove Interior', key: 'great_hall_cove_interior', pos: [5.8, 3.6, 4.2], tgt: [-3.5, 3.4, -2.0], fov: 74, ceil: null, mode: 'full' },
 ];
 function applyPreset(i) {
   const p = PRESETS[i];
@@ -415,12 +418,21 @@ function applyShellTextures() {
     panes.push(o);
   });
   paneMeshes = panes.length ? panes : null;
-  // 2) lodge banner plane inside banner_frame, facing +Z into the room
+  // 2) lodge banner plane INSIDE banner_frame's world bbox — Job 806: dynamically fitted
+  // (no hardcoded Z=-4.725) so it sits 100% flush on the widened W=13.18 m wall.
   if (TEX.banner) {
     const bm = new THREE.MeshStandardMaterial({ map: TEX.banner, roughness: 0.85 });
     const bp = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 1.32), bm);
     bm.side = THREE.DoubleSide;
-    bp.position.set(0, 3.40, -4.725);
+    const frame = modelRoot && modelRoot.getObjectByName('banner_frame');
+    if (frame) {
+      frame.updateWorldMatrix(true, false);
+      const fb = new THREE.Box3().setFromObject(frame);
+      const fc = fb.getCenter(new THREE.Vector3());
+      bp.position.set(fc.x, fc.y, fc.z + 0.008);   // flush toward +Z (room-facing)
+    } else {
+      bp.position.set(0, 3.40, -4.725);            // graceful fallback
+    }
     bp.name = 'lodge_banner_plane';
     bannerPlane = bp;
     scene.add(bp);
@@ -452,7 +464,7 @@ const BUILDING_STATS = { exterior_loaded: false, shell_nested: false, billiards_
   wrap_staircase_nested: false, f2_baths_nested: false, f3_kitchen_nested: false, mode: 'floor3', errors: [] };
 window.__VIEWER_BUILDING__ = BUILDING_STATS;
 let unifiedBuildingGroup = null, exteriorRoot = null, billiardsRoot = null, skyLoungeRoot = null;
-let wrapStaircaseRoot = null, floor2BathsRoot = null, floor3KitchenRoot = null;
+let wrapStaircaseRoot = null, floor2BathsRoot = null, floor3KitchenRoot = null, westCorridorRoot = null;
 let billiardsApi = null, skyLoungeApi = null, xrayCtlExt = null;
 let currentMode = 'floor3', daylightOn = false, camKey = null;
 let bannerPlane = null;
@@ -473,9 +485,24 @@ function applyDaylight(on) {
   scene.background = new THREE.Color(on ? 0xd8e9fb : MOODS[currentMood].bg);
 }
 
+// Job 806: the 1899 plaster cove is a SMOOTH sweeping surface — never ribbed flat facets.
+// Preserve existing smooth normals; only compute them when the GLB ships without any.
+function ensureSmoothCove(cove) {
+  if (!cove || cove.userData.smoothed) return;
+  cove.userData.smoothed = true;
+  cove.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = o.geometry;
+    if (g && !g.attributes.normal) g.computeVertexNormals();
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) if (m) { m.flatShading = false; m.needsUpdate = true; }
+  });
+}
+
 function updateCeilingPolicy() {
   const rv = roomsVis(currentMode);
   if (modelRoot) {
+    ensureSmoothCove(modelRoot.getObjectByName('ceiling_cove'));
     makeShellCeilingToggle(modelRoot)(rv.hideCeilings);
     // Job 703: floor cutaways hide ceiling_flat + ALL fixtures but KEEP the layered/stepped
     // octagonal ceiling_cove visible so it reads flush up to the exterior roofline. Top-Down
@@ -486,7 +513,7 @@ function updateCeilingPolicy() {
       const flat = modelRoot.getObjectByName('ceiling_flat');
       if (flat) flat.visible = false;
       const cove = modelRoot.getObjectByName('ceiling_cove');
-      if (cove) cove.visible = camKey !== 'top_down';
+      if (cove) { cove.visible = camKey !== 'top_down'; ensureSmoothCove(cove); }
       modelRoot.traverse((o) => { if (/(^|\/)fixture/i.test(o.name || '')) o.visible = false; });
     }
   }
@@ -896,8 +923,11 @@ async function loadUnifiedBuilding() {
       [[-4.0, 2.4, 0], [4.0, 2.4, 0]]);                                     // F2 west bathrooms warm light
     floor3KitchenRoot = await mountWave5(FLOOR3_KITCHEN_REL, 'floor3_west_kitchen_nested', 'f3_kitchen_nested',
       [[-5.0, 2.6, 0], [0, 2.6, 2.5], [5.0, 2.6, 0], [0, 2.6, -2.5]]);      // kitchen / nooks warm light
-    // EXACT inverse of SHELL_POS=[2.435,4.30,-7.00] / SHELL_ROT_Y=-π/2:
-    // building-frame (2.435, 4.30, -7.00) → Shell (0,0,0) with 0.000 m error.
+    // Job 806 Wave 8B: West locker corridor + recessed balcony stair door.
+    westCorridorRoot = await mountWave5(WEST_LOCKER_CORRIDOR_REL, 'west_locker_corridor_nested', 'west_corridor_nested',
+      [[-6.5, 2.6, 0], [-6.5, 2.6, 5.0], [-6.5, 2.6, -5.0]]);               // corridor warm wash
+    // EXACT inverse of SHELL_POS=[0.888,4.30,-7.00] / SHELL_ROT_Y=-π/2 (Job 806 widened hall):
+    // building-frame (0.888, 4.30, -7.00) → Shell (0,0,0) with 0.000 m error.
     unifiedBuildingGroup.position.set(...UNIFIED_INVERSE.pos);
     unifiedBuildingGroup.rotation.y = UNIFIED_INVERSE.rotY;
     scene.add(unifiedBuildingGroup);
@@ -905,7 +935,7 @@ async function loadUnifiedBuilding() {
     await applyExteriorPBR(exteriorRoot);
     exteriorRoot.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
     unifiedBuildingGroup.updateWorldMatrix(true, true);
-    const probe = new THREE.Vector3(2.435, 4.30, -7.0).applyMatrix4(unifiedBuildingGroup.matrixWorld);
+    const probe = new THREE.Vector3(0.888, 4.30, -7.0).applyMatrix4(unifiedBuildingGroup.matrixWorld);
     BUILDING_STATS.transform_error_m = +probe.length().toFixed(4);
     // Job 503 P0 QA: world-space bbox of the ACTUAL building masonry (exteriorRoot only —
     // street context planes excluded) so verify_viewer.mjs can assert ZERO pallet intersection.
@@ -951,6 +981,7 @@ function applyMode(mode) {
   if (wrapStaircaseRoot) wrapStaircaseRoot.visible = rv.staircase;   // staircase solid in every cutaway
   if (floor2BathsRoot) floor2BathsRoot.visible = rv.f2Baths;         // floor3 hides F2 Baths
   if (floor3KitchenRoot) floor3KitchenRoot.visible = rv.f3Kitchen;   // floor2 hides F3 Kitchen/Rooms
+  if (westCorridorRoot) westCorridorRoot.visible = rv.westCorridor;  // Job 806: solid in full/floor2/floor3/xray
   // Job 503 P0: Floor 3 cutaway slices the tall brick collar cleanly level with the interior
   // walls — hide pediment crest/dentils/finials, IOOF plaque frame & classical cornice.
   exteriorRoot?.traverse((o) => {
@@ -1158,16 +1189,22 @@ async function loadCatalog() {
   } catch { /* keep embedded fallback */ }
 }
 
+// Job 806 Wave 8B: widened Grand Hall doors — exact parity with scripts/qc_clearance.py
+// (A_X=7.628, B_Z=6.310).
 const DOORS = [
-  { id: 'door_rear_glass', x: 7.63, z: -2.53 },
-  { id: 'door_rear_exit', x: 6.86, z: 3.97 },
-  { id: 'door_stage_exit', x: -6.88, z: 4.00 },
-  { id: 'door_stage_low', x: -6.88, z: -4.00 },
+  { id: 'door_rear_glass', x: 7.63, z: -2.53, label: 'Rear Door' },
+  { id: 'door_sw_exit', x: 6.88, z: 5.54, label: 'SW Exit' },
+  { id: 'door_nw_elevator', x: -6.88, z: 5.54, label: 'NW Elevator Vestibule' },
+  { id: 'door_ne_stage', x: -6.88, z: -5.54, label: 'NE Stage Door' },
 ];
 const ADA_R = 1.22;                 // 48" ADA clearance radius
-const DAIS = { x0: -7.55, x1: -5.11, z0: -3.20, z1: 3.20, y: 0.457 };
-const OPEN = { x0: -7.03, x1: 7.03, z0: -4.14, z1: 4.14 };   // inside step-up line
-const OUT = { x0: -7.88, x1: 7.88, z0: -4.99, z1: 4.99 };    // outer wall line
+// Widened-hall clearance constants mirroring qc_clearance.py (B_Z 4.738 -> 6.310):
+const CLEAR_FLOOR = { x0: -5.05, x1: 6.65, z0: -5.32, z1: 5.32 };
+const STEP_GLASS = { z0: -6.28, z1: -5.36 };
+const STEP_BALCONY = { z0: 5.36, z1: 6.28 };
+const DAIS = { x0: -7.55, x1: -5.11, z0: -4.10, z1: 4.10, y: 0.457 };
+const OPEN = { x0: -7.03, x1: 7.03, z0: -5.36, z1: 5.36 };   // inside step-up line
+const OUT = { x0: -7.88, x1: 7.88, z0: -6.56, z1: 6.56 };    // outer wall line
 // YARD_LINE (items beyond this Z live on the West Ground Pallets) is defined with the pallets.
 
 const furnitureRoot = new THREE.Group();
@@ -2704,10 +2741,10 @@ const WALK = [
   [14.7, 1.52, 2.75, 11.0, 1.5, 4.6, 76],       // smoothly back through doorway (nudged off exact dup point)
   [9.4, 1.52, 5.2, 8.0, 1.5, 4.35, 76],         // back on the landing — bear slightly LEFT
   [8.0, 1.52, 4.35, 5.8, 1.5, 2.4, 76],
-  [5.8, 1.52, 2.4, 2.0, 1.6, 0.6, 76],          // Great Hall rear chamfer doorway (x_v=7.135, z_v=3.975) IN
-  [2.0, 1.52, 0.6, -2.0, 2.0, -0.6, 76],
-  [-1.2, 1.52, 0.2, -3.5, 2.0, -1.5, 76],       // stage dais level — begin slow ceiling pan UP
-  [-1.6, 1.52, 0.0, -3.5, 8.5, -2.0, 76],       // look-target at the ~30 ft stepped coved roof crown
+  [6.9, 1.52, 5.5, 4.5, 1.6, 2.5, 76],          // Job 806: SW Exit / NW vestibule doorway IN (x_v=6.9, z_v=5.5)
+  [2.0, 1.52, 0.0, -2.0, 2.4, -1.0, 76],        // smoothly into hall center
+  [-1.2, 1.52, -0.5, -3.5, 8.5, -2.0, 76],      // pan UP the smooth 30 ft plaster cove
+  [-1.2, 1.52, -0.5, -3.5, 9.5, -2.0, 76],      // hold the cove crown before backing out
   [5.5, 1.52, 2.6, 8.8, 1.5, 5.4, 76],          // smoothly back out of the Grand Hall
   [8.8, 1.52, 5.4, 10.0, 2.6, 7.6, 76],
   [9.0, 2.65, 7.6, 11.6, 4.25, 9.2, 76],        // Turn LEFT & climb UP stairs F2 -> F3
