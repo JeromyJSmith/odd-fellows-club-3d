@@ -51,7 +51,7 @@ export function exteriorVis(mode) {
 // X-Ray keeps ALL rooms + staircase SOLID inside translucent brick.
 export function roomsVis(mode) {
   return {
-    shell: mode !== 'floor2',
+    shell: true,                      // Wave 9 P0-5: Grand Hall sits on Floor 2 — ALWAYS visible in floor2 too!
     billiards: mode !== 'floor3',
     skyLounge: mode !== 'floor2',
     f3Kitchen: mode !== 'floor2',

@@ -72,7 +72,7 @@
 
 <script type="module">
 import * as THREE from 'three';
-import { photoUrl, mountStyleSwitcher, initLenisGsap } from '../shared/showcase_core.js';
+import { photoUrl, loadImaginariumBuilding, mountStyleSwitcher, initLenisGsap } from '../shared/showcase_core.js';
 
 // ---------------------------------------------------------------------------
 // Veloce Privé-inspired dark luxury editorial screening gallery (MIT clean rework).
@@ -104,15 +104,15 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 stage.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0B0A09);
-scene.fog = new THREE.Fog(0x0B0A09, 14, 46);
-const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 200);
+scene.background = new THREE.Color(0x141218);
+scene.fog = new THREE.Fog(0x141218, 28, 120);
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 240);
 
-// --- materials ---------------------------------------------------------------
-const wallMat = new THREE.MeshStandardMaterial({ color: 0x141210, roughness: 0.92, metalness: 0.05 });
-const floorMat = new THREE.MeshStandardMaterial({ color: 0x0e0d0b, roughness: 0.32, metalness: 0.55 });
-const frameMat = new THREE.MeshStandardMaterial({ color: 0x2a2214, roughness: 0.35, metalness: 0.85, emissive: 0xC9A227, emissiveIntensity: 0.12 });
-const glowMat = new THREE.MeshBasicMaterial({ color: 0xC9A227, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false });
+// --- materials (Wave 9 P0-8: warm architectural museum lighting, ZERO 70% black void!) ---
+const wallMat = new THREE.MeshStandardMaterial({ color: 0x26211c, roughness: 0.88, metalness: 0.06 });
+const floorMat = new THREE.MeshStandardMaterial({ color: 0x1c1814, roughness: 0.34, metalness: 0.42 });
+const frameMat = new THREE.MeshStandardMaterial({ color: 0x3b2d18, roughness: 0.32, metalness: 0.82, emissive: 0xC9A227, emissiveIntensity: 0.18 });
+const glowMat = new THREE.MeshBasicMaterial({ color: 0xC9A227, transparent: true, opacity: 0.20, blending: THREE.AdditiveBlending, depthWrite: false });
 
 const manager = new THREE.LoadingManager();
 let loadedAll = false;
@@ -162,50 +162,57 @@ function drawProjection(tSec) {
   projTex.needsUpdate = true;
 }
 
-// --- corridor + rooms ----------------------------------------------------------
+// --- Wave 9 P0-8: illuminated 3D venue diorama visible behind editorial gallery cards! ---
+const venueBackdrop = new THREE.Group();
+venueBackdrop.position.set(SPACING * 2, -0.5, -24);
+venueBackdrop.rotation.y = -0.35;
+scene.add(venueBackdrop);
+loadImaginariumBuilding(venueBackdrop, { renderer, mood: 'dusk', shadows: false }).then((bldg) => {
+  // Keep dusk atmosphere & warm golden architectural fill so the 3D venue glows behind every room card
+  scene.background = new THREE.Color(0x141218);
+  scene.fog = new THREE.Fog(0x141218, 28, 120);
+  if (bldg?.lights?.sun) bldg.lights.sun.intensity = 2.8;
+  if (bldg?.lights?.hemi) bldg.lights.hemi.intensity = 1.6;
+}).catch(() => {});
+
+// --- open architectural gallery pavilion (open sightlines to the lit 3D Odd Fellows venue behind!) ---
 const hallLen = SPACING * (ROOMS.length - 1) + 56;   // + projection chamber past Room V
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(hallLen, 30), floorMat);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(hallLen, 36), floorMat);
 floor.rotation.x = -Math.PI / 2; floor.position.x = SPACING * (ROOMS.length - 1) / 2; scene.add(floor);
-const ceil = new THREE.Mesh(new THREE.PlaneGeometry(hallLen, 30), wallMat);
-ceil.rotation.x = Math.PI / 2; ceil.position.set(floor.position.x, 7.4, 0); scene.add(ceil);
 
 const frames = [];
 ROOMS.forEach((room, i) => {
   const x = i * SPACING;
-  // back wall + partition fins so each room reads as its own chamber
-  const wall = new THREE.Mesh(new THREE.BoxGeometry(SPACING - 6, 7.4, 0.4), wallMat);
-  wall.position.set(x, 3.7, -3.2); scene.add(wall);
-  for (const side of [-1, 1]) {
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.4, 7.4, 10), wallMat);
-    fin.position.set(x + side * (SPACING / 2 - 3), 3.7, 1.6); scene.add(fin);
-  }
+  // Architectural pedestal & slim gallery pylon (open backdrop so illuminated 3D venue fills right half of frame!)
+  const pylon = new THREE.Mesh(new THREE.BoxGeometry(8.2, 6.2, 0.28), wallMat);
+  pylon.position.set(x - 1.6, 3.1, -3.2); scene.add(pylon);
 
   // hero frame — real curated venue photograph
-  const fw = 7.2, fh = 4.4;
-  const border = new THREE.Mesh(new THREE.BoxGeometry(fw + 0.5, fh + 0.5, 0.16), frameMat);
-  border.position.set(x, 3.1, -2.92); scene.add(border);
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(fw + 1.6, fh + 1.6), glowMat);
-  glow.position.set(x, 3.1, -3.05); scene.add(glow);
+  const fw = 7.4, fh = 4.6;
+  const border = new THREE.Mesh(new THREE.BoxGeometry(fw + 0.45, fh + 0.45, 0.16), frameMat);
+  border.position.set(x - 1.6, 3.2, -2.96); scene.add(border);
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(fw + 1.4, fh + 1.4), glowMat);
+  glow.position.set(x - 1.6, 3.2, -3.05); scene.add(glow);
   const photo = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh), new THREE.MeshBasicMaterial({ map: photoTex(room.photo), toneMapped: false }));
-  photo.position.set(x, 3.1, -2.82); scene.add(photo);
+  photo.position.set(x - 1.6, 3.2, -2.86); scene.add(photo);
   frames.push({ glow, photo, x });
 
-  // secondary smaller frame
+  // secondary companion card on the right when present
   if (room.extra) {
-    const b2 = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.4, 0.14), frameMat);
-    b2.position.set(x + fw / 2 + 2.6, 2.9, -2.92); scene.add(b2);
-    const p2 = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 3.1), new THREE.MeshBasicMaterial({ map: photoTex(room.extra), toneMapped: false }));
-    p2.position.set(x + fw / 2 + 2.6, 2.9, -2.82); scene.add(p2);
+    const b2 = new THREE.Mesh(new THREE.BoxGeometry(3.1, 3.8, 0.14), frameMat);
+    b2.position.set(x + 4.4, 2.9, -2.96); scene.add(b2);
+    const p2 = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 3.5), new THREE.MeshBasicMaterial({ map: photoTex(room.extra), toneMapped: false }));
+    p2.position.set(x + 4.4, 2.9, -2.86); scene.add(p2);
   }
 
-  // picture light + room wash
-  const spot = new THREE.SpotLight(0xffe6b0, 220, 22, 0.62, 0.55, 1.6);
-  spot.position.set(x, 6.6, 2.6); spot.target.position.set(x, 3.0, -2.9);
+  // picture light + warm architectural wash
+  const spot = new THREE.SpotLight(0xffe6b0, 260, 28, 0.72, 0.55, 1.5);
+  spot.position.set(x - 1.2, 6.8, 3.0); spot.target.position.set(x - 1.2, 3.0, -2.9);
   scene.add(spot, spot.target);
-  const wash = new THREE.PointLight(0xC9A227, 14, 16, 2);
-  wash.position.set(x, 1.2, 1.5); scene.add(wash);
+  const wash = new THREE.PointLight(0xC9A227, 24, 24, 1.6);
+  wash.position.set(x + 2.0, 2.2, 2.0); scene.add(wash);
 });
-scene.add(new THREE.AmbientLight(0x1a1712, 2.2));
+scene.add(new THREE.AmbientLight(0x3a3228, 2.6));
 
 // Job 801: animated Sundance screening / live-improv projection wall — final chamber.
 {
@@ -285,10 +292,12 @@ const clock = new THREE.Clock();
 function frame() {
   const dt = clock.getDelta();
   f += (fTarget - f) * Math.min(1, dt * 4.2);
-  // Job 801: dolly spans all five photo rooms AND parks centred on the projection wall
+  // Job 801 + Wave 9: dolly tracks the five editorial photo rooms with the lit 3D Odd Fellows landmark parallaxing behind!
   const x = (f / (ROOMS.length - 1)) * (SPACING * (ROOMS.length - 1) + 15);
-  camera.position.set(x, 1.75 + Math.sin(clock.elapsedTime * 0.4) * 0.05, 7.4);
-  camera.lookAt(x + (fTarget - f) * 2.0, 2.9, -2.9);
+  venueBackdrop.position.x = x + 6.5;
+  venueBackdrop.rotation.y = -0.55 + f * 0.16;
+  camera.position.set(x, 2.1 + Math.sin(clock.elapsedTime * 0.4) * 0.05, 8.2);
+  camera.lookAt(x + 0.6 + (fTarget - f) * 1.6, 3.2, -3.5);
   const pulse = 0.13 + Math.sin(clock.elapsedTime * 1.7) * 0.05;
   frames.forEach((fr, i) => { fr.glow.material.opacity = pulse + (Math.abs(i - f) < 0.5 ? 0.10 : 0); });
   dust.position.y = Math.sin(clock.elapsedTime * 0.3) * 0.12;

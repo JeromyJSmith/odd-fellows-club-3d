@@ -97,12 +97,17 @@ function loadTex(name, { srgb = true, repeat = null } = {}) {
   return t;
 }
 
-// Glossy sky-blue glazing shared by every glass surface.
-function makeGlassMaterial() {
-  return new THREE.MeshPhysicalMaterial({
-    color: 0x9fc8e8, metalness: 0.1, roughness: 0.08,
-    transmission: 0.55, thickness: 0.05, transparent: true, opacity: 0.85,
-    envMapIntensity: 1.2, side: THREE.DoubleSide,
+// Wave 9 P1-3: Realistic architectural glazing (ZERO neon-blue emissive foil!)
+function makeGlassMaterial(isGround = false) {
+  return new THREE.MeshStandardMaterial({
+    color: isGround ? 0x16202a : 0x3b4d5e,
+    emissive: 0x000000, emissiveIntensity: 0.0,
+    metalness: isGround ? 0.22 : 0.15,
+    roughness: 0.06,
+    transparent: true,
+    opacity: isGround ? 0.56 : 0.34,
+    depthWrite: false,
+    side: THREE.DoubleSide,
   });
 }
 
@@ -112,52 +117,75 @@ const MAT_RULES = [
   { re: /crest/i, kind: 'crest' },
   { re: /cornice|frieze|dentil/i, kind: 'cornice' },
   { re: /blade_sign_panel/i, kind: 'bladeSign' },
-  { re: /fascia|sign_strip/i, kind: 'fascia' },
-  { re: /brick|parapet|pier|pilaster|annex_ne_brick|belt_course|water_table|stone_/i, kind: 'brick' },
+  { re: /se_corner_fascia_return|ne_bay_fascia/i, kind: 'creamFascia' },
+  { re: /storefront_fascia|sign_strip/i, kind: 'fascia' },
+  { re: /voussoir|oculus_key|belt_course|water_table|sill_band|lintel_band|plaque_frame|finial/i, kind: 'sandstone' },
+  { re: /brick|parapet|pier|pilaster|annex_ne_brick|oculus_frame|stone_/i, kind: 'brick' },
   { re: /stained|sg_glass/i, kind: 'stained' },
   { re: /step_up|checker/i, kind: 'checker' },
-  { re: /floor|hardwood|oak|walnut/i, kind: 'hardwood' },
+  { re: /floor_main/i, kind: 'grandHallFloor' },
+  { re: /floor|hardwood|oak/i, kind: 'hardwood' },
+  { re: /storefront_pane|storefront_return|vestibule_splay_glass|vestibule_splay_transom|entrance_door_glass|entrance_transom|f1e_win_glass|oculus_glass|annex_ne_window/i, kind: 'glassGround' },
   { re: /glass|window|pane|glazing|transom/i, kind: 'glass' },
 ];
 
-let _stainedIdx = 0;
-function recipeMaterial(kind) {
+function recipeMaterial(kind, stainedName = null) {
   switch (kind) {
     case 'brick':
       return new THREE.MeshStandardMaterial({
         map: loadTex(TEX.brick.map), bumpMap: loadTex(TEX.brick.bump, { srgb: false }),
-        bumpScale: 0.6, roughness: 0.92, metalness: 0.0,
+        bumpScale: 0.035, roughness: 0.86, metalness: 0.02,
+      });
+    case 'sandstone':
+      return new THREE.MeshStandardMaterial({
+        map: loadTex('ext_sandstone_albedo.png'), bumpMap: loadTex('ext_sandstone_bump.png', { srgb: false }),
+        color: 0xc98a70, bumpScale: 0.055, roughness: 0.86, metalness: 0.02,
+      });
+    case 'cornice':
+      // Jero Addendum #1: matte warm-cream painted tin/stone cornice (ZERO glossy/chrome look!)
+      return new THREE.MeshStandardMaterial({
+        map: loadTex(TEX.cornice.map), bumpMap: loadTex(TEX.cornice.bump, { srgb: false }),
+        color: 0xf4eee0, bumpScale: 0.04, roughness: 0.78, metalness: 0.04,
+      });
+    case 'creamFascia':
+      return new THREE.MeshStandardMaterial({
+        color: 0xd6ceb9, roughness: 0.64, metalness: 0.03,
       });
     case 'plaque':
     case 'crest':
-    case 'cornice':
     case 'fascia':
     case 'bladeSign': {
       const t = TEX[kind === 'bladeSign' ? 'bladeSign' : kind];
       return new THREE.MeshStandardMaterial({
         map: loadTex(t.map),
         bumpMap: t.bump ? loadTex(t.bump, { srgb: false }) : null,
-        bumpScale: t.bump ? 0.4 : 0, roughness: 0.7, metalness: 0.05,
+        bumpScale: t.bump ? 0.04 : 0, roughness: 0.72, metalness: 0.04,
       });
     }
     case 'stained': {
-      const name = TEX.stained[_stainedIdx++ % TEX.stained.length];
-      // Job 801: single-wall glazing glows vividly from BOTH sides (DoubleSide + emissiveMap).
+      const name = stainedName || TEX.stained[0];
       return new THREE.MeshStandardMaterial({
-        map: loadTex(name), emissive: 0xffffff, emissiveIntensity: 0.65,
-        emissiveMap: loadTex(name), roughness: 0.4, side: THREE.DoubleSide,
+        map: loadTex(name), emissive: 0xffffff, emissiveIntensity: 0.72,
+        emissiveMap: loadTex(name), roughness: 0.35, side: THREE.DoubleSide,
       });
     }
     case 'checker':
       return new THREE.MeshStandardMaterial({
-        map: loadTex(TEX.checker, { repeat: [4, 4] }), roughness: 0.35, metalness: 0.05,
+        map: loadTex(TEX.checker, { repeat: [4, 4] }), roughness: 0.50, metalness: 0.04,
+      });
+    case 'grandHallFloor':
+      // Jero Addendum #3: warmer honey-amber oak floor matching 81880413
+      return new THREE.MeshStandardMaterial({
+        map: loadTex(TEX.hardwood, { repeat: [6, 6] }), color: 0xd8a26a, roughness: 0.48, metalness: 0.02,
       });
     case 'hardwood':
       return new THREE.MeshStandardMaterial({
-        map: loadTex(TEX.hardwood, { repeat: [6, 6] }), roughness: 0.45, metalness: 0.0,
+        map: loadTex(TEX.hardwood, { repeat: [6, 6] }), roughness: 0.44, metalness: 0.02,
       });
+    case 'glassGround':
+      return makeGlassMaterial(true);
     case 'glass':
-      return makeGlassMaterial();
+      return makeGlassMaterial(false);
     default:
       return null;
   }
@@ -180,11 +208,8 @@ const NESTED = [
   ['westCorridor', 'models/interiors/west_locker_corridor.glb', [0, 0, 0], 0],
 ];
 
-// Inner-pane duplicates already glazed by the exterior shell — hidden by default.
-// Job 801: full duplicate-glazing kill list (shell window_pane_glass/stage + nested room
-// arch/window panes) so the SINGLE monumental sg_glass_1..4 set serves BOTH sides.
+// Wave 9 P0-8: NEVER hide chamfer_(rear|stage)_glass — those are SOLID plaster corner walls!
 const DEFAULT_HIDE_INNER_PANES = [
-  /^chamfer_(rear|stage)_glass$/i,
   /^borrowed_window_glass$/i,
   /^(window_pane_glass_[1-4]|window_pane_stage_[1-2]|arch_pane_(pearl|east)_\d+|window_pane_(pearl|east)_\d+)$/,
 ];
@@ -352,12 +377,9 @@ export async function loadImaginariumBuilding(scene, opts = {}) {
     });
   }
 
-  // --- recentre: building footprint centered on origin, sidewalk at Y=0 ------
-  const box = new THREE.Box3().setFromObject(root);
-  const center = box.getCenter(new THREE.Vector3());
-  root.position.x -= center.x;
-  root.position.z -= center.z;
-  root.position.y -= box.min.y; // sidewalk plane -> Y=0
+  // --- Wave 9 P0-8: center strictly on main 1899 structural footprint X[-7.93,+7.93], Z[-15.405,+15.405], Y=0 sidewalk!
+  // (NEVER shift -3.36 m in Z because of the North alley NW elevator tower!)
+  root.position.set(0, 0, 0);
 
   // --- clipping (section cut) --------------------------------------------------
   const clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
@@ -370,6 +392,7 @@ export async function loadImaginariumBuilding(scene, opts = {}) {
   // --- photo-forensic PBR pass + duplicate-pane hiding -----------------------
   const hideRe = opts.hideInnerPanes === false ? [] : DEFAULT_HIDE_INNER_PANES;
   const texturedMats = [];
+  const sgCollected = [];
   const applyForensics = (obj, isExterior) => {
     obj.traverse((n) => {
       if (!n.isMesh) return;
@@ -377,32 +400,59 @@ export async function loadImaginariumBuilding(scene, opts = {}) {
       if (!isExterior && hideRe.some((re) => re.test(nm))) { n.visible = false; return; }
       if (opts.textures === false || !n.material) return;
       const srcName = n.material.name || nm;
-      // Job 801 room-tone overrides BEFORE the generic rules:
-      // Billiards deep oxblood bands + muted olive-sage bands (cream picture rails untouched),
-      // Sky Lounge warm honey-oak floor.
       if (/^wall_.*band_|_band_wall/i.test(nm) && /billiards/i.test(obj.name || '')) {
-        n.material = new THREE.MeshStandardMaterial({ color: 0x521d1d, roughness: 0.82, metalness: 0.02 });
+        n.material = new THREE.MeshStandardMaterial({ color: 0x521d1d, roughness: 0.78, metalness: 0.02 });
         n.material.name = nm + '_oxblood';
         if (opts.renderer) n.material.clippingPlanes = clipPlanes;
         return;
       }
       if (/sage_band/i.test(nm)) {
-        n.material = new THREE.MeshStandardMaterial({ color: 0x56634b, roughness: 0.85, metalness: 0.02 });
+        n.material = new THREE.MeshStandardMaterial({ color: 0x56634b, roughness: 0.82, metalness: 0.02 });
         n.material.name = nm + '_sage';
         if (opts.renderer) n.material.clippingPlanes = clipPlanes;
         return;
       }
+      if (/^banner_frame$/i.test(nm)) {
+        n.material = new THREE.MeshStandardMaterial({ color: 0x3a2416, roughness: 0.52, metalness: 0.04 });
+        if (opts.renderer) n.material.clippingPlanes = clipPlanes;
+        return;
+      }
+      if (isExterior && /^sg_glass_\d+$/i.test(nm)) {
+        sgCollected.push(n);
+        return;
+      }
       for (const rule of MAT_RULES) {
-        if (rule.re.test(srcName)) {
-          // Job 801 photo-forensic UVs — Sculta GLBs ship no uv attribute!
-          if (rule.kind === 'brick') boxProjectUV(n, 2.0, 2.0);
-          else if (rule.kind === 'plaque' || rule.kind === 'crest' || rule.kind === 'cornice' || rule.kind === 'fascia' || rule.kind === 'bladeSign') autoPlanarUV(n);
-          else if (rule.kind === 'stained') planarUVBox(n, 2, 1);   // u <- Z, v <- Y (east facade)
-          else if (rule.kind === 'checker') boxProjectUV(n, 1.76, 1.76);  // crisp 0.22 m squares
-          else if (rule.kind === 'hardwood' && /floor_main|floor_oak|hardwood/i.test(nm)) worldXZUV(n, 2.0);
+        if (rule.re.test(nm) || rule.re.test(srcName)) {
+          if (rule.kind === 'brick') boxProjectUV(n, 2.4, 2.4);
+          else if (rule.kind === 'sandstone') boxProjectUV(n, 1.2, 1.2);
+          else if (rule.kind === 'cornice') {
+            // Wave 9 P0-8: vertical-dominant cornice UV matching viewer.js (ZERO top-down black/chrome smear!)
+            let g = n.geometry;
+            if (g.index) g = n.geometry = g.toNonIndexed();
+            const pos = g.attributes.position;
+            const uv = new Float32Array(pos.count * 2);
+            const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+            const ab = new THREE.Vector3(), ac = new THREE.Vector3(), nv = new THREE.Vector3();
+            for (let t = 0; t + 2 < pos.count; t += 3) {
+              a.fromBufferAttribute(pos, t); b.fromBufferAttribute(pos, t + 1); c.fromBufferAttribute(pos, t + 2);
+              ab.subVectors(b, a); ac.subVectors(c, a); nv.crossVectors(ab, ac).normalize();
+              const ax = Math.abs(nv.x), az = Math.abs(nv.z);
+              for (let k = t; k < t + 3; k++) {
+                const uCoord = ax >= az ? pos.getZ(k) : pos.getX(k);
+                uv[k * 2] = uCoord / 2.4;
+                uv[k * 2 + 1] = THREE.MathUtils.clamp((pos.getY(k) - 12.40) / 1.25, 0, 1);
+              }
+            }
+            g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+          } else if (rule.kind === 'fascia') {
+            boxProjectUV(n, 2.4, 1.25);
+          } else if (rule.kind === 'plaque' || rule.kind === 'crest' || rule.kind === 'bladeSign') {
+            autoPlanarUV(n);
+          } else if (rule.kind === 'checker') boxProjectUV(n, 1.76, 1.76);
+          else if ((rule.kind === 'hardwood' || rule.kind === 'grandHallFloor') && /floor_main|floor_oak|hardwood/i.test(nm)) worldXZUV(n, 2.0);
           const mat = recipeMaterial(rule.kind);
           if (mat) {
-            if (rule.kind === 'hardwood' && /floor_oak|sky/i.test(nm)) mat.color = new THREE.Color(0xf5d4a6); // honey-oak
+            if (rule.kind === 'hardwood' && /floor_oak/i.test(nm)) mat.color = new THREE.Color(0xf0cfa0);
             mat.name = srcName + '_forensic';
             if (opts.renderer) mat.clippingPlanes = clipPlanes;
             n.material = mat;
@@ -415,6 +465,68 @@ export async function loadImaginariumBuilding(scene, opts = {}) {
   };
   applyForensics(exterior, true);
   for (const key of Object.keys(parts)) applyForensics(parts[key], false);
+
+  // Wave 9 P0-7: Map exterior stained glass STRICTLY by world Z order (North -11.55 -> 1 Eye ... South -2.45 -> 4 Palm)
+  sgCollected.sort((a, b) => {
+    a.geometry.computeBoundingBox(); b.geometry.computeBoundingBox();
+    return ((a.geometry.boundingBox.min.z + a.geometry.boundingBox.max.z) * 0.5)
+         - ((b.geometry.boundingBox.min.z + b.geometry.boundingBox.max.z) * 0.5);
+  });
+  sgCollected.forEach((sg, i) => {
+    planarUVBox(sg, 2, 1);
+    const mat = recipeMaterial('stained', TEX.stained[i % TEX.stained.length]);
+    if (opts.renderer) mat.clippingPlanes = clipPlanes;
+    sg.material = mat;
+    texturedMats.push(mat);
+  });
+
+  // Warm recessed balcony alcove lights in Grand Hall (3 open bays)
+  if (parts.shell) {
+    for (const bx of [-3.6, 0.0, 3.6]) {
+      const pl = new THREE.PointLight(0xffdca8, 12, 10, 1.6);
+      pl.position.set(bx, 5.45, 7.15);
+      parts.shell.add(pl);
+    }
+  }
+  // Billiards flush IOOF window seal + Champs plaque
+  if (parts.billiards) {
+    const pane2 = parts.billiards.getObjectByName('window_pane_pearl_2');
+    if (pane2) {
+      pane2.geometry.computeBoundingBox();
+      const c = pane2.geometry.boundingBox.getCenter(new THREE.Vector3());
+      const badge = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.64, 0.64),
+        new THREE.MeshBasicMaterial({ map: loadTex('billiards_ioof_seal.png'), transparent: true, side: THREE.DoubleSide, depthWrite: false })
+      );
+      badge.position.set(c.x - 0.65, c.y - 0.55, c.z - 0.07);
+      parts.billiards.add(badge);
+    }
+    const plaque = parts.billiards.getObjectByName('champs_plaque');
+    if (plaque) {
+      plaque.geometry.computeBoundingBox();
+      const pb = plaque.geometry.boundingBox;
+      const pc = pb.getCenter(new THREE.Vector3());
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.04, 0.23), new THREE.MeshBasicMaterial({ map: loadTex('billiards_champs_sign.png') }));
+      sign.position.set(pc.x, pc.y, pb.max.z + 0.008);
+      parts.billiards.add(sign);
+    }
+  }
+  // Sky Lounge flush mountain painting & Odd Fellows poster
+  if (parts.skyLounge) {
+    for (const [objName, texName] of [['painting_mountain', 'sky_lounge_mountain_art.png'], ['odd_fellows_poster', 'sky_lounge_poster.png']]) {
+      const obj = parts.skyLounge.getObjectByName(objName);
+      if (!obj) continue;
+      obj.geometry.computeBoundingBox();
+      const bb = obj.geometry.boundingBox;
+      const c = bb.getCenter(new THREE.Vector3());
+      const art = new THREE.Mesh(
+        new THREE.PlaneGeometry(Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z), bb.max.y - bb.min.y),
+        new THREE.MeshBasicMaterial({ map: loadTex(texName), side: THREE.DoubleSide })
+      );
+      art.position.set(c.x, c.y, bb.max.z + 0.008);
+      parts.skyLounge.add(art);
+    }
+  }
 
   // --- floor groups for explode / section ------------------------------------
   const groups = { f1: null, f2: null, f3: null, roof: null };

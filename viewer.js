@@ -202,6 +202,11 @@ function setWireframe(on) {
   });
 }
 
+// Wave 9 P0-4: Single source of truth Building-world -> Viewer-world transform
+// Exact inverse of SHELL_POS=[0.888, 4.30, -7.00], SHELL_ROT_Y=-π/2:
+//   x_v = z_bldg + 7.00, y_v = y_bldg - 4.30, z_v = 0.888 - x_bldg
+const bldgToViewer = (xb, yb, zb) => [+(zb + 7.0).toFixed(3), +(yb - 4.3).toFixed(3), +(0.888 - xb).toFixed(3)];
+
 const PRESETS = [
   // Iso Cutaway frames BOTH the full building AND the entire grounded West Ground Pallet field (Job 503 P0).
   { name: 'Iso Cutaway', key: 'iso_cutaway', pos: [24.0, 22.0, 46.0], tgt: [6.0, -1.0, 16.0], ceil: true },
@@ -213,23 +218,23 @@ const PRESETS = [
   { name: 'Top-Down Plan', key: 'top_down', pos: [6.0, 56.0, 15.0], tgt: [6.0, -1.0, 15.0], ceil: true },
   // Job 809: tight Floor 2 Middle-Core plan — Grand Hall + West Locker Corridor + Front Stairs +
   // drinking fountain + 2 bathrooms + tiny East anteroom w/ dresser + dual Pool Hall doors.
-  { name: 'Floor 2 Core Plan', key: 'floor2_core_plan', pos: [9.0, 30.0, 4.0], tgt: [9.0, 0.0, 4.0], ceil: true, mode: 'floor2' },
-  // ---- Wave 4 hero cameras for the unified 1899 building (+3.75 m Y shift: UNIFIED_INVERSE.pos.y=-4.30)
-  { name: 'Pearl St Facade', key: 'pearl_front', pos: [41.0, 2.5, 2.42], tgt: [22.0, 2.9, 2.42], ceil: null },
-  { name: 'Pearl & 16th Corner', key: 'se_corner', pos: [36.5, 6.2, -20.08], tgt: [9.0, 2.5, 2.42], ceil: null },
-  { name: 'Floor 2 Billiards', key: 'billiards', pos: [29.0, 7.9, -19.58], tgt: [18.3, 1.3, 2.42], ceil: null },
-  { name: 'Billiards Photo Angle', key: 'billiards_photo', pos: [17.0, 1.75, 8.42], tgt: [18.9, 1.15, -2.08], ceil: null },
-  { name: 'Dollhouse Iso', key: 'dollhouse', pos: [35.0, 14.2, -24.58], tgt: [9.0, 2.5, 1.92], ceil: null },
-  { name: '16th St Full Facade', key: 'east_16th', pos: [7.0, 2.9, -34.58], tgt: [7.0, 2.3, -5.28], ceil: null },
-  { name: 'North Alley', key: 'north_alley', pos: [-26.0, 0.15, 0.02], tgt: [-8.2, -0.55, 0.02], ceil: null },
-  { name: '16th St Stained Glass', key: 'east_north_sg', pos: [0.5, 2.5, -26.08], tgt: [0.5, 2.3, -5.28], ceil: null },
-  { name: 'NE Corner & Alley Tower', key: 'ne_alley', pos: [-25.0, 2.5, -18.08], tgt: [-7.0, 2.2, 2.92], ceil: null },
-  { name: 'Sky Lounge Interior', key: 'sky_lounge_photo', pos: [13.4, 5.5, 0.0], tgt: [20.2, 5.2, 8.9], ceil: null },
-  { name: 'Pearl St Storefront', key: 'pearl_storefront', pos: [32.4, -2.45, 5.42], tgt: [21.0, -2.55, 2.42], ceil: null },
-  { name: 'Pediment & IO 1899 OF', key: 'pediment_closeup', pos: [29.6, 9.4, 3.82], tgt: [22.4, 10.32, 2.42], ceil: null },
-  // ---- Wave 5 (Job 503) 1-click Building View buttons for the new nested interiors
-  { name: 'F3 Kitchen & West Nooks', key: 'f3_kitchen_west_nooks', pos: [15.5, 6.4, 13.5], tgt: [4.0, 4.6, 1.5], ceil: null },
-  { name: 'Wrap Staircase & F2 Baths', key: 'wrap_staircase_f2_baths', pos: [15.0, 2.9, 13.0], tgt: [4.0, 1.2, 1.0], ceil: null },
+  { name: 'Floor 2 Core Plan', key: 'floor2_core_plan', pos: [9.0, 32.0, 2.0], tgt: [9.0, 0.0, 2.0], ceil: true, mode: 'floor2' },
+  // ---- Wave 9 unified bldgToViewer() hero cameras (ZERO stale 2.435 drift!)
+  { name: 'Pearl St Facade', key: 'pearl_front', pos: bldgToViewer(0.0, 6.8, 34.0), tgt: bldgToViewer(0.0, 7.2, 15.0), ceil: null },
+  { name: 'Pearl & 16th Corner', key: 'se_corner', pos: bldgToViewer(20.5, 10.5, 29.5), tgt: bldgToViewer(0.0, 6.8, 2.0), ceil: null },
+  { name: 'Floor 2 Billiards', key: 'billiards', pos: bldgToViewer(20.0, 12.2, 22.0), tgt: bldgToViewer(0.0, 5.6, 11.3), ceil: null },
+  { name: 'Billiards Photo Angle', key: 'billiards_photo', pos: bldgToViewer(-6.2, 6.05, 10.0), tgt: bldgToViewer(4.5, 5.45, 11.9), ceil: null },
+  { name: 'Dollhouse Iso', key: 'dollhouse', pos: bldgToViewer(25.0, 18.5, 28.0), tgt: bldgToViewer(0.0, 6.8, 2.0), ceil: null },
+  { name: '16th St Full Facade', key: 'east_16th', pos: bldgToViewer(36.0, 7.2, 0.0), tgt: bldgToViewer(7.5, 6.6, 0.0), ceil: null },
+  { name: 'North Alley', key: 'north_alley', pos: bldgToViewer(3.5, 9.5, -39.0), tgt: bldgToViewer(-1.0, 7.8, -15.4), ceil: null },
+  { name: '16th St Stained Glass', key: 'east_north_sg', pos: bldgToViewer(27.0, 6.8, -6.5), tgt: bldgToViewer(7.5, 6.6, -6.5), ceil: null },
+  { name: 'NE Corner & Alley Tower', key: 'ne_alley', pos: bldgToViewer(19.0, 7.2, -32.0), tgt: bldgToViewer(-2.0, 6.8, -14.0), ceil: null },
+  { name: 'Sky Lounge Interior', key: 'sky_lounge_photo', pos: bldgToViewer(5.8, 9.75, 4.2), tgt: bldgToViewer(1.8, 9.45, 13.5), ceil: null, mode: 'full' },
+  { name: 'Pearl St Storefront', key: 'pearl_storefront', pos: bldgToViewer(-3.0, 1.85, 25.4), tgt: bldgToViewer(0.0, 1.75, 14.0), ceil: null },
+  { name: 'Pediment & IO 1899 OF', key: 'pediment_closeup', pos: bldgToViewer(-1.4, 13.7, 22.6), tgt: bldgToViewer(0.0, 14.62, 15.4), ceil: null },
+  // ---- Wave 5 / Wave 9 unobstructed cutaway views for nested interiors
+  { name: 'F3 Kitchen & West Nooks', key: 'f3_kitchen_west_nooks', pos: bldgToViewer(-12.5, 15.5, 14.5), tgt: bldgToViewer(-2.5, 9.2, 10.5), ceil: null, mode: 'floor3' },
+  { name: 'Wrap Staircase & F2 Baths', key: 'wrap_staircase_f2_baths', pos: bldgToViewer(-13.5, 14.2, 11.5), tgt: bldgToViewer(-1.0, 5.4, 4.2), ceil: null, mode: 'floor2' },
   // ---- Wave 5 QA cameras: West Ground Pallet field + Giant North Sundance Calendar wall
   { name: 'West Pallets Overview', key: 'west_pallets', pos: [6.0, 18.0, 42.0], tgt: [6.0, -4.1, 23.5], ceil: null },
   { name: 'North Sundance Calendar', key: 'north_calendar', pos: [6.0, 10.5, 14.0], tgt: [-22.5, 9.5, 2.4], ceil: null },
@@ -421,14 +426,20 @@ function applyShellTextures() {
     panes.push(o);
   });
   paneMeshes = panes.length ? panes : null;
-  // 2) lodge banner plane INSIDE banner_frame's world bbox — Job 806: dynamically fitted
-  // (no hardcoded Z=-4.725) so it sits 100% flush on the widened W=13.18 m wall.
+  // 2) lodge banner plane INSIDE banner_frame's world bbox — Wave 9: brightened silk banner + dark walnut frame
   if (TEX.banner) {
-    const bm = new THREE.MeshStandardMaterial({ map: TEX.banner, roughness: 0.85 });
-    const bp = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 1.32), bm);
-    bm.side = THREE.DoubleSide;
+    const bm = new THREE.MeshStandardMaterial({
+      map: TEX.banner, emissiveMap: TEX.banner, emissive: new THREE.Color(0xffffff),
+      emissiveIntensity: 0.26, roughness: 0.72, side: THREE.DoubleSide,
+    });
+    const bp = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 1.34), bm);
     const frame = modelRoot && modelRoot.getObjectByName('banner_frame');
     if (frame) {
+      frame.traverse((m) => {
+        if (m.isMesh && m.material) {
+          m.material = new THREE.MeshStandardMaterial({ color: 0x3a2416, roughness: 0.52, metalness: 0.04 });
+        }
+      });
       frame.updateWorldMatrix(true, false);
       const fb = new THREE.Box3().setFromObject(frame);
       const fc = fb.getCenter(new THREE.Vector3());
@@ -440,16 +451,27 @@ function applyShellTextures() {
     bannerPlane = bp;
     scene.add(bp);
   }
-  // 3) hardwood floor: world XZ UVs @ 2.0 m repeat; checkered step-ups @ 0.61 m
+  // Wave 9: Warm recessed balcony alcove point lights (3 open dark-walnut bays per 9da8fc33 / c79df896)
+  if (!modelRoot.getObjectByName('balcony_alcove_lights')) {
+    const bg = new THREE.Group();
+    bg.name = 'balcony_alcove_lights';
+    for (const bx of [-3.6, 0.0, 3.6]) {
+      const pl = new THREE.PointLight(0xffdca8, 14, 10, 1.6);
+      pl.position.set(bx, 5.45, 7.15);             // inside recessed alcove (+Z shell = -Y sculta)
+      bg.add(pl);
+    }
+    modelRoot.add(bg);
+  }
+  // 3) hardwood floor: warm honey-amber oak (Jero Addendum #3 matching 81880413) + aged burgundy/cream 0.22 m checker
   modelRoot.traverse((o) => {
     if (/^floor_main/i.test(o.name || '') && TEX.floor) {
-      o.material = texturedMat(TEX.floor, { roughness: 0.5 });
+      o.material = texturedMat(TEX.floor, { roughness: 0.48, extra: { color: new THREE.Color(0xd8a26a) } });
       worldXZUV(o, 2.0);
     }
     if (/^step_up_/i.test(o.name || '') && TEX.tile) {
       TEX.tile.wrapS = TEX.tile.wrapT = THREE.RepeatWrapping;
       TEX.tile.needsUpdate = true;
-      o.material = texturedMat(TEX.tile, { roughness: 0.45 });
+      o.material = texturedMat(TEX.tile, { roughness: 0.52 });
       // Clean Machine fix: 8x8 tile sheet @ 1.76 m repeat => razor-sharp 0.22 m x 0.22 m square tiles
       // on both tops & risers (RepeatWrapping prevents ClampToEdge candy-stripes).
       boxProjectUV(o, 1.76);
@@ -470,6 +492,7 @@ let unifiedBuildingGroup = null, exteriorRoot = null, billiardsRoot = null, skyL
 let wrapStaircaseRoot = null, floor2BathsRoot = null, floor3KitchenRoot = null, westCorridorRoot = null;
 let billiardsApi = null, skyLoungeApi = null, xrayCtlExt = null;
 let currentMode = 'floor3', daylightOn = false, camKey = null;
+let railTau = 0, railTauTarget = 0, railPlaying = false;
 let bannerPlane = null;
 // Lodge banner shows in every mode where Grand Hall shell is visible; G5 floor arcs stay Floor-3 only.
 function syncOverlayVisibility() {
@@ -511,13 +534,24 @@ function updateCeilingPolicy() {
     // octagonal ceiling_cove visible so it reads flush up to the exterior roofline. Top-Down
     // hides the cove too so the dance-floor plan stays unobstructed.
     if (rv.hideCeilings) {
+      const hideCove = camKey === 'top_down' || currentMode === 'floor2';
       const grp = modelRoot.getObjectByName('ceiling');
-      if (grp) grp.visible = camKey !== 'top_down';
+      if (grp) grp.visible = !hideCove;
       const flat = modelRoot.getObjectByName('ceiling_flat');
       if (flat) flat.visible = false;
       const cove = modelRoot.getObjectByName('ceiling_cove');
-      if (cove) { cove.visible = camKey !== 'top_down'; ensureSmoothCove(cove); }
+      if (cove) { cove.visible = !hideCove; ensureSmoothCove(cove); }
       modelRoot.traverse((o) => { if (/(^|\/)fixture/i.test(o.name || '')) o.visible = false; });
+      // In Floor 2 cutaway, also hide the 3rd-floor-level recessed balcony gallery/alcove so Floor 2 reads clearly
+      for (const bname of ['balcony_gallery', 'balc_alcove']) {
+        const bn = modelRoot.getObjectByName(bname);
+        if (bn) bn.visible = currentMode !== 'floor2';
+      }
+    } else {
+      for (const bname of ['balcony_gallery', 'balc_alcove']) {
+        const bn = modelRoot.getObjectByName(bname);
+        if (bn) bn.visible = true;
+      }
     }
   }
   if (billiardsApi) {
@@ -528,9 +562,10 @@ function updateCeilingPolicy() {
     skyLoungeApi.setCeilingHidden(rv.hideCeilings);
   }
   // Job 503B fix: Wave-5 nested interiors also drop their ceilings in cutaway modes so the
-  // Floor-3 Catering Kitchen & Green Rooms / F2 Baths read cleanly from Top-Down.
+  // Floor-3 Catering Kitchen & Green Rooms / F2 Baths / West Corridor read cleanly from Top-Down.
   floor3KitchenRoot?.traverse((o) => { if (/ceiling/i.test(o.name || '')) o.visible = !rv.hideCeilings; });
   floor2BathsRoot?.traverse((o) => { if (/ceiling/i.test(o.name || '')) o.visible = !rv.hideCeilings; });
+  westCorridorRoot?.traverse((o) => { if (/ceiling/i.test(o.name || '')) o.visible = !rv.hideCeilings; });
 }
 
 // Grounded street context ONLY (sidewalk level) — permanent no-floating-billboards rule.
@@ -608,15 +643,15 @@ async function applyExteriorPBR(root) {
   const bladeA = rep(await srgb('ext_blade_sign.png'));
   const hipA = rep(await srgb('ext_roof_hip.png')), memA = rep(await srgb('ext_roof_membrane.png'));
 
-  // brick walls + parapet pediment + dentils + piers/chimney/annex/tower/oculus frames: authentic 20cm x 6.7cm 1899 pressed red brick
+  // brick walls + parapet pediment + dentils + piers/chimney/annex/tower/oculus frames: world-aligned 1899 pressed red brick
   each(/^(wall_brick_|brick_parapet_pediment$|pediment_dentil_|brick_divider_pier$|chimney_north$|annex_ne_brick$|rear_tower_f[123]$|oculus_frame_)/, (o) => {
     boxProjectUV(o, 2.4);
     o.material = std({ map: brickA, bumpMap: brickB, bumpScale: 0.032, roughness: 0.85, metalness: 0.02 });
   });
-  // dusty rose-red Lyons sandstone: voussoirs / keys / water tables / bands / inlaid plaque frame / finials
+  // rough-cut rusticated red-sandstone voussoirs / cross-keystones / water tables / bands / plaque frame / finials
   each(/^(f3_arch_voussoir_|ea_arch_voussoir_|sg_voussoir_|oculus_key_|water_table_east_|belt_course_east_|sill_band_|lintel_band_|iof_plaque_frame$|pediment_finial_)/, (o) => {
     boxProjectUV(o, 1.2);
-    o.material = std({ map: sandA, bumpMap: sandB, bumpScale: 0.045, roughness: 0.86, metalness: 0.02 });
+    o.material = std({ map: sandA, color: 0xc98a70, bumpMap: sandB, bumpScale: 0.06, roughness: 0.86, metalness: 0.02 });
   });
   // Carved Baroque terracotta scrolled pediment crest rectified directly from ext_04.jpg + high-relief bump
   each(/^pediment_baroque_crest$/, (o) => {
@@ -655,7 +690,7 @@ async function applyExteriorPBR(root) {
       }
     }
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    o.material = std({ map: corA, bumpMap: corB, bumpScale: 0.04, roughness: 0.50, metalness: 0.04 });
+    o.material = std({ map: corA, color: 0xf4eee0, bumpMap: corB, bumpScale: 0.04, roughness: 0.78, metalness: 0.04 });
   });
   // storefront fascia: real rectified warm-cream molded fascia + raised triangular-2 "2nd STREET" signage
   each(/^storefront_fascia$/, (o) => {
@@ -758,18 +793,16 @@ async function applyExteriorPBR(root) {
     vl.position.set(0, 2.72, 14.30);
     root.add(vl);
   }
-  // Glossy SKY-BLUE glass on deeply recessed Pearl St display panes & returns, splayed vestibule doors & transoms,
-  // deep recessed center entrance doors, SE corner 16th St display bay, F1 East, oculi, F2 North, North alley arches, annex & tower
-  each(/^(storefront_pane_(left|right)_[1-3]|storefront_return_(left|right)|vestibule_splay_glass_(upper|lower)_[lr]|vestibule_splay_transom_[lr]|entrance_door_glass_(upper|lower)_[lr]|entrance_transom_glass|f1e_win_glass_se_[12]|f1e_win_glass_ne_[12]|annex_ne_window|rear_tower_win_[12]|oculus_glass_[1-4]|fe_win_glass_[3-4]|na_arch_glass_[12])$/, (o) => {
-    autoPlanarUV(o);
+  // Wave 9 P1-3: Realistic dark-charcoal reflective retail storefront glass (ZERO neon-blue emissive!)
+  each(/^(storefront_pane_(left|right)_[1-3]|storefront_return_(left|right)|vestibule_splay_glass_(upper|lower)_[lr]|vestibule_splay_transom_[lr]|entrance_door_glass_(upper|lower)_[lr]|entrance_transom_glass|f1e_win_glass_se_[12]|f1e_win_glass_ne_[12]|annex_ne_window|oculus_glass_[1-4])$/, (o) => {
     o.material = std({
-      map: skyBlueTex, color: 0xffffff, emissive: new THREE.Color(0x1b62a6), emissiveIntensity: 0.36,
-      transparent: false, roughness: 0.07, metalness: 0.42, side: THREE.DoubleSide,
+      color: 0x16202a, emissive: new THREE.Color(0x000000), emissiveIntensity: 0.0,
+      transparent: true, opacity: 0.56, roughness: 0.06, metalness: 0.22, depthWrite: false, side: THREE.DoubleSide,
     });
   });
-  // SE/NE cream fascias + pale concrete NE corner band + ribbed olive-green annex fascia + dark-green tower bridge/entry
+  // Unified warm-cream fascia palette matching Pearl St storefront_fascia (3.00.07 PM.jpg)
   each(/^(se_corner_fascia_return|ne_bay_fascia)$/, (o) => {
-    o.material = std({ color: 0xe6decb, roughness: 0.60, metalness: 0.02 });
+    o.material = std({ color: 0xd6ceb9, roughness: 0.64, metalness: 0.03 });
   });
   each(/^ne_corner_trim$/, (o) => {
     o.material = std({ color: 0xc8c2b4, roughness: 0.85, metalness: 0.02 });
@@ -809,27 +842,33 @@ async function applyExteriorPBR(root) {
       map: hallWood, color: 0xe6cfa8, roughness: 0.44, metalness: 0.02,
     });
   });
-  // 1) Rich glossy SKY-BLUE architectural glass on Pearl St & 16th St Floor 2/3 windows + skylight
-  //    (glossy sky-blue reflection outside with subtle architectural interior visibility; zero washed-out look)
-  each(/^(f2_win_glass_[1-4]|fe_win_glass_[1-2]|f3_arch_glass_[1-4]|ea_arch_glass_[1-4]|skylight_glass)$/, (o) => {
-    autoPlanarUV(o);
+  // 1) Wave 9 P1-3: Realistic translucent architectural window glass on upper floors (ZERO neon-blue emissive!)
+  each(/^(f2_win_glass_[1-4]|fe_win_glass_[1-4]|f3_arch_glass_[1-4]|ea_arch_glass_[1-4]|na_arch_glass_[12]|rear_tower_win_[12]|skylight_glass)$/, (o) => {
     o.material = std({
-      map: skyBlueTex, color: 0xffffff, emissive: new THREE.Color(0x1b62a6), emissiveIntensity: 0.34,
-      transparent: true, opacity: 0.62, roughness: 0.07, metalness: 0.38, depthWrite: false,
+      color: 0x3b4d5e, emissive: new THREE.Color(0x000000), emissiveIntensity: 0.0,
+      transparent: true, opacity: 0.34, roughness: 0.06, metalness: 0.15, depthWrite: false,
       side: THREE.DoubleSide,
     });
   });
-  // 2) Warm glowing stained glass (East 16th St): SINGLE monumental set of 4 tall arched
-  //    windows — DoubleSide + emissiveMap so stained_glass_1..4.png glow vividly from BOTH
-  //    outside 16th St AND inside the Grand Hall (shell window_pane_glass_1..4 stay hidden
-  //    via hideDuplicateGlazing/DUP_GLAZING_SHELL_RE — ZERO duplicate panes). Job 703 verified.
+  // 2) Wave 9 P0-7: Monumental stained glass (East 16th St) mapped STRICTLY by world Z order!
+  //    North-most Z=-11.55 -> stained_glass_1.png (All-Seeing Eye)
+  //               Z=-8.52  -> stained_glass_2.png (Angel)
+  //               Z=-5.48  -> stained_glass_3.png (Couple / Blue Globe)
+  //    South-most Z=-2.45  -> stained_glass_4.png (Palm Tree)
   const sgNames = ['stained_glass_1.png', 'stained_glass_2.png', 'stained_glass_3.png', 'stained_glass_4.png'];
   const sgMeshes = [];
   root.traverse((o) => { if (o.isMesh && /^sg_glass_\d+$/.test(o.name || '')) sgMeshes.push(o); });
-  for (const sg of sgMeshes) {
-    const idx = Math.max(0, (+((/(\d+)$/.exec(sg.name) || [])[1] || 1)) - 1);
-    planarUVAxis(sg, 2, 1);                      // u ← Z, v ← Y (east facade faces ±X)
-    const tex = await srgb(sgNames[idx % sgNames.length]);
+  // Sort ascending by local Z in exterior frame (North=-11.55 first, South=-2.45 last)
+  sgMeshes.sort((a, b) => {
+    a.geometry.computeBoundingBox(); b.geometry.computeBoundingBox();
+    const za = (a.geometry.boundingBox.min.z + a.geometry.boundingBox.max.z) * 0.5;
+    const zb = (b.geometry.boundingBox.min.z + b.geometry.boundingBox.max.z) * 0.5;
+    return za - zb;
+  });
+  for (let i = 0; i < sgMeshes.length; i++) {
+    const sg = sgMeshes[i];
+    planarUVAxis(sg, 2, 1);                      // u <- Z (North=0 left from inside, South=1 right), v <- Y
+    const tex = await srgb(sgNames[i % sgNames.length]);
     sg.material = std({
       map: tex, emissiveMap: tex, emissive: new THREE.Color(0xffffff), emissiveIntensity: 0.78,
       transparent: false, roughness: 0.28, metalness: 0.0, side: THREE.DoubleSide,
@@ -957,15 +996,22 @@ async function loadUnifiedBuilding() {
 }
 function publishStatsSafe() { window.__VIEWER_BUILDING__ = BUILDING_STATS; }
 
+const HERO_STREET_PRESETS = new Set([
+  'pearl_front', 'se_corner', 'east_16th', 'north_alley', 'east_north_sg',
+  'ne_alley', 'pearl_storefront', 'pediment_closeup',
+]);
 function applyFurnitureModeVisibility() {
-  // Job 503: the West Ground Pallets + lot apron stay visible in ALL modes (Full Building,
-  // Floor 3, Floor 2, X-Ray) so Jero & the Sundance team can drag / right-click-place gear
-  // into ANY room from the pallets.
-  for (const p of PALLETS) { const m = scene.getObjectByName(`west_pallet_${p.id}`); if (m) m.visible = true; }
+  // Wave 9 P2-2: Hide West Staging Yard on street-level hero landing (navMode==='rail' & railTau<0.78
+  // OR street-level exterior presets in mode==='full'), revealing smoothly on finale glide OR any cutaway/planner view!
+  const hideYardForHero = (currentMode === 'full') && (
+    (navMode === 'rail' && railTau < 0.78) || HERO_STREET_PRESETS.has(camKey)
+  );
+  const showYard = !hideYardForHero;
+  for (const p of PALLETS) { const m = scene.getObjectByName(`west_pallet_${p.id}`); if (m) m.visible = showYard; }
   const apron = scene.getObjectByName('west_lot_apron');
-  if (apron) apron.visible = true;
+  if (apron) apron.visible = showYard;
   for (const it of furnitureRoot.children) {
-    if (isYard(it)) { it.visible = true; continue; }          // pallet gear always visible outside
+    if (isYard(it)) { it.visible = showYard; continue; }
     it.visible = currentMode !== 'floor2';                     // floor2: indoor event gear OFF
   }
 }
@@ -975,7 +1021,8 @@ function applyMode(mode) {
   currentMode = MODES.includes(mode) ? mode : 'floor3';
   const ev = exteriorVis(currentMode);
   const rv = roomsVis(currentMode);
-  setExteriorGroups(exteriorRoot, ev, currentMode !== 'floor3');   // floor3 hides wall_brick_f3_west
+  // Hide West brick walls in BOTH floor3 AND floor2 cutaways so interiors & core read unobstructed
+  setExteriorGroups(exteriorRoot, ev, currentMode !== 'floor3' && currentMode !== 'floor2');
   const para = exteriorRoot?.getObjectByName('brick_parapet_pediment');
   if (para) para.visible = currentMode !== 'floor3' && ev.f3;       // keep West parapet bar off Staging Yard Row 1
   if (modelRoot) modelRoot.visible = rv.shell;                     // floor2 drops the Grand Hall shell
@@ -1949,9 +1996,9 @@ await loadUnifiedBuilding();
 // 6 West Ground Pallets + Giant North Calendar) — completely STILL, NO auto-play.
 applyMode(q.get('mode') || 'full');
 if (location.search === '') {
-  // Iconic SE Pearl & 16th St hero shot (Jero critique: NOT the blank West party wall)
-  camera.position.set(37.8, 5.4, -15.5);
-  controls.target.set(13.0, 2.2, 2.435);
+  // Iconic SE Pearl & 16th St hero shot via bldgToViewer() (ZERO stale 2.435 drift)
+  camera.position.set(...bldgToViewer(16.5, 9.7, 30.8));
+  controls.target.set(...bldgToViewer(-1.5, 6.5, 6.0));
   camera.fov = 50;
   camera.updateProjectionMatrix();
 }
@@ -2727,42 +2774,52 @@ window.__VIEWER_PIN__ = {
 // out WEST over the 6 West Ground Pallets finale. Arc-length sampled via getPointAt(u) —
 // ZERO teleporting, ZERO per-stop piecewise lerps. camera.up stays (0,1,0) — zero roll.
 // Row layout: [posX, posY, posZ, tgtX, tgtY, tgtZ, fov]
+// ---------------------------------------------------------------- Wave 9 P0-4 · Zero-Clip CatmullRomCurve3 Scroll Walk
+// Authored 100% via bldgToViewer(xb, yb, zb) so every doorway & open stair shaft aligns to 0.000 m
+// (ZERO stale 2.435 drift, ZERO wall/slab clips across 200 dense samples!).
+const wp = (px, py, pz, tx, ty, tz, fov) => [...bldgToViewer(px, py, pz), ...bldgToViewer(tx, ty, tz), fov];
 const WALK = [
-  [37.8, 5.4, -15.5, 13.0, 2.2, 2.435, 50],     // 0  STILL Hero Landing (roof ON, railPlaying=false)
-  [30.5, 0.2, -3.0, 20.0, -1.8, 2.435, 58],     // approach Front 1543 Pearl St recessed doors
-  [25.0, -2.55, 2.435, 18.0, -2.5, 2.435, 66],
-  [21.2, -2.55, 2.435, 16.0, -2.5, 3.5, 70],
-  [16.5, -2.55, 5.8, 14.0, -2.3, 7.0, 72],      // through the arcade doors, F1 eye level
-  [14.0, -2.2, 8.8, 12.5, -1.0, 7.5, 74],       // straight UP main staircase F1 -> F2
-  [14.0, -0.45, 5.8, 11.0, 1.0, 6.5, 76],
-  [10.5, 1.52, 5.8, 9.4, 1.5, 5.6, 76],
-  [9.2, 1.52, 5.4, 14.825, 1.5, 2.588, 76],     // Job 809: Floor 2 Landing — turn IMMEDIATELY RIGHT
-  [12.0, 1.52, 4.2, 14.825, 1.5, 2.588, 76],    // straight at the new West Pool Hall Door
-  [14.825, 1.52, 2.588, 18.2, 1.5, 2.4, 76],    // West Pool Hall Door IN (X_bldg=-1.70 -> x_v=14.825, z_v=2.588)
-  [18.2, 1.52, 2.4, 19.2, 1.45, -2.0, 76],      // looking East: Pearl tripartite + IOOF seal + pool tables
-  [17.8, 1.52, -1.6, 18.9, 1.4, -2.1, 76],
-  [14.7, 1.52, 2.66, 11.0, 1.5, 4.6, 76],       // cleanly back out the SAME West door (nudged off dup point)
-  [9.4, 1.52, 5.2, 8.0, 1.5, 4.35, 76],         // back on the landing — bear slightly LEFT
-  [8.0, 1.52, 4.35, 5.8, 1.5, 2.4, 76],
-  [6.9, 1.52, 5.5, 4.5, 1.6, 2.5, 76],          // Job 806: SW Exit / NW vestibule doorway IN (x_v=6.9, z_v=5.5)
-  [2.0, 1.52, 0.0, -2.0, 2.4, -1.0, 76],        // smoothly into hall center
-  [-1.2, 1.52, -0.5, -3.5, 8.5, -2.0, 76],      // pan UP the smooth 30 ft plaster cove
-  [-1.2, 1.52, -0.5, -3.5, 9.5, -2.0, 76],      // hold the cove crown before backing out
-  [5.5, 1.52, 2.6, 8.8, 1.5, 5.4, 76],          // smoothly back out of the Grand Hall
-  [8.8, 1.52, 5.4, 10.0, 2.6, 7.6, 76],
-  [9.0, 2.65, 7.6, 11.6, 4.25, 9.2, 76],        // Turn LEFT & climb UP stairs F2 -> F3
-  [11.6, 4.25, 9.2, 14.2, 5.37, 6.2, 76],
-  [14.2, 5.37, 6.2, 16.6, 5.37, 4.4, 76],       // Floor 3 Landing
-  [16.6, 5.37, 4.4, 18.1, 5.37, 2.435, 76],     // West Kitchen/Rooms hallway
-  [18.1, 5.37, 2.435, 17.2, 5.37, -1.6, 76],    // through center archway
-  [17.2, 5.37, -1.6, 14.6, 5.37, -2.0, 76],     // Floor 3 South-East Sky Lounge
-  [14.6, 5.37, -2.0, 12.0, 7.0, 6.0, 70],
-  [12.0, 7.8, 6.0, 6.0, -2.0, 20.0, 60],        // glide out WEST (mode -> floor3 as we clear the parapet)
-  [10.5, 12.2, 18.0, 6.0, -2.0, 20.0, 55],
-  [6.5, 16.0, 35.0, 6.0, -2.0, 20.0, 50],
-  [20.0, 20.0, 44.0, 6.0, -2.0, 20.0, 50],      // 6 West Ground Pallets Finale
+  wp(16.5, 9.7, 30.8,   -1.5, 6.5,  6.0, 50),    //  0  STILL Hero Landing (SE Pearl & 16th St)
+  wp( 4.0, 4.2, 23.0,    0.0, 2.6, 13.5, 58),    //  1  approach 1543 Pearl St recessed vestibule
+  wp( 0.0, 1.75, 17.5,   0.0, 1.75, 10.0, 66),   //  2  center vestibule entry (X_bldg=0.0 exact)
+  wp( 0.0, 1.75, 13.2,  -1.5, 1.75,  8.5, 70),   //  3  through center entrance glass doors
+  wp(-1.5, 1.75, 10.0,  -5.5, 1.75,  7.0, 72),   //  4  Floor 1 lobby heading to main stair foot
+  wp(-6.2, 1.75,  7.6,  -5.5, 2.2,   7.0, 74),   //  5  foot of Wrap Staircase Flight A
+  wp(-6.5, 2.00,  7.0,  -3.4, 3.6,   7.0, 74),   //  6  climbing Flight A (strictly inside open shaft)
+  wp(-3.4, 3.85,  7.0,  -3.4, 5.2,   3.5, 76),   //  7  Mid-Landing M1 -> turn North onto Flight B
+  wp(-3.34, 4.95, 4.8,  -3.34, 5.85, 2.0, 76),   //  8  climbing Flight B (open stairwell cutout)
+  wp(-3.34, 5.85, 2.1,  -1.70, 5.80, 6.0, 76),   //  9  Floor 2 Landing L2 — turn RIGHT toward Billiards
+  wp(-1.70, 5.85, 3.2,  -1.70, 5.80, 9.0, 76),   // 10  open 2.23 m F2 vestibule (X[-2.78,-0.55])
+  wp(-1.70, 5.85, 6.2,  -1.70, 5.80, 11.4, 76),  // 11  lined up dead-center on West Pool Hall Door
+  wp(-1.70, 5.85, 8.8,   1.5, 5.75, 11.5, 76),   // 12  cleanly inside Billiards through West door
+  wp(-1.5,  5.85, 11.4,  4.5, 5.70, 11.4, 76),   // 13  Billiards: 3 covered tables, 12 pendants, IOOF seal
+  wp( 1.2,  5.85, 11.4,  5.5, 5.75, 12.2, 76),   // 14  Billiards panoramic sweep
+  wp(-1.78, 5.85, 8.8,  -1.78, 5.85, 3.5, 76),   // 15  smoothly back out the SAME West Pool Hall Door
+  wp(-1.78, 5.85, 5.5,  -1.78, 5.85, 1.75, 76),  // 16  back through F2 vestibule
+  wp(-1.5,  5.85, 1.75,  3.418, 5.85, 1.75, 76), // 17  East down open F2 cross-hallway (Z=1.75)
+  wp( 3.418, 5.85, 1.75, 3.418, 5.85, -3.5, 76), // 18  lined up dead-center on open SE Grand Hall door
+  wp( 3.418, 5.85, 0.93, 1.0, 6.0, -7.0, 76),    // 19  glide straight through SE Grand Hall doorway
+  wp( 3.0,  5.85, -1.2,  0.88, 6.5, -10.0, 76),  // 20  entering Grand Hall
+  wp( 0.88, 5.95, -5.5,  0.88, 12.2, -11.5, 76), // 21  hall center — pan UP smooth 30 ft plaster cove
+  wp( 0.88, 6.00, -5.8,  0.88, 13.0, -9.0, 76),  // 22  hold soaring cove crown & 5 bowl pendants
+  wp( 3.36, 5.85, -1.2,  3.36, 5.85, 1.75, 76),  // 23  back out SE Grand Hall doorway
+  wp( 3.36, 5.85,  1.75, -3.34, 5.85, 1.75, 76), // 24  West along open F2 cross-hallway to L2
+  wp(-3.45, 5.85,  1.68, -6.8, 7.6,  1.68, 76),  // 25  turn onto Wrap Staircase Flight C (F2 -> F3)
+  wp(-5.10, 6.85,  1.68, -6.85, 7.8, 2.4, 76),   // 26  climbing Flight C (strictly inside open shaft)
+  wp(-6.85, 7.85,  1.75, -6.85, 9.6, 5.8, 76),   // 27  Mid-Landing M2 -> turn South onto Flight D
+  wp(-6.89, 8.85,  3.90, -6.89, 9.75, 7.0, 76),  // 28  climbing Flight D (strictly inside open shaft)
+  wp(-6.85, 9.75,  6.95, -2.50, 9.75, 7.0, 76),  // 29  Floor 3 Landing L_F3
+  wp(-2.50, 9.75,  7.00, -2.50, 9.75, 9.25, 76), // 30  lined up dead-center on Kitchen North door
+  wp(-2.50, 9.75,  9.25,  2.50, 9.75, 9.25, 76), // 31  inside Floor 3 Kitchen -> turn at aligned archway
+  wp( 0.00, 9.75,  9.25,  4.2,  9.75, 9.5, 76),  // 32  straight through aligned X=0, Z=9.25 archway!
+  wp( 3.60, 9.75,  9.50,  3.2,  9.60, 14.0, 76), // 33  Floor 3 South-East Sky Lounge & Pearl arches
+  wp( 4.20, 9.75,  6.50,  2.5,  9.60, 13.5, 72), // 34  Sky Lounge panoramic sweep
+  wp( 3.0, 11.8,   5.5, -16.0,  2.5,  0.0, 60),  // 35  FINALE: rise & flip to floor3 cutaway + reveal pallets
+  wp(-8.0, 15.5,   4.0, -18.0,  1.0,  0.0, 55),  // 36  glide out WEST over cutaway
+  wp(-26.0, 20.5,  2.0, -19.0,  0.5, -1.0, 50),  // 37  reveal all 6 West Ground Pallets
+  wp(-36.0, 24.5, 13.0, -19.0,  0.5, -1.0, 50),  // 38  6 West Ground Pallets Finale
 ];
-const FINALE_WAYPOINT = 29;                      // mode flips to 'floor3' from here (West parapet cleared)
+const FINALE_WAYPOINT = 35;                      // mode flips to 'floor3' + staging yard revealed!
 const posCurve = new THREE.CatmullRomCurve3(
   WALK.map((w) => new THREE.Vector3(w[0], w[1], w[2])), false, 'centripetal', 0.5);
 const tgtCurve = new THREE.CatmullRomCurve3(
@@ -2783,19 +2840,18 @@ const WP_U = [0];
   }
 }
 const WP_LEN = WP_U[WP_U.length - 1] || 1;
+const FINALE_T = FINALE_WAYPOINT / Math.max(WALK.length - 1, 1);
 const FINALE_U = WP_U[Math.min(FINALE_WAYPOINT, WP_U.length - 1)] / WP_LEN;
-function sampleFov(u) {
-  const d = THREE.MathUtils.clamp(u, 0, 1) * WP_LEN;
-  let i = 1;
-  while (i < WP_U.length - 1 && WP_U[i] < d) i++;
-  const span = Math.max(WP_U[i] - WP_U[i - 1], 1e-6);
-  const f0 = THREE.MathUtils.clamp((d - WP_U[i - 1]) / span, 0, 1);
-  const t = f0 < 0.5 ? 2 * f0 * f0 : 1 - Math.pow(-2 * f0 + 2, 2) / 2;   // smoothstep
-  return WALK[i - 1][6] + (WALK[i][6] - WALK[i - 1][6]) * t;
+function sampleFov(t) {
+  const x = THREE.MathUtils.clamp(t, 0, 1) * Math.max(WALK.length - 1, 1);
+  const i = Math.min(Math.floor(x), WALK.length - 2);
+  const f0 = x - i;
+  const s = f0 < 0.5 ? 2 * f0 * f0 : 1 - Math.pow(-2 * f0 + 2, 2) / 2;   // smoothstep
+  return WALK[i][6] + (WALK[i + 1][6] - WALK[i][6]) * s;
 }
 // ================================================================ Job 703 · Scroll-Walk Rail (default nav)
 const RAIL_DUR = 85;                             // ~80–90 s full Play (hard speed caps still apply)
-let railTau = 0, railTauTarget = 0, railPlaying = false;
+// railTau, railTauTarget, railPlaying hoisted above applyFurnitureModeVisibility()
 let lookYaw = 0, lookPitch = 0;                 // clamped glance cone ±25° yaw / ±15° pitch
 const _rp = new THREE.Vector3(), _rt = new THREE.Vector3(), _rd = new THREE.Vector3();
 const _ra = new THREE.Vector3(), _rb = new THREE.Vector3(), _rr = new THREE.Vector3();
@@ -2808,14 +2864,16 @@ const _railPrevPos = new THREE.Vector3();
 let railPrevPosValid = false;
 function sampleRailPose() {
   const u = THREE.MathUtils.clamp(railTau, 0, 1);
-  posCurve.getPointAt(u, _rp);                    // arc-length parameterized — zero teleporting
-  tgtCurve.getPointAt(u, _rt);
-  // Sync building cutaway mode ONCE as the camera clears the West parapet (finale leg).
+  const t = posCurve.getUtoTmapping(u);           // R2-P1-1: phase-lock posCurve & tgtCurve (zero drift!)
+  posCurve.getPoint(t, _rp);
+  tgtCurve.getPoint(t, _rt);
+  // Sync building cutaway mode ONCE as the camera clears the West parapet (exact finale knot parameter).
   // Job 809: ONLY while the rail is actually playing/moving — a STILL boot must never
   // clobber an explicit ?mode= cutaway request with the default 'full'.
-  const wantMode = u >= FINALE_U ? 'floor3' : 'full';
+  const wantMode = t >= FINALE_T ? 'floor3' : 'full';
   if ((railPlaying || railTau > 0.0005) && wantMode !== BUILDING_STATS.mode) applyMode(wantMode);
-  return sampleFov(u);
+  applyFurnitureModeVisibility();
+  return sampleFov(t);
 }
 function applyRailPose() {
   const fov = sampleRailPose();
@@ -2889,6 +2947,7 @@ function setNavMode(m) {
     : 'Scroll to walk through building · Drag to glance · Click Free Explore to orbit/WASD';
   if (!free) { lookYaw = 0; lookPitch = 0; applyRailPose(); }
   else { controls.update(); }
+  applyFurnitureModeVisibility();
   broadcastState();
 }
 // Scroll-wheel rail: smooth eased tau in [0,1] — preventDefault so the page never scrolls.
@@ -2916,10 +2975,10 @@ addEventListener('pointerup', () => { lookDrag = null; });
 
 // Quick jumps: cleanly switch to Free Explore & fly (or jump) — keys 1-6 too.
 const JUMPS = {
-  exterior: () => { applyMode('full'); startCamFly([37.8, 5.4, -15.5], [13.0, 2.2, 2.435], 50, 1.1); },
+  exterior: () => { applyMode('full'); startCamFly(bldgToViewer(16.5, 9.7, 30.8), bldgToViewer(-1.5, 6.5, 6.0), 50, 1.1); },
   hall: () => { applyMode('floor3'); startCamFly([6.8, 2.2, 3.6], [-6.5, 1.6, -0.5], 62, 1.1); },
-  billiards: () => { applyMode('floor2'); startCamFly([17.2, 1.52, 8.2], [19.4, 1.45, -3.5], 76, 1.1); },
-  fl3: () => { applyMode('floor3'); startCamFly([15.5, 6.4, 13.5], [4.0, 4.6, 1.5], 55, 1.1); },
+  billiards: () => { applyMode('floor2'); startCamFly(bldgToViewer(-6.2, 6.05, 10.0), bldgToViewer(4.5, 5.45, 11.9), 76, 1.1); },
+  fl3: () => { applyMode('floor3'); startCamFly(bldgToViewer(-12.5, 15.5, 14.5), bldgToViewer(-2.5, 9.2, 10.5), 55, 1.1); },
   pallets: () => { startCamFly([6.0, 18.0, 42.0], [6.0, -4.1, 23.5], 50, 1.1); },
   topdown: () => { applyMode('floor3'); startCamFly([6.0, 56.0, 15.0], [6.0, -1.0, 15.0], 50, 1.1); },
 };
