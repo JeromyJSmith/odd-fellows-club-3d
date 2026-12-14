@@ -88,6 +88,10 @@ const controls = new OrbitControls(camera, renderer.domElement);
 // HARD POLAR CLAMP & CALM DAMPED CONTROLS — NEVER dives below floor or flips upside down.
 camera.up.set(0, 1, 0);
 applyCalmControls(controls, camera);      // minPolar 0.15 · maxPolar π*0.485 (<=1.55) · damping 0.08
+// Job 703: Scroll-Walk rail owns the wheel at boot — OrbitControls MUST stay disabled in rail
+// mode or its internal wheel/dolly listener yanks the camera off the CatmullRomCurve3 between
+// frames (preventDefault cannot stop sibling listeners). setNavMode('free') re-enables it.
+controls.enabled = false;
 controls.target.set(13.0, 2.2, 2.435);
 // Job 503B: default NORMAL-HUMAN-PROOF mode = smooth scroll-along-path rail walkthrough.
 let navMode = 'rail';                      // 'rail' (default) | 'free'
@@ -225,6 +229,9 @@ const PRESETS = [
   // ---- Wave 5 QA cameras: West Ground Pallet field + Giant North Sundance Calendar wall
   { name: 'West Pallets Overview', key: 'west_pallets', pos: [6.0, 18.0, 42.0], tgt: [6.0, -4.1, 23.5], ceil: null },
   { name: 'North Sundance Calendar', key: 'north_calendar', pos: [6.0, 10.5, 14.0], tgt: [-22.5, 9.5, 2.4], ceil: null },
+  // ---- Job 703: Jero critique cameras (great-hall height / stepped cove visibility)
+  { name: 'Jero Critique Cutaway', key: 'jero_critique_cutaway', pos: [12.0, 17.5, 29.0], tgt: [2.5, 4.5, -1.5], fov: 46, ceil: null, mode: 'floor3' },
+  { name: 'Great Hall Cove Interior', key: 'great_hall_cove_interior', pos: [5.8, 3.6, 2.8], tgt: [-3.5, 3.4, -1.8], fov: 74, ceil: null, mode: 'full' },
 ];
 function applyPreset(i) {
   const p = PRESETS[i];
@@ -233,9 +240,11 @@ function applyPreset(i) {
   // never fights ?camera= / preset buttons / quick jumps.
   if (navMode !== 'free') setNavMode('free');
   camKey = p.key;
-  if (Math.abs(camera.fov - 50) > 0.05) { camera.fov = 50; camera.updateProjectionMatrix(); }
+  const fovWant = typeof p.fov === 'number' ? p.fov : 50;
+  if (Math.abs(camera.fov - fovWant) > 0.05) { camera.fov = fovWant; camera.updateProjectionMatrix(); }
   camera.position.set(...p.pos);
   controls.target.set(...p.tgt);
+  if (p.mode) applyMode(p.mode);                   // Job 703: preset-driven cutaway mode (camKey set first)
   if (typeof p.ceil === 'boolean') setCeiling(p.ceil);
   updateCeilingPolicy();
   document.querySelectorAll('[data-preset]').forEach((b) => b.classList.toggle('on', +b.dataset.preset === i));
@@ -405,9 +414,9 @@ function applyShellTextures() {
   // 2) lodge banner plane inside banner_frame, facing +Z into the room
   if (TEX.banner) {
     const bm = new THREE.MeshStandardMaterial({ map: TEX.banner, roughness: 0.85 });
-    const bp = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 1.08), bm);
+    const bp = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 1.32), bm);
     bm.side = THREE.DoubleSide;
-    bp.position.set(0, 2.15, -4.69);
+    bp.position.set(0, 3.40, -4.725);
     bp.name = 'lodge_banner_plane';
     bannerPlane = bp;
     scene.add(bp);
@@ -460,7 +469,21 @@ function applyDaylight(on) {
 
 function updateCeilingPolicy() {
   const rv = roomsVis(currentMode);
-  if (modelRoot) makeShellCeilingToggle(modelRoot)(rv.hideCeilings);
+  if (modelRoot) {
+    makeShellCeilingToggle(modelRoot)(rv.hideCeilings);
+    // Job 703: floor cutaways hide ceiling_flat + ALL fixtures but KEEP the layered/stepped
+    // octagonal ceiling_cove visible so it reads flush up to the exterior roofline. Top-Down
+    // hides the cove too so the dance-floor plan stays unobstructed.
+    if (rv.hideCeilings) {
+      const grp = modelRoot.getObjectByName('ceiling');
+      if (grp) grp.visible = camKey !== 'top_down';
+      const flat = modelRoot.getObjectByName('ceiling_flat');
+      if (flat) flat.visible = false;
+      const cove = modelRoot.getObjectByName('ceiling_cove');
+      if (cove) cove.visible = camKey !== 'top_down';
+      modelRoot.traverse((o) => { if (/(^|\/)fixture/i.test(o.name || '')) o.visible = false; });
+    }
+  }
   if (billiardsApi) {
     const showBilliardsCeiling = currentMode === 'floor2' && camKey === 'billiards_photo';
     billiardsApi.setCeilingHidden(rv.hideCeilings && !showBilliardsCeiling);
@@ -760,7 +783,10 @@ async function applyExteriorPBR(root) {
       side: THREE.DoubleSide,
     });
   });
-  // 2) Warm glowing stained glass (East 16th St): untouched vibrant stained-glass art!
+  // 2) Warm glowing stained glass (East 16th St): SINGLE monumental set of 4 tall arched
+  //    windows — DoubleSide + emissiveMap so stained_glass_1..4.png glow vividly from BOTH
+  //    outside 16th St AND inside the Grand Hall (shell window_pane_glass_1..4 stay hidden
+  //    via hideDuplicateGlazing/DUP_GLAZING_SHELL_RE — ZERO duplicate panes). Job 703 verified.
   const sgNames = ['stained_glass_1.png', 'stained_glass_2.png', 'stained_glass_3.png', 'stained_glass_4.png'];
   const sgMeshes = [];
   root.traverse((o) => { if (o.isMesh && /^sg_glass_\d+$/.test(o.name || '')) sgMeshes.push(o); });
@@ -2645,92 +2671,84 @@ window.__VIEWER_PIN__ = {
   getState: () => ({ tool: toolMode, active: Boolean(activePin), pin: activePin, menuOpen: false }),
 };
 
-// ---------------------------------------------------------------- Guided Camera Tour (5 ft / 1.52m Eye-Level Wide-Angle Walkthrough)
-const TOUR_STOPS = [
-  {
-    title: 'Hero Landing · Full 1899 Building',
-    sub: 'IMAGINARIUM storefront & carved IO 1899 OF pediment — then STRAIGHT THROUGH the open recessed Pearl St arcade doors.',
-    mode: 'full',
-    ceil: false,
-    duration: 9.0,
-    keys: [
-      { pos: [37.8, 5.4, -15.5], tgt: [13.0, 2.2, 2.435], fov: 50 },
-      { pos: [30.5, 0.6, -5.0], tgt: [18.0, -1.6, 2.4], fov: 58 },
-      { pos: [24.6, -2.5, 2.4], tgt: [15.0, -2.6, 2.4], fov: 66 },   // through the arcade doors, F1 eye level
-    ],
-  },
-  {
-    title: '2nd Floor · Billiards Lounge Center (5 ft Eye-Level)',
-    sub: 'Center of the Billiards Lounge looking East toward the 16th St windows — sunlit Pearl St tripartite glazing, historic IOOF seal & 3 Brunswick tables.',
-    mode: 'full',
-    ceil: false,
-    duration: 9.0,
-    keys: [
-      { pos: [18.3, 1.52, 8.0], tgt: [18.3, 1.45, -4.0], fov: 76 },   // room center axis, clean of the wrap stair
-      { pos: [18.3, 1.52, 2.4], tgt: [18.3, 1.50, -5.0], fov: 76 },
-      { pos: [16.6, 1.52, -2.0], tgt: [19.6, 1.60, 2.0], fov: 76 },
-    ],
-  },
-  {
-    title: '3rd Floor · Sky Lounge Center (5 ft Eye-Level)',
-    sub: 'Center of the Floor 3 Sky Lounge looking SE across the semicircular Pearl St arches — heavy timber beams, piano & keg bars.',
-    mode: 'full',
-    ceil: false,
-    duration: 9.0,
-    keys: [
-      // Job 503B fix: strictly inside z_viewer [-4.2, +1.2] — travel SE -> NW toward Grand Hall
-      // so the transition into Grand Hall never cuts obliquely through a partition or floor slab.
-      { pos: [17.0, 5.37, -2.4], tgt: [13.5, 5.30, +0.4], fov: 76 },
-      { pos: [14.6, 5.37, -0.8], tgt: [20.6, 5.40, -3.6], fov: 76 },
-      { pos: [11.2, 5.37, +0.8], tgt: [18.5, 5.35, -2.2], fov: 76 },
-    ],
-  },
-  {
-    title: 'Double-Height Grand Hall Center (5 ft Eye-Level)',
-    sub: 'Center of the octagonal hardwood floor looking NW toward the stage dais & glowing stained glass — cantilevered walnut balcony overhead.',
-    mode: 'full',
-    ceil: false,
-    duration: 9.0,
-    keys: [
-      { pos: [5.2, 1.52, 1.6], tgt: [-6.5, 2.10, -2.0], fov: 76 },
-      { pos: [0.5, 1.52, 0.6], tgt: [-7.0, 2.20, -1.6], fov: 76 },
-      { pos: [-2.2, 1.52, -0.8], tgt: [4.2, 2.30, 1.8], fov: 76 },
-    ],
-  },
-  {
-    title: 'West Ground Pallets Finale',
-    sub: 'Smoothly out WEST overlooking ALL 6 grounded West staging pallets (stage rigs, lighting, instruments, costumes, experience booths, cast & guests).',
-    mode: 'floor3',
-    ceil: true,
-    duration: 8.5,
-    keys: [
-      // Job 503B fix: exit WEST via the open attic above the wrap-stair zone, rise cleanly
-      // over the parapet, then sweep out overlooking ALL 6 West Ground Pallets.
-      { pos: [6.0, 6.0, 6.0], tgt: [6.0, -2.0, 18.0], fov: 62 },
-      { pos: [10.0, 12.0, 20.0], tgt: [6.0, -4.0, 24.0], fov: 55 },
-      { pos: [6.0, 14.0, 36.0], tgt: [6.0, -4.2, 24.0], fov: 50 },
-      { pos: [24.0, 22.0, 46.0], tgt: [6.0, -1.0, 16.0], fov: 50 },   // clean finish: building + all 6 West pallets
-    ],
-  },
+// ---------------------------------------------------------------- Job 703 · Continuous CatmullRomCurve3 Scroll Walk
+// ONE continuous centripetal THREE.CatmullRomCurve3 for camera position AND look-target through
+// TRUE real-life circulation (Viewer/Shell coords: x_v = z_bldg + 7.00, y_v = y_bldg - 4.30,
+// z_v = -x_bldg + 2.435): STILL hero landing -> front 1543 Pearl St recessed doors -> straight
+// UP main staircase -> 2nd-Floor Landing -> RIGHT into Billiards -> back to landing -> slightly
+// LEFT into the Grand Hall (look-target pans UP from stage y=2.0 to the ~30 ft layered/stepped
+// octagonal coved roof y=8.5) -> back out -> LEFT up stairs to Floor 3 -> Sky Lounge -> glide
+// out WEST over the 6 West Ground Pallets finale. Arc-length sampled via getPointAt(u) —
+// ZERO teleporting, ZERO per-stop piecewise lerps. camera.up stays (0,1,0) — zero roll.
+// Row layout: [posX, posY, posZ, tgtX, tgtY, tgtZ, fov]
+const WALK = [
+  [37.8, 5.4, -15.5, 13.0, 2.2, 2.435, 50],     // 0  STILL Hero Landing (roof ON, railPlaying=false)
+  [30.5, 0.2, -3.0, 20.0, -1.8, 2.435, 58],     // approach Front 1543 Pearl St recessed doors
+  [25.0, -2.55, 2.435, 18.0, -2.5, 2.435, 66],
+  [21.2, -2.55, 2.435, 16.0, -2.5, 3.5, 70],
+  [16.5, -2.55, 5.8, 14.0, -2.3, 7.0, 72],      // through the arcade doors, F1 eye level
+  [14.0, -2.2, 8.8, 12.5, -1.0, 7.5, 74],       // straight UP main staircase F1 -> F2
+  [14.0, -0.45, 5.8, 11.0, 1.0, 6.5, 76],
+  [10.5, 1.52, 5.8, 9.4, 1.5, 5.6, 76],
+  [9.2, 1.52, 5.6, 12.0, 1.5, 4.2, 76],         // 2nd-Floor Landing — turn RIGHT
+  [12.0, 1.52, 4.2, 14.8, 1.5, 2.64, 76],
+  [14.8, 1.52, 2.64, 18.2, 1.5, 2.4, 76],       // open Billiards north doorway (x_v=14.825, z_v=2.635)
+  [18.2, 1.52, 2.4, 19.2, 1.45, -2.0, 76],      // looking East: Pearl tripartite + IOOF seal + pool tables
+  [17.8, 1.52, -1.6, 18.9, 1.4, -2.1, 76],
+  [14.7, 1.52, 2.75, 11.0, 1.5, 4.6, 76],       // smoothly back through doorway (nudged off exact dup point)
+  [9.4, 1.52, 5.2, 8.0, 1.5, 4.35, 76],         // back on the landing — bear slightly LEFT
+  [8.0, 1.52, 4.35, 5.8, 1.5, 2.4, 76],
+  [5.8, 1.52, 2.4, 2.0, 1.6, 0.6, 76],          // Great Hall rear chamfer doorway (x_v=7.135, z_v=3.975) IN
+  [2.0, 1.52, 0.6, -2.0, 2.0, -0.6, 76],
+  [-1.2, 1.52, 0.2, -3.5, 2.0, -1.5, 76],       // stage dais level — begin slow ceiling pan UP
+  [-1.6, 1.52, 0.0, -3.5, 8.5, -2.0, 76],       // look-target at the ~30 ft stepped coved roof crown
+  [5.5, 1.52, 2.6, 8.8, 1.5, 5.4, 76],          // smoothly back out of the Grand Hall
+  [8.8, 1.52, 5.4, 10.0, 2.6, 7.6, 76],
+  [9.0, 2.65, 7.6, 11.6, 4.25, 9.2, 76],        // Turn LEFT & climb UP stairs F2 -> F3
+  [11.6, 4.25, 9.2, 14.2, 5.37, 6.2, 76],
+  [14.2, 5.37, 6.2, 16.6, 5.37, 4.4, 76],       // Floor 3 Landing
+  [16.6, 5.37, 4.4, 18.1, 5.37, 2.435, 76],     // West Kitchen/Rooms hallway
+  [18.1, 5.37, 2.435, 17.2, 5.37, -1.6, 76],    // through center archway
+  [17.2, 5.37, -1.6, 14.6, 5.37, -2.0, 76],     // Floor 3 South-East Sky Lounge
+  [14.6, 5.37, -2.0, 12.0, 7.0, 6.0, 70],
+  [12.0, 7.8, 6.0, 6.0, -2.0, 20.0, 60],        // glide out WEST (mode -> floor3 as we clear the parapet)
+  [10.5, 12.2, 18.0, 6.0, -2.0, 20.0, 55],
+  [6.5, 16.0, 35.0, 6.0, -2.0, 20.0, 50],
+  [20.0, 20.0, 44.0, 6.0, -2.0, 20.0, 50],      // 6 West Ground Pallets Finale
 ];
-// ================================================================ Job 503B · Scroll-Walk Rail (default nav)
-// Smooth scroll-along-path rail through the curated upright level walkthrough:
-// Hero 1899 Exterior -> straight through the open Pearl St arcade doors -> 5 ft eye-level
-// 76° Billiards -> Floor 3 Sky Lounge & West Rooms/Kitchen -> Double-Height Grand Hall ->
-// smoothly out at 50° framing ALL 6 West Ground Pallets. camera.up stays (0,1,0) — zero roll.
-const RAIL_KEYS = [];
-for (const s of TOUR_STOPS) {
-  const keys = Array.isArray(s.keys) && s.keys.length >= 2 ? s.keys
-    : [{ pos: s.fromPos, tgt: s.fromTgt, fov: s.fov ?? 50 }, { pos: s.toPos, tgt: s.toTgt, fov: s.toFov ?? s.fov ?? 50 }];
-  for (const k of keys) RAIL_KEYS.push(k);
+const FINALE_WAYPOINT = 29;                      // mode flips to 'floor3' from here (West parapet cleared)
+const posCurve = new THREE.CatmullRomCurve3(
+  WALK.map((w) => new THREE.Vector3(w[0], w[1], w[2])), false, 'centripetal', 0.5);
+const tgtCurve = new THREE.CatmullRomCurve3(
+  WALK.map((w) => new THREE.Vector3(w[3], w[4], w[5])), false, 'centripetal', 0.5);
+// Fine arc-length table (2000 divisions) so getPointAt(u) maps u -> arc length almost exactly;
+// the default 200 divisions let discrete frame steps overshoot the 1.2 m/s cap by ~2%.
+posCurve.arcLengthDivisions = 2000;
+tgtCurve.arcLengthDivisions = 2000;
+const CURVE_LEN = Math.max(posCurve.getLength(), 1);
+// Chord-cumulative u per waypoint — smooth FOV interpolation + finale-mode trigger.
+const WP_U = [0];
+{
+  let acc = 0;
+  for (let i = 1; i < WALK.length; i++) {
+    const a = WALK[i - 1], b = WALK[i];
+    acc += Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    WP_U.push(acc);
+  }
 }
-const RAIL_LEN = [0];
-for (let i = 1; i < RAIL_KEYS.length; i++) {
-  const a = RAIL_KEYS[i - 1].pos, b = RAIL_KEYS[i].pos;
-  RAIL_LEN.push(RAIL_LEN[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]));
+const WP_LEN = WP_U[WP_U.length - 1] || 1;
+const FINALE_U = WP_U[Math.min(FINALE_WAYPOINT, WP_U.length - 1)] / WP_LEN;
+function sampleFov(u) {
+  const d = THREE.MathUtils.clamp(u, 0, 1) * WP_LEN;
+  let i = 1;
+  while (i < WP_U.length - 1 && WP_U[i] < d) i++;
+  const span = Math.max(WP_U[i] - WP_U[i - 1], 1e-6);
+  const f0 = THREE.MathUtils.clamp((d - WP_U[i - 1]) / span, 0, 1);
+  const t = f0 < 0.5 ? 2 * f0 * f0 : 1 - Math.pow(-2 * f0 + 2, 2) / 2;   // smoothstep
+  return WALK[i - 1][6] + (WALK[i][6] - WALK[i - 1][6]) * t;
 }
-const RAIL_TOTAL = RAIL_LEN[RAIL_LEN.length - 1] || 1;
-const RAIL_DUR = TOUR_STOPS.reduce((acc, s) => acc + (s.duration || 8), 0);   // full-play seconds
+// ================================================================ Job 703 · Scroll-Walk Rail (default nav)
+const RAIL_DUR = 85;                             // ~80–90 s full Play (hard speed caps still apply)
 let railTau = 0, railTauTarget = 0, railPlaying = false;
 let lookYaw = 0, lookPitch = 0;                 // clamped glance cone ±25° yaw / ±15° pitch
 const _rp = new THREE.Vector3(), _rt = new THREE.Vector3(), _rd = new THREE.Vector3();
@@ -2738,31 +2756,18 @@ const _ra = new THREE.Vector3(), _rb = new THREE.Vector3(), _rr = new THREE.Vect
 const _RUP = new THREE.Vector3(0, 1, 0);
 const YAW_LIM = THREE.MathUtils.degToRad(25), PITCH_LIM = THREE.MathUtils.degToRad(15);
 
-let lastRailStopIdx = -1;
+// Job 703 anti-seasick telemetry (observed maxima for the headless QA gate).
+const railTelemetry = { maxTauSpeed: 0, maxWorldSpeed: 0 };
+const _railPrevPos = new THREE.Vector3();
+let railPrevPosValid = false;
 function sampleRailPose() {
-  const n = TOUR_STOPS.length;
-  const clamped = THREE.MathUtils.clamp(railTau, 0, 0.999999);
-  const stopIdx = Math.min(n - 1, Math.floor(clamped * n));
-  const stop = TOUR_STOPS[stopIdx];
-  // Sync building cutaway mode per stop (e.g. 'full' inside rooms, 'floor3' for West Pallets finale)
-  if (stopIdx !== lastRailStopIdx) {
-    lastRailStopIdx = stopIdx;
-    if (stop.mode && stop.mode !== BUILDING_STATS.mode) applyMode(stop.mode);
-  }
-  const localT = railTau >= 1 ? 1 : (clamped * n - stopIdx);
-  const keys = stop.keys;
-  const segs = Math.max(1, keys.length - 1);
-  const scaled = THREE.MathUtils.clamp(localT, 0, 1) * segs;
-  const segIdx = Math.min(segs - 1, Math.floor(scaled));
-  const rawF = THREE.MathUtils.clamp(scaled - segIdx, 0, 1);
-  const f = rawF < 0.5 ? 4 * rawF * rawF * rawF : 1 - Math.pow(-2 * rawF + 2, 3) / 2;
-  const a = keys[segIdx], b = keys[segIdx + 1] || keys[segIdx];
-  _ra.set(...a.pos); _rb.set(...b.pos);
-  _rp.lerpVectors(_ra, _rb, f);
-  _ra.set(...a.tgt); _rb.set(...b.tgt);
-  _rt.lerpVectors(_ra, _rb, f);
-  const fovA = a.fov ?? 50, fovB = b.fov ?? 50;
-  return fovA + (fovB - fovA) * f;
+  const u = THREE.MathUtils.clamp(railTau, 0, 1);
+  posCurve.getPointAt(u, _rp);                    // arc-length parameterized — zero teleporting
+  tgtCurve.getPointAt(u, _rt);
+  // Sync building cutaway mode ONCE as the camera clears the West parapet (finale leg).
+  const wantMode = u >= FINALE_U ? 'floor3' : 'full';
+  if (wantMode !== BUILDING_STATS.mode) applyMode(wantMode);
+  return sampleFov(u);
 }
 function applyRailPose() {
   const fov = sampleRailPose();
@@ -2780,14 +2785,27 @@ function applyRailPose() {
   controls.target.copy(_rt);                      // seamless Free-Explore handover target
 }
 function railUpdate(dt) {
-  if (navMode !== 'rail' || camAnim) return;
+  if (navMode !== 'rail' || camAnim || !(dt > 0)) { railPrevPosValid = false; return; }
+  // Job 703 anti-seasick HARD CAP: world camera speed NEVER exceeds 1.2 m/s and
+  // dTau/dt <= 0.055/s — regardless of wheel fling size or Play mode.
+  const maxSpeedTau = Math.min(0.055, (1.2 * 0.98) / CURVE_LEN);   // 2% margin under the hard 1.2 m/s gate
   if (railPlaying) {
     railTauTarget = Math.min(1, railTauTarget + dt / RAIL_DUR);
     if (railTauTarget >= 1) { railPlaying = false; updatePlayBtn(); broadcastState(); }
   }
-  railTau += (railTauTarget - railTau) * Math.min(1, dt * 5.5);
-  if (Math.abs(railTau - railTauTarget) < 0.0004) railTau = railTauTarget;
+  let step = (railTauTarget - railTau) * Math.min(1, dt * 5.5);   // silky inertial damping
+  const maxStep = maxSpeedTau * dt;
+  if (Math.abs(step) > maxStep) step = Math.sign(step) * maxStep;
+  const prevTau = railTau;
+  const hadPrev = railPrevPosValid;
+  _railPrevPos.copy(camera.position);                              // previous frame's rendered pose
+  railTau = THREE.MathUtils.clamp(railTau + step, 0, 1);            // NO epsilon snap — pure damped approach
   applyRailPose();
+  if (hadPrev) {
+    railTelemetry.maxTauSpeed = Math.max(railTelemetry.maxTauSpeed, Math.abs(railTau - prevTau) / dt);
+    railTelemetry.maxWorldSpeed = Math.max(railTelemetry.maxWorldSpeed, camera.position.distanceTo(_railPrevPos) / dt);
+  }
+  railPrevPosValid = true;
 }
 function updatePlayBtn() {
   const b = $('#rail-play');
@@ -2829,7 +2847,9 @@ function setNavMode(m) {
 renderer.domElement.addEventListener('wheel', (ev) => {
   if (navMode !== 'rail') return;                  // Free Explore: pure OrbitControls zoom
   ev.preventDefault();
-  railTauTarget = THREE.MathUtils.clamp(railTauTarget + ev.deltaY * 0.00042, 0, 1);
+  // Job 703 anti-seasick: clamp extreme trackpad flings — one deltaY=500 fling moves tau <= 0.0108.
+  const dy = THREE.MathUtils.clamp(ev.deltaY, -60, 60);
+  railTauTarget = THREE.MathUtils.clamp(railTauTarget + dy * 0.00018, 0, 1);
 }, { passive: false });
 // Left-drag glance cone while in rail mode (zero wild spinning/flipping)
 let lookDrag = null;
@@ -2958,8 +2978,34 @@ window.__VIEWER_NAV__ = {
   getMode: () => navMode,
   setMode: (m) => setNavMode(m),
   getTau: () => railTau,
-  setTau: (t) => { railTau = railTauTarget = THREE.MathUtils.clamp(+t || 0, 0, 1); applyRailPose(); },
+  setTau: (t) => { railTau = railTauTarget = THREE.MathUtils.clamp(+t || 0, 0, 1); railPrevPosValid = false; applyRailPose(); },
   scrollRail: (d) => { railTauTarget = THREE.MathUtils.clamp(railTauTarget + (+d || 0), 0, 1); },
+  getTauTarget: () => railTauTarget,
+  getFov: () => camera.fov,
+  // Job 703 QA surface: continuous-curve metadata + arc-length path sampler + ceiling policy state.
+  getCurveMeta: () => ({
+    curveLen: +CURVE_LEN.toFixed(2),
+    railDur: RAIL_DUR,
+    maxTauSpeedCap: +Math.min(0.055, 1.2 / CURVE_LEN).toFixed(5),
+    maxTauSpeedObserved: +railTelemetry.maxTauSpeed.toFixed(5),
+    maxWorldSpeedObserved: +railTelemetry.maxWorldSpeed.toFixed(4),
+    wheelTauPerExtremeFling: +(60 * 0.00018).toFixed(5),
+  }),
+  resetTelemetry: () => { railTelemetry.maxTauSpeed = 0; railTelemetry.maxWorldSpeed = 0; },
+  samplePath: (n = 50) => {
+    const k = Math.max(2, n | 0);
+    const out = [];
+    const v = new THREE.Vector3();
+    for (let i = 0; i < k; i++) {
+      posCurve.getPointAt(i / (k - 1), v);
+      out.push([+v.x.toFixed(4), +v.y.toFixed(4), +v.z.toFixed(4)]);
+    }
+    return out;
+  },
+  ceilingState: () => {
+    const vis = (name) => { const o = modelRoot?.getObjectByName(name); return o ? o.visible : null; };
+    return { mode: currentMode, camKey, cove: vis('ceiling_cove'), flat: vis('ceiling_flat') };
+  },
   maxPolarAngle: () => controls.maxPolarAngle,
   hasContextMenu: () => Boolean(document.querySelector('#ctxmenu')),
   getPlaying: () => railPlaying,
