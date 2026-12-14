@@ -40,6 +40,7 @@
     "./models/furniture/synth_guitar_rig.glb",
     "./models/furniture/vip_lounge_pod.glb",
     "./models/furniture/volumetric_cam_ring.glb",
+    "./models/interiors/floor1_entry_lobby.glb",
     "./models/interiors/floor2_west_bathrooms.glb",
     "./models/interiors/floor3_west_kitchen_rooms.glb",
     "./models/interiors/west_locker_corridor.glb",

@@ -9,7 +9,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
   MODES, EXTERIOR_REL, BILLIARDS_REL, BILLIARDS_NEST, SKY_LOUNGE_REL, SKY_LOUNGE_NEST, UNIFIED_INVERSE,
-  WRAP_STAIRCASE_REL, FLOOR2_BATHS_REL, FLOOR3_KITCHEN_REL, WEST_LOCKER_CORRIDOR_REL,
+  WRAP_STAIRCASE_REL, FLOOR2_BATHS_REL, FLOOR3_KITCHEN_REL, WEST_LOCKER_CORRIDOR_REL, FLOOR1_LOBBY_REL,
   hideDuplicateGlazing, DUP_GLAZING_SHELL_RE,
   exteriorVis, roomsVis, setExteriorGroups, makeXRayController, makeShellCeilingToggle,
   applyBilliardsFinishes, applySkyLoungeFinishes, attachGhostFly, applyCalmControls, loadGLB, loadTex as loadTexShared, texURL,
@@ -456,7 +456,7 @@ function applyShellTextures() {
     const bg = new THREE.Group();
     bg.name = 'balcony_alcove_lights';
     for (const bx of [-3.6, 0.0, 3.6]) {
-      const pl = new THREE.PointLight(0xffdca8, 14, 10, 1.6);
+      const pl = new THREE.PointLight(0xffdca8, 11, 10, 1.6);   // Wave 10: calmed — zero glare hotspots
       pl.position.set(bx, 5.45, 7.15);             // inside recessed alcove (+Z shell = -Y sculta)
       bg.add(pl);
     }
@@ -486,10 +486,10 @@ function applyShellTextures() {
 // the EXACT inverse of SHELL_POS=[2.42,8.05,-7.00] / SHELL_ROT_Y=-π/2 so shell.glb stays at
 // identity [0,0,0] and ALL layout presets / drag-rotate-resize / Gate G5 remain 100% intact.
 const BUILDING_STATS = { exterior_loaded: false, shell_nested: false, billiards_nested: false, sky_lounge_nested: false,
-  wrap_staircase_nested: false, f2_baths_nested: false, f3_kitchen_nested: false, mode: 'floor3', errors: [] };
+  wrap_staircase_nested: false, f2_baths_nested: false, f3_kitchen_nested: false, f1_lobby_nested: false, mode: 'floor3', errors: [] };
 window.__VIEWER_BUILDING__ = BUILDING_STATS;
 let unifiedBuildingGroup = null, exteriorRoot = null, billiardsRoot = null, skyLoungeRoot = null;
-let wrapStaircaseRoot = null, floor2BathsRoot = null, floor3KitchenRoot = null, westCorridorRoot = null;
+let wrapStaircaseRoot = null, floor2BathsRoot = null, floor3KitchenRoot = null, westCorridorRoot = null, f1LobbyRoot = null;
 let billiardsApi = null, skyLoungeApi = null, xrayCtlExt = null;
 let currentMode = 'floor3', daylightOn = false, camKey = null;
 let railTau = 0, railTauTarget = 0, railPlaying = false;
@@ -566,6 +566,8 @@ function updateCeilingPolicy() {
   floor3KitchenRoot?.traverse((o) => { if (/ceiling/i.test(o.name || '')) o.visible = !rv.hideCeilings; });
   floor2BathsRoot?.traverse((o) => { if (/ceiling/i.test(o.name || '')) o.visible = !rv.hideCeilings; });
   westCorridorRoot?.traverse((o) => { if (/ceiling/i.test(o.name || '')) o.visible = !rv.hideCeilings; });
+  // Wave 10: the F1 lobby plaster ceiling (lobby_ceiling_plaster) drops in cutaway modes too.
+  f1LobbyRoot?.traverse((o) => { if (/ceil/i.test(o.name || '')) o.visible = !rv.hideCeilings; });
 }
 
 // Grounded street context ONLY (sidewalk level) — permanent no-floating-billboards rule.
@@ -788,7 +790,7 @@ async function applyExteriorPBR(root) {
   });
   // Subtle warm soffit downlight inside the 2.20m-deep recessed Pearl St vestibule so angled doors & mosaic floor read crisply
   if (!root.getObjectByName('vestibule_soffit_light')) {
-    const vl = new THREE.PointLight(0xffe6c2, 11.0, 7.0, 1.5);
+    const vl = new THREE.PointLight(0xffe6c2, 9.5, 7.0, 1.5);   // Wave 10: calmed soffit downlight
     vl.name = 'vestibule_soffit_light';
     vl.position.set(0, 2.72, 14.30);
     root.add(vl);
@@ -876,6 +878,73 @@ async function applyExteriorPBR(root) {
   }
 }
 
+// ---------------------------------------------------------------- Wave 10 Lane B · Animated 1543 Pearl St front doors
+// The center glass double doors (entrance_door_leaf/glass_lower/glass_upper/hardware _l/_r)
+// are reparented into hinge pivots on the OUTER jambs (bldg X=∓0.88, Z=13.22 — verified from
+// the odd_fellows_exterior.glb leaf bboxes: leaf_l X[-0.88,-0.02], leaf_r X[0.02,0.88]) and
+// swing smoothly INWARD (into the foyer, -Z) 0° -> ±82° driven by railTau:
+//   smoothstep open [0.04, 0.10] · hold wide through 0.18 · gentle close [0.18, 0.24] ·
+//   closed (0°) at STILL tau=0.00. updateEntranceDoors() runs inside applyRailPose()/setTau()
+//   so headless audits see the doors WIDE OPEN at tau 0.10..0.18 immediately.
+const entranceDoors = { left: null, right: null };
+function setupEntranceDoorHinges() {
+  if (!exteriorRoot || entranceDoors.left) return;
+  const HINGE_L = new THREE.Vector3(-0.88, 0, 13.22);
+  const HINGE_R = new THREE.Vector3(0.88, 0, 13.22);
+  const partsFor = (sfx) => ['entrance_door_leaf_' + sfx, 'entrance_door_glass_lower_' + sfx,
+    'entrance_door_glass_upper_' + sfx, 'entrance_door_hardware_' + sfx]
+    .map((n) => exteriorRoot.getObjectByName(n)).filter(Boolean);
+  // Geometry is baked in building frame with identity node transforms — shifting each part
+  // by -hinge under a pivot AT the hinge keeps the world pose identical at rotation 0.
+  const makePivot = (name, hinge, parts) => {
+    if (!parts.length) return null;
+    const parent = parts[0].parent || exteriorRoot;   // capture BEFORE reparenting into the pivot
+    const pivot = new THREE.Object3D();
+    pivot.name = name;
+    pivot.position.copy(hinge);
+    for (const p of parts) { p.position.sub(hinge); pivot.add(p); }
+    parent.add(pivot);
+    return pivot;
+  };
+  entranceDoors.left = makePivot('entrance_door_hinge_l', HINGE_L, partsFor('l'));
+  entranceDoors.right = makePivot('entrance_door_hinge_r', HINGE_R, partsFor('r'));
+  BUILDING_STATS.front_doors_hinged = Boolean(entranceDoors.left && entranceDoors.right);
+}
+const DOOR_SMOOTH = (a, b, x) => { const k = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+function updateEntranceDoors(tau) {
+  const t = THREE.MathUtils.clamp(+tau || 0, 0, 1);
+  const angle = (DOOR_SMOOTH(0.04, 0.10, t) - DOOR_SMOOTH(0.18, 0.24, t)) * THREE.MathUtils.degToRad(82);
+  if (entranceDoors.left) entranceDoors.left.rotation.y = angle;    // +82° swings the left leaf inward (-Z)
+  if (entranceDoors.right) entranceDoors.right.rotation.y = -angle; // mirrored — right leaf inward too
+}
+
+// Wave 10 Lane B: kill blown-out white specular glare on interior plaster — every interior
+// plaster/wall/cove surface gets roughness >= 0.90 & metalness <= 0.02 (Grand Hall South wall,
+// Floor 2 hallway, lobby, stairwell lining). Wood floors, wainscot & glass are NEVER touched.
+function softenInteriorPlaster() {
+  const roots = [modelRoot, billiardsRoot, skyLoungeRoot, wrapStaircaseRoot, floor2BathsRoot,
+    floor3KitchenRoot, westCorridorRoot, f1LobbyRoot].filter(Boolean);
+  const NAME_RE = /^(wall_(?!brick)|partition_(?!.*wainscot)|stairwell_lining(?!.*wainscot)|\S*plaster\S*|ceiling|\S*cove\S*|entrance_vestibule_soffit$)/i;
+  for (const root of roots) {
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      const n = o.name || '';
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (!m || !('roughness' in m)) continue;
+        if (m.transparent && m.opacity < 0.9) continue;               // never touch glazing
+        const col = m.color;
+        const brightCream = !!col && col.r > 0.72 && col.g > 0.68 && col.b > 0.60
+          && !m.map && !m.emissiveMap && !(m.emissiveIntensity > 0);
+        if (!NAME_RE.test(n) && !brightCream) continue;
+        m.roughness = Math.max(m.roughness ?? 0, 0.90);
+        m.metalness = Math.min(m.metalness ?? 0, 0.02);
+        m.needsUpdate = true;
+      }
+    });
+  }
+}
+
 async function loadUnifiedBuilding() {
   try {
     const gltf = await loadGLB(EXTERIOR_REL, MAN);
@@ -951,7 +1020,7 @@ async function loadUnifiedBuilding() {
         root.scale.set(1, 1, 1);
         exteriorRoot.add(root);
         for (const [lx, ly, lz] of warmLights) {
-          const pl = new THREE.PointLight(0xffe9c4, 12, 14, 1.6);
+          const pl = new THREE.PointLight(0xffe9c4, 10, 14, 1.6);   // Wave 10: calmed interior wash
           pl.position.set(lx, ly, lz);
           root.add(pl);
         }
@@ -968,6 +1037,18 @@ async function loadUnifiedBuilding() {
     // Job 806 Wave 8B: West locker corridor + recessed balcony stair door.
     westCorridorRoot = await mountWave5(WEST_LOCKER_CORRIDOR_REL, 'west_locker_corridor_nested', 'west_corridor_nested',
       [[-6.5, 2.6, 0], [-6.5, 2.6, 5.0], [-6.5, 2.6, -5.0]]);               // corridor warm wash
+    // Wave 10 Lane B: 1899 Floor 1 Entry Lobby (t2g) — graceful null-skip while pending.
+    f1LobbyRoot = await mountWave5(FLOOR1_LOBBY_REL, 'floor1_entry_lobby_nested', 'f1_lobby_nested', []);
+    if (f1LobbyRoot) {
+      // 3 subtle warm entry-foyer sconce PointLights at the real sconce housings (east foyer
+      // wall X≈+1.5, Z 9.0/10.6/12.2) — LOW intensity, zero glare on the plaster.
+      [[1.30, 2.15, 12.2], [1.30, 2.15, 10.6], [1.30, 2.15, 9.0]].forEach(([sx, sy, sz], i) => {
+        const pl = new THREE.PointLight(0xffe9c4, 4.5, 6.5, 1.8);
+        pl.name = `f1_sconce_light_${i + 1}`;
+        pl.position.set(sx, sy, sz);
+        f1LobbyRoot.add(pl);
+      });
+    }
     // EXACT inverse of SHELL_POS=[0.888,4.30,-7.00] / SHELL_ROT_Y=-π/2 (Job 806 widened hall):
     // building-frame (0.888, 4.30, -7.00) → Shell (0,0,0) with 0.000 m error.
     unifiedBuildingGroup.position.set(...UNIFIED_INVERSE.pos);
@@ -976,6 +1057,8 @@ async function loadUnifiedBuilding() {
     xrayCtlExt = makeXRayController(unifiedBuildingGroup);
     await applyExteriorPBR(exteriorRoot);
     exteriorRoot.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
+    setupEntranceDoorHinges();                       // Wave 10: hinge the front glass double doors
+    softenInteriorPlaster();                         // Wave 10: roughness >= 0.90 plaster, zero glare
     unifiedBuildingGroup.updateWorldMatrix(true, true);
     const probe = new THREE.Vector3(0.888, 4.30, -7.0).applyMatrix4(unifiedBuildingGroup.matrixWorld);
     BUILDING_STATS.transform_error_m = +probe.length().toFixed(4);
@@ -1032,6 +1115,7 @@ function applyMode(mode) {
   if (floor2BathsRoot) floor2BathsRoot.visible = rv.f2Baths;         // floor3 hides F2 Baths
   if (floor3KitchenRoot) floor3KitchenRoot.visible = rv.f3Kitchen;   // floor2 hides F3 Kitchen/Rooms
   if (westCorridorRoot) westCorridorRoot.visible = rv.westCorridor;  // Job 806: solid in full/floor2/floor3/xray
+  if (f1LobbyRoot) f1LobbyRoot.visible = rv.f1Lobby;                 // Wave 10: F1 Entry Lobby in every cutaway
   // Job 503 P0: Floor 3 cutaway slices the tall brick collar cleanly level with the interior
   // walls — hide pediment crest/dentils/finials, IOOF plaque frame & classical cornice.
   exteriorRoot?.traverse((o) => {
@@ -2782,44 +2866,59 @@ const WALK = [
   wp(16.5, 9.7, 30.8,   -1.5, 6.5,  6.0, 50),    //  0  STILL Hero Landing (SE Pearl & 16th St)
   wp( 4.0, 4.2, 23.0,    0.0, 2.6, 13.5, 58),    //  1  approach 1543 Pearl St recessed vestibule
   wp( 0.0, 1.75, 17.5,   0.0, 1.75, 10.0, 66),   //  2  center vestibule entry (X_bldg=0.0 exact)
-  wp( 0.0, 1.75, 13.2,  -1.5, 1.75,  8.5, 70),   //  3  through center entrance glass doors
-  wp(-1.5, 1.75, 10.0,  -5.5, 1.75,  7.0, 72),   //  4  Floor 1 lobby heading to main stair foot
-  wp(-6.2, 1.75,  7.6,  -5.5, 2.2,   7.0, 74),   //  5  foot of Wrap Staircase Flight A
-  wp(-6.5, 2.00,  7.0,  -3.4, 3.6,   7.0, 74),   //  6  climbing Flight A (strictly inside open shaft)
-  wp(-3.4, 3.85,  7.0,  -3.4, 5.2,   3.5, 76),   //  7  Mid-Landing M1 -> turn North onto Flight B
-  wp(-3.34, 4.95, 4.8,  -3.34, 5.85, 2.0, 76),   //  8  climbing Flight B (open stairwell cutout)
-  wp(-3.34, 5.85, 2.1,  -1.70, 5.80, 6.0, 76),   //  9  Floor 2 Landing L2 — turn RIGHT toward Billiards
-  wp(-1.70, 5.85, 3.2,  -1.70, 5.80, 9.0, 76),   // 10  open 2.23 m F2 vestibule (X[-2.78,-0.55])
-  wp(-1.70, 5.85, 6.2,  -1.70, 5.80, 11.4, 76),  // 11  lined up dead-center on West Pool Hall Door
-  wp(-1.70, 5.85, 8.8,   1.5, 5.75, 11.5, 76),   // 12  cleanly inside Billiards through West door
-  wp(-1.5,  5.85, 11.4,  4.5, 5.70, 11.4, 76),   // 13  Billiards: 3 covered tables, 12 pendants, IOOF seal
-  wp( 1.2,  5.85, 11.4,  5.5, 5.75, 12.2, 76),   // 14  Billiards panoramic sweep
-  wp(-1.78, 5.85, 8.8,  -1.78, 5.85, 3.5, 76),   // 15  smoothly back out the SAME West Pool Hall Door
-  wp(-1.78, 5.85, 5.5,  -1.78, 5.85, 1.75, 76),  // 16  back through F2 vestibule
-  wp(-1.5,  5.85, 1.75,  3.418, 5.85, 1.75, 76), // 17  East down open F2 cross-hallway (Z=1.75)
-  wp( 3.418, 5.85, 1.75, 3.418, 5.85, -3.5, 76), // 18  lined up dead-center on open SE Grand Hall door
-  wp( 3.418, 5.85, 0.93, 1.0, 6.0, -7.0, 76),    // 19  glide straight through SE Grand Hall doorway
-  wp( 3.0,  5.85, -1.2,  0.88, 6.5, -10.0, 76),  // 20  entering Grand Hall
-  wp( 0.88, 5.95, -5.5,  0.88, 12.2, -11.5, 76), // 21  hall center — pan UP smooth 30 ft plaster cove
-  wp( 0.88, 6.00, -5.8,  0.88, 13.0, -9.0, 76),  // 22  hold soaring cove crown & 5 bowl pendants
-  wp( 3.36, 5.85, -1.2,  3.36, 5.85, 1.75, 76),  // 23  back out SE Grand Hall doorway
-  wp( 3.36, 5.85,  1.75, -3.34, 5.85, 1.75, 76), // 24  West along open F2 cross-hallway to L2
-  wp(-3.45, 5.85,  1.68, -6.8, 7.6,  1.68, 76),  // 25  turn onto Wrap Staircase Flight C (F2 -> F3)
-  wp(-5.10, 6.85,  1.68, -6.85, 7.8, 2.4, 76),   // 26  climbing Flight C (strictly inside open shaft)
-  wp(-6.85, 7.85,  1.75, -6.85, 9.6, 5.8, 76),   // 27  Mid-Landing M2 -> turn South onto Flight D
-  wp(-6.89, 8.85,  3.90, -6.89, 9.75, 7.0, 76),  // 28  climbing Flight D (strictly inside open shaft)
-  wp(-6.85, 9.75,  6.95, -2.50, 9.75, 7.0, 76),  // 29  Floor 3 Landing L_F3
-  wp(-2.50, 9.75,  7.00, -2.50, 9.75, 9.25, 76), // 30  lined up dead-center on Kitchen North door
-  wp(-2.50, 9.75,  9.25,  2.50, 9.75, 9.25, 76), // 31  inside Floor 3 Kitchen -> turn at aligned archway
-  wp( 0.00, 9.75,  9.25,  4.2,  9.75, 9.5, 76),  // 32  straight through aligned X=0, Z=9.25 archway!
-  wp( 3.60, 9.75,  9.50,  3.2,  9.60, 14.0, 76), // 33  Floor 3 South-East Sky Lounge & Pearl arches
-  wp( 4.20, 9.75,  6.50,  2.5,  9.60, 13.5, 72), // 34  Sky Lounge panoramic sweep
-  wp( 3.0, 11.8,   5.5, -16.0,  2.5,  0.0, 60),  // 35  FINALE: rise & flip to floor3 cutaway + reveal pallets
-  wp(-8.0, 15.5,   4.0, -18.0,  1.0,  0.0, 55),  // 36  glide out WEST over cutaway
-  wp(-26.0, 20.5,  2.0, -19.0,  0.5, -1.0, 50),  // 37  reveal all 6 West Ground Pallets
-  wp(-36.0, 24.5, 13.0, -19.0,  0.5, -1.0, 50),  // 38  6 West Ground Pallets Finale
+  wp( 0.0, 1.75, 13.2,  -0.4, 1.75,  9.6, 70),   //  3  through OPEN front glass doors
+  wp( 0.0, 1.75, 8.95,  -0.8, 1.75, 8.95, 72),   //  4  foyer — line up West partition opening (t2g)
+  wp(-0.8, 1.75, 8.95,  -2.3, 1.75, 8.95, 72),   //  5  DEAD-CENTER through 1.30 m cased opening (t2g)
+  wp(-2.3, 1.75, 8.95,  -6.95, 1.75, 8.45, 74),  //  6  across stair-leg honey-oak floor (t2g)
+  wp(-6.88, 1.75, 8.45, -6.88, 1.75, 7.75, 74),  //  7  corner anchor — turn North (t2g, +7cm E)
+  wp(-6.88, 1.75, 7.75, -6.88, 1.75, 7.02, 74),  //  8  pin N-S line (zero west bulge)
+  wp(-6.88, 1.75, 7.02, -5.2, 2.85, 7.02, 74),   //  9  Flight A foot dead-center entry
+  wp(-5.2, 2.85, 7.02,  -3.40, 3.85, 7.02, 74),  // 10  climbing Flight A +1.55 m above treads
+  wp(-3.40, 3.85, 7.02, -3.38, 4.95, 4.8, 76),   // 11  M1 -> turn North onto Flight B
+  wp(-3.38, 4.95, 4.8,  -3.38, 5.85, 2.05, 76),  // 12  climbing Flight B (open stairwell cutout)
+  wp(-3.38, 5.85, 2.05, -1.70, 5.85, 1.70, 76),  // 13  L2 -> East along open F2 cross-hallway
+  wp(-2.40, 5.85, 1.70, -1.70, 5.85, 1.70, 76),  // 14  corner anchor 0.7 m BEFORE 90 deg turn
+  wp(-1.70, 5.85, 1.70, -1.70, 5.85, 2.40, 76),  // 15  corner apex >=0.45 m clear of every wall
+  wp(-1.70, 5.85, 2.40, -1.70, 5.85, 6.8, 76),   // 16  corner anchor 0.7 m AFTER -> vestibule N
+  wp(-1.70, 5.85, 6.8,  -1.70, 5.85, 7.75, 76),  // 17  West Billiards Door OUTSIDE anchor Z=6.8
+  wp(-1.70, 5.85, 7.75, -1.70, 5.85, 8.6, 76),   // 18  exact doorway centerline Z=7.75
+  wp(-1.70, 5.85, 8.6,  -1.5, 5.85, 11.4, 76),   // 19  INSIDE anchor Z=8.6
+  wp(-1.5, 5.85, 11.4,   4.5, 5.70, 11.8, 76),   // 20  Billiards: tables, pendants, IOOF seal
+  wp( 1.4, 5.85, 11.8,   5.5, 5.75, 12.2, 76),   // 21  Billiards panoramic sweep
+  wp(-1.70, 5.85, 8.6,  -1.70, 5.85, 7.75, 76),  // 22  back out SAME door INSIDE anchor
+  wp(-1.70, 5.85, 7.75, -1.70, 5.85, 6.8, 76),   // 23  centerline exit
+  wp(-1.70, 5.85, 6.8,  -1.70, 5.85, 2.40, 76),  // 24  OUTSIDE anchor -> South down vestibule
+  wp(-1.70, 5.85, 2.40, -1.70, 5.85, 1.70, 76),  // 25  corner anchor BEFORE (exit turn)
+  wp(-1.70, 5.85, 1.70, -1.00, 5.85, 1.70, 76),  // 26  corner apex (exit) >=0.45 m clearance
+  wp(-1.00, 5.85, 1.70,  3.418, 5.85, 1.65, 76), // 27  corner anchor AFTER -> East along hall
+  wp( 3.418, 5.85, 1.65, 3.418, 5.85, 0.933, 76),// 28  SE Grand Hall Door OUTSIDE anchor Z=1.65
+  wp( 3.418, 5.85, 0.933, 3.418, 5.85, 0.10, 76),// 29  exact doorway centerline Z=0.933
+  wp( 3.418, 5.85, 0.10, 2.6, 5.9, -1.8, 76),    // 30  INSIDE anchor Z=0.10 -> glide in
+  wp( 2.6, 5.9, -1.8,    1.2, 7.6, -9.0, 76),    // 31  entering Grand Hall drift SW look NW
+  wp( 1.4, 5.95, -4.2,  -0.2, 9.6, -11.6, 76),   // 32  HERO SWEEP 20-30 deg up: stage+cove+pendants
+  wp( 3.418, 5.85, 0.10, 3.418, 5.85, 0.933, 76),// 33  back out INSIDE anchor
+  wp( 3.418, 5.85, 0.933, 3.418, 5.85, 1.65, 76),// 34  centerline exit
+  wp( 3.418, 5.85, 1.65, -1.70, 5.85, 1.70, 76), // 35  OUTSIDE anchor -> West along cross-hallway
+  wp(-1.70, 5.85, 1.70, -3.38, 5.85, 1.70, 76),  // 36  hall west end near L2 / Flight C foot
+  wp(-3.45, 5.85, 1.68, -6.8, 7.6, 1.68, 76),    // 37  turn onto Wrap Staircase Flight C (F2->F3)
+  wp(-5.10, 6.85, 1.68, -6.85, 7.8, 2.4, 76),    // 38  climbing Flight C (strictly inside open shaft)
+  wp(-6.78, 7.85, 1.75, -6.80, 9.6, 5.8, 76),    // 39  Mid-Landing M2 -> turn South onto Flight D (+7cm E)
+  wp(-6.82, 8.85, 3.90, -6.80, 9.35, 5.45, 76),  // 40  climbing Flight D (strictly inside open shaft)
+  wp(-6.76, 9.35, 5.45, -6.80, 9.75, 6.95, 76),  // 41  pin N-S line (zero west bulge at lining)
+  wp(-6.85, 9.75, 6.95, -2.50, 9.75, 6.95, 76),  // 42  Floor 3 Landing L_F3 -> Kitchen North Door
+  wp(-2.50, 9.75, 6.95, -2.50, 9.75, 7.75, 76),  // 43  Kitchen North Door OUTSIDE anchor Z=6.95
+  wp(-2.50, 9.75, 7.75, -2.50, 9.75, 8.55, 76),  // 44  exact doorway centerline Z=7.75
+  wp(-2.50, 9.75, 8.55, -2.50, 9.75, 9.25, 76),  // 45  INSIDE anchor Z=8.55 -> archway
+  wp(-2.50, 9.75, 9.25,  0.0, 9.75, 9.25, 76),   // 46  kitchen -> aligned X=0, Z=9.25 archway
+  wp( 0.0, 9.75, 9.25,   0.90, 9.75, 9.25, 76),  // 47  archway centerline X=0.0
+  wp( 0.90, 9.75, 9.25,  3.60, 9.75, 9.50, 76),  // 48  archway INSIDE anchor X=+0.90
+  wp( 3.60, 9.75, 9.50,  3.2, 9.60, 14.0, 76),   // 49  Sky Lounge & Pearl St arches
+  wp( 4.20, 9.75, 6.50,  2.5, 9.60, 13.5, 72),   // 50  Sky Lounge panoramic sweep (cutaway opens)
+  wp( 4.30, 13.8, 8.8,   0.0, 10.5, 9.0, 62),    // 51  FINALE: rise out of Sky Lounge cutaway
+  wp(-24.0, 20.0, -6.0, -14.0, 4.0, 0.0, 58),    // 52  ascend high above building
+  wp(-50.0, 26.0, -12.0, -16.0, 0.0, -1.0, 65),  // 53  SW/West aerial all 6 pallets upright
 ];
-const FINALE_WAYPOINT = 35;                      // mode flips to 'floor3' + staging yard revealed!
+const FINALE_WAYPOINT = 50;                      // Sky Lounge sweep knot — cutaway opens BEFORE the rise (ceiling hidden first!)
 const posCurve = new THREE.CatmullRomCurve3(
   WALK.map((w) => new THREE.Vector3(w[0], w[1], w[2])), false, 'centripetal', 0.5);
 const tgtCurve = new THREE.CatmullRomCurve3(
@@ -2877,6 +2976,7 @@ function sampleRailPose() {
 }
 function applyRailPose() {
   const fov = sampleRailPose();
+  updateEntranceDoors(railTau);                      // Wave 10: doors track tau IMMEDIATELY (headless-audit safe)
   camera.position.copy(_rp);
   _rd.subVectors(_rt, _rp);
   if (lookYaw !== 0 || lookPitch !== 0) {       // gentle clamped glance — NEVER wild spinning

@@ -33,6 +33,7 @@ export const FLOOR3_KITCHEN_REL = 'models/interiors/floor3_west_kitchen_rooms.gl
 // Job 806 Wave 8B: floor-to-ceiling antique wooden lockers + ~1.07 m West corridor
 // (X = -7.02 → -5.95) running South→North to the NW Elevator Tower door.
 export const WEST_LOCKER_CORRIDOR_REL = 'models/interiors/west_locker_corridor.glb';
+export const FLOOR1_LOBBY_REL = 'models/interiors/floor1_entry_lobby.glb';
 
 export const MODES = ['full', 'floor3', 'floor2', 'xray'];
 
@@ -58,6 +59,7 @@ export function roomsVis(mode) {
     f2Baths: mode === 'floor2' || mode === 'xray' || mode === 'full',
     // Job 806: West locker corridor reads in EVERY cutaway (full/floor2/floor3/xray).
     westCorridor: ['full', 'floor2', 'floor3', 'xray'].includes(mode),
+    f1Lobby: ['full', 'floor2', 'floor3', 'xray'].includes(mode),
     staircase: true,
     hideCeilings: mode !== 'full',
     xray: mode === 'xray',
@@ -121,7 +123,7 @@ export async function applySkyLoungeFinishes(roomRoot, manifest) {
   await flushArt('odd_fellows_poster', 'sky_lounge_poster.png');
   // warm sunlit interior glow so the lounge shines through the 4 Pearl + 4 East arches
   for (const [x, y, z] of [[-3.5, 3.2, 2.5], [3.5, 3.2, 2.5], [0, 3.2, -2.5]]) {
-    const pl = new THREE.PointLight(0xfff0d4, 16, 16, 1.4);
+    const pl = new THREE.PointLight(0xfff0d4, 12, 16, 1.4);   // Wave 10 Lane B: calmed — zero glare hotspots
     pl.position.set(x, y, z);
     roomRoot.add(pl);
   }
@@ -381,7 +383,7 @@ export async function applyBilliardsFinishes(roomRoot, manifest, opts = {}) {
   };
   glow(0.7);
   // warm interior sun-glow so the exposed 2nd floor reads warm in cutaways/x-ray
-  const pl = new THREE.PointLight(0xfff1d2, 16, 16, 1.5);
+  const pl = new THREE.PointLight(0xfff1d2, 12, 16, 1.5);   // Wave 10 Lane B: calmed — zero glare hotspots
   pl.position.set(0, 2.4, 0);
   roomRoot.add(pl);
   api.glow = glow;
