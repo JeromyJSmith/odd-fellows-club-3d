@@ -2866,59 +2866,66 @@ const WALK = [
   wp(16.5, 9.7, 30.8,   -1.5, 6.5,  6.0, 50),    //  0  STILL Hero Landing (SE Pearl & 16th St)
   wp( 4.0, 4.2, 23.0,    0.0, 2.6, 13.5, 58),    //  1  approach 1543 Pearl St recessed vestibule
   wp( 0.0, 1.75, 17.5,   0.0, 1.75, 10.0, 66),   //  2  center vestibule entry (X_bldg=0.0 exact)
-  wp( 0.0, 1.75, 13.2,  -0.4, 1.75,  9.6, 70),   //  3  through OPEN front glass doors
-  wp( 0.0, 1.75, 8.95,  -0.8, 1.75, 8.95, 72),   //  4  foyer — line up West partition opening (t2g)
-  wp(-0.8, 1.75, 8.95,  -2.3, 1.75, 8.95, 72),   //  5  DEAD-CENTER through 1.30 m cased opening (t2g)
-  wp(-2.3, 1.75, 8.95,  -6.95, 1.75, 8.45, 74),  //  6  across stair-leg honey-oak floor (t2g)
-  wp(-6.88, 1.75, 8.45, -6.88, 1.75, 7.75, 74),  //  7  corner anchor — turn North (t2g, +7cm E)
-  wp(-6.88, 1.75, 7.75, -6.88, 1.75, 7.02, 74),  //  8  pin N-S line (zero west bulge)
-  wp(-6.88, 1.75, 7.02, -5.2, 2.85, 7.02, 74),   //  9  Flight A foot dead-center entry
-  wp(-5.2, 2.85, 7.02,  -3.40, 3.85, 7.02, 74),  // 10  climbing Flight A +1.55 m above treads
-  wp(-3.40, 3.85, 7.02, -3.38, 4.95, 4.8, 76),   // 11  M1 -> turn North onto Flight B
-  wp(-3.38, 4.95, 4.8,  -3.38, 5.85, 2.05, 76),  // 12  climbing Flight B (open stairwell cutout)
-  wp(-3.38, 5.85, 2.05, -1.70, 5.85, 1.70, 76),  // 13  L2 -> East along open F2 cross-hallway
-  wp(-2.40, 5.85, 1.70, -1.70, 5.85, 1.70, 76),  // 14  corner anchor 0.7 m BEFORE 90 deg turn
-  wp(-1.70, 5.85, 1.70, -1.70, 5.85, 2.40, 76),  // 15  corner apex >=0.45 m clear of every wall
-  wp(-1.70, 5.85, 2.40, -1.70, 5.85, 6.8, 76),   // 16  corner anchor 0.7 m AFTER -> vestibule N
-  wp(-1.70, 5.85, 6.8,  -1.70, 5.85, 7.75, 76),  // 17  West Billiards Door OUTSIDE anchor Z=6.8
-  wp(-1.70, 5.85, 7.75, -1.70, 5.85, 8.6, 76),   // 18  exact doorway centerline Z=7.75
-  wp(-1.70, 5.85, 8.6,  -1.5, 5.85, 11.4, 76),   // 19  INSIDE anchor Z=8.6
-  wp(-1.5, 5.85, 11.4,   4.5, 5.70, 11.8, 76),   // 20  Billiards: tables, pendants, IOOF seal
-  wp( 1.4, 5.85, 11.8,   5.5, 5.75, 12.2, 76),   // 21  Billiards panoramic sweep
-  wp(-1.70, 5.85, 8.6,  -1.70, 5.85, 7.75, 76),  // 22  back out SAME door INSIDE anchor
-  wp(-1.70, 5.85, 7.75, -1.70, 5.85, 6.8, 76),   // 23  centerline exit
-  wp(-1.70, 5.85, 6.8,  -1.70, 5.85, 2.40, 76),  // 24  OUTSIDE anchor -> South down vestibule
-  wp(-1.70, 5.85, 2.40, -1.70, 5.85, 1.70, 76),  // 25  corner anchor BEFORE (exit turn)
-  wp(-1.70, 5.85, 1.70, -1.00, 5.85, 1.70, 76),  // 26  corner apex (exit) >=0.45 m clearance
-  wp(-1.00, 5.85, 1.70,  3.418, 5.85, 1.65, 76), // 27  corner anchor AFTER -> East along hall
-  wp( 3.418, 5.85, 1.65, 3.418, 5.85, 0.933, 76),// 28  SE Grand Hall Door OUTSIDE anchor Z=1.65
-  wp( 3.418, 5.85, 0.933, 3.418, 5.85, 0.10, 76),// 29  exact doorway centerline Z=0.933
-  wp( 3.418, 5.85, 0.10, 2.6, 5.9, -1.8, 76),    // 30  INSIDE anchor Z=0.10 -> glide in
-  wp( 2.6, 5.9, -1.8,    1.2, 7.6, -9.0, 76),    // 31  entering Grand Hall drift SW look NW
-  wp( 1.4, 5.95, -4.2,  -0.2, 9.6, -11.6, 76),   // 32  HERO SWEEP 20-30 deg up: stage+cove+pendants
-  wp( 3.418, 5.85, 0.10, 3.418, 5.85, 0.933, 76),// 33  back out INSIDE anchor
-  wp( 3.418, 5.85, 0.933, 3.418, 5.85, 1.65, 76),// 34  centerline exit
-  wp( 3.418, 5.85, 1.65, -1.70, 5.85, 1.70, 76), // 35  OUTSIDE anchor -> West along cross-hallway
-  wp(-1.70, 5.85, 1.70, -3.38, 5.85, 1.70, 76),  // 36  hall west end near L2 / Flight C foot
-  wp(-3.45, 5.85, 1.68, -6.8, 7.6, 1.68, 76),    // 37  turn onto Wrap Staircase Flight C (F2->F3)
-  wp(-5.10, 6.85, 1.68, -6.85, 7.8, 2.4, 76),    // 38  climbing Flight C (strictly inside open shaft)
-  wp(-6.78, 7.85, 1.75, -6.80, 9.6, 5.8, 76),    // 39  Mid-Landing M2 -> turn South onto Flight D (+7cm E)
-  wp(-6.82, 8.85, 3.90, -6.80, 9.35, 5.45, 76),  // 40  climbing Flight D (strictly inside open shaft)
-  wp(-6.76, 9.35, 5.45, -6.80, 9.75, 6.95, 76),  // 41  pin N-S line (zero west bulge at lining)
-  wp(-6.85, 9.75, 6.95, -2.50, 9.75, 6.95, 76),  // 42  Floor 3 Landing L_F3 -> Kitchen North Door
-  wp(-2.50, 9.75, 6.95, -2.50, 9.75, 7.75, 76),  // 43  Kitchen North Door OUTSIDE anchor Z=6.95
-  wp(-2.50, 9.75, 7.75, -2.50, 9.75, 8.55, 76),  // 44  exact doorway centerline Z=7.75
-  wp(-2.50, 9.75, 8.55, -2.50, 9.75, 9.25, 76),  // 45  INSIDE anchor Z=8.55 -> archway
-  wp(-2.50, 9.75, 9.25,  0.0, 9.75, 9.25, 76),   // 46  kitchen -> aligned X=0, Z=9.25 archway
-  wp( 0.0, 9.75, 9.25,   0.90, 9.75, 9.25, 76),  // 47  archway centerline X=0.0
-  wp( 0.90, 9.75, 9.25,  3.60, 9.75, 9.50, 76),  // 48  archway INSIDE anchor X=+0.90
-  wp( 3.60, 9.75, 9.50,  3.2, 9.60, 14.0, 76),   // 49  Sky Lounge & Pearl St arches
-  wp( 4.20, 9.75, 6.50,  2.5, 9.60, 13.5, 72),   // 50  Sky Lounge panoramic sweep (cutaway opens)
-  wp( 4.30, 13.8, 8.8,   0.0, 10.5, 9.0, 62),    // 51  FINALE: rise out of Sky Lounge cutaway
-  wp(-24.0, 20.0, -6.0, -14.0, 4.0, 0.0, 58),    // 52  ascend high above building
-  wp(-50.0, 26.0, -12.0, -16.0, 0.0, -1.0, 65),  // 53  SW/West aerial all 6 pallets upright
+  wp( 0.0, 1.75, 13.2,  -0.4, 1.75,  9.2, 70),   //  3  through OPEN front glass doors
+  wp( 0.0, 1.75, 7.85,  -1.6, 1.75,  7.85, 72),  //  4  F1 Entry Hall — turn West to wide 2.70 m stair archway
+  wp(-1.56, 1.75, 7.85, -4.5, 1.75,  7.60, 72),  //  5  DEAD-CENTER through wide cased staircase archway
+  wp(-3.40, 1.75, 7.60, -6.75, 1.85, 6.40, 74),  //  6  Grand Stair Foyer — compact switchback Flight 1A dead ahead!
+  wp(-6.75, 1.75, 7.10, -6.75, 2.25, 5.20, 74),  //  7  Flight 1A foot dead-center (West lane X=-6.75)
+  wp(-6.75, 2.00, 6.20, -6.75, 3.10, 4.20, 74),  //  8  climbing Flight 1A (F1 -> M1)
+  wp(-6.75, 3.00, 4.50, -6.75, 3.80, 2.40, 74),  //  9  mid Flight 1A (3.7 m headroom under Flight 2A)
+  wp(-6.75, 3.80, 2.85, -6.75, 3.80, 2.05, 74),  // 10  Flight 1A arrival onto Mid-Landing M1
+  wp(-6.75, 3.80, 2.05, -5.20, 3.80, 2.05, 74),  // 11  M1 West -> U-turn East
+  wp(-5.20, 3.80, 2.05, -5.20, 4.30, 3.80, 76),  // 12  M1 East -> line up Flight 1B (East lane X=-5.20)
+  wp(-5.20, 3.95, 2.85, -5.20, 5.00, 4.80, 76),  // 13  climbing Flight 1B (M1 -> F2)
+  wp(-5.20, 4.85, 4.50, -5.20, 5.85, 6.60, 76),  // 14  mid Flight 1B
+  wp(-5.20, 5.85, 6.20, -5.20, 5.85, 6.95, 76),  // 15  Flight 1B arrival onto Floor 2 Landing L2
+  wp(-5.20, 5.85, 6.95, -2.50, 5.85, 6.95, 76),  // 16  L2 -> East across solid F2 Vestibule (FFL 4.300 m)
+  wp(-3.10, 5.85, 6.95, -1.70, 5.85, 6.95, 76),  // 17  F2 Vestibule heading to West Billiards Door
+  wp(-1.70, 5.85, 6.95, -1.70, 5.85, 7.75, 76),  // 18  West Billiards Door OUTSIDE anchor
+  wp(-1.70, 5.85, 7.75, -1.70, 5.85, 8.60, 76),  // 19  exact doorway centerline Z=7.75
+  wp(-1.70, 5.85, 8.60, -1.50, 5.85, 11.4, 76),  // 20  INSIDE anchor Z=8.60
+  wp(-1.50, 5.85, 11.4,  4.50, 5.70, 11.8, 76),  // 21  Billiards: tables, pendants, IOOF seal
+  wp( 0.10, 5.85, 11.6,  5.50, 5.75, 12.2, 76),  // 22  Billiards panoramic sweep
+  wp(-1.70, 5.85, 8.60, -1.70, 5.85, 7.75, 76),  // 23  back out SAME door INSIDE anchor
+  wp(-1.70, 5.85, 7.75, -1.70, 5.85, 6.80, 76),  // 24  centerline exit
+  wp(-1.70, 5.85, 6.80, -1.70, 5.85, 2.40, 76),  // 25  OUTSIDE anchor -> North up solid F2 Vestibule
+  wp(-1.70, 5.85, 2.40, -1.70, 5.85, 1.70, 76),  // 26  corner anchor BEFORE (exit turn)
+  wp(-1.70, 5.85, 1.70, -1.00, 5.85, 1.70, 76),  // 27  corner apex (exit) >=0.45 m clearance
+  wp(-1.00, 5.85, 1.70,  3.418, 5.85, 1.65, 76), // 28  corner anchor AFTER -> East along cross-hallway
+  wp( 3.418, 5.85, 1.65, 3.418, 5.85, 0.933, 76),// 29  SE Grand Hall Door OUTSIDE anchor Z=1.65
+  wp( 3.418, 5.85, 0.933, 3.418, 5.85, 0.10, 76),// 30  exact doorway centerline Z=0.933
+  wp( 3.418, 5.85, 0.10, 2.60, 5.90, -1.80, 76), // 31  INSIDE anchor Z=0.10 -> glide in
+  wp( 2.60, 5.90, -1.80, 1.20, 7.60, -9.00, 76), // 32  entering Grand Hall drift SW look NW
+  wp( 1.40, 5.95, -4.20, -0.20, 9.60, -11.6, 76),// 33  HERO SWEEP 20-30 deg up: stage+cove+pendants
+  wp( 3.418, 5.85, 0.10, 3.418, 5.85, 0.933, 76),// 34  back out INSIDE anchor
+  wp( 3.418, 5.85, 0.933, 3.418, 5.85, 1.65, 76),// 35  centerline exit
+  wp( 3.418, 5.85, 1.65, -2.80, 5.85, 1.70, 76), // 36  OUTSIDE anchor -> West along cross-hallway
+  wp(-2.80, 5.85, 1.70, -3.10, 5.85, 3.50, 76),  // 37  turn South down wide F2 Vestibule (X=-3.10)
+  wp(-3.10, 5.85, 3.50, -3.10, 5.85, 6.95, 76),  // 38  glide South along solid F2 Vestibule
+  wp(-3.10, 5.85, 6.95, -6.75, 5.85, 6.95, 76),  // 39  turn West onto L2 toward Flight 2A
+  wp(-6.75, 5.85, 6.95, -6.75, 6.15, 5.20, 76),  // 40  Flight 2A foot dead-center (West lane X=-6.75)
+  wp(-6.75, 5.85, 6.20, -6.75, 6.50, 4.20, 76),  // 41  climbing Flight 2A (F2 -> M2, 2.03m+ headroom!)
+  wp(-6.75, 6.45, 4.50, -6.75, 7.10, 2.60, 76),  // 42  mid Flight 2A (1.59m clear under L3 West deck)
+  wp(-6.75, 7.05, 2.85, -6.75, 7.65, 2.05, 76),  // 43  Flight 2A top -> onto Mid-Landing M2
+  wp(-6.75, 7.65, 2.05, -5.20, 7.65, 2.05, 76),  // 44  M2 West -> U-turn East
+  wp(-5.20, 7.65, 2.05, -5.20, 8.20, 3.80, 76),  // 45  M2 East -> line up Flight 2B (East lane X=-5.20)
+  wp(-5.20, 7.80, 2.85, -5.20, 8.85, 4.80, 76),  // 46  climbing Flight 2B (M2 -> F3)
+  wp(-5.20, 8.75, 4.50, -5.20, 9.75, 6.60, 76),  // 47  mid Flight 2B
+  wp(-5.20, 9.75, 6.20, -5.20, 9.75, 6.95, 76),  // 48  Flight 2B arrival onto Floor 3 Landing L3
+  wp(-5.20, 9.75, 6.95, -2.50, 9.75, 6.95, 76),  // 49  L3 -> East across F3 Hallway to Kitchen North Door
+  wp(-2.50, 9.75, 6.95, -2.50, 9.75, 7.75, 76),  // 50  Kitchen North Door OUTSIDE anchor Z=6.95
+  wp(-2.50, 9.75, 7.75, -2.50, 9.75, 8.55, 76),  // 51  exact doorway centerline Z=7.75
+  wp(-2.50, 9.75, 8.55, -2.50, 9.75, 9.25, 76),  // 52  INSIDE anchor Z=8.55 -> archway
+  wp(-2.50, 9.75, 9.25,  0.00, 9.75, 9.25, 76),  // 53  kitchen -> aligned X=0, Z=9.25 archway
+  wp( 0.00, 9.75, 9.25,  0.90, 9.75, 9.25, 76),  // 54  archway centerline X=0.0
+  wp( 0.90, 9.75, 9.25,  3.60, 9.75, 9.50, 76),  // 55  archway INSIDE anchor X=+0.90
+  wp( 3.60, 9.75, 9.50,  3.20, 9.60, 14.0, 76),  // 56  Sky Lounge & Pearl St arches
+  wp( 4.20, 9.75, 6.50,  2.50, 9.60, 13.5, 72),  // 57  Sky Lounge panoramic sweep (cutaway opens)
+  wp( 4.30, 13.8, 8.80,  0.00, 10.5, 9.00, 62),  // 58  FINALE: rise out of Sky Lounge cutaway
+  wp(-18.0, 19.0, -4.0, -14.0, 4.00, 0.00, 58),  // 59  ascend high above building
+  wp(-40.0, 23.5, -10.0, -16.0, 0.0, -1.0, 65),  // 60  SW/West aerial all 6 pallets upright
 ];
-const FINALE_WAYPOINT = 50;                      // Sky Lounge sweep knot — cutaway opens BEFORE the rise (ceiling hidden first!)
+const FINALE_WAYPOINT = WALK.length - 4;           // Sky Lounge sweep knot — cutaway opens BEFORE the rise (ceiling hidden first!)
 const posCurve = new THREE.CatmullRomCurve3(
   WALK.map((w) => new THREE.Vector3(w[0], w[1], w[2])), false, 'centripetal', 0.5);
 const tgtCurve = new THREE.CatmullRomCurve3(
