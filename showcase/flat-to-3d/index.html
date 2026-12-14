@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flat to 3D — IMAGINARIUM · 1543 Pearl St</title>
+<meta name="description" content="Seven ways to turn the flat 1899 Odd Fellows drawing into a 3D scroll experience, in plain three.js.">
+<style>
+  :root {
+    --bg: #141413;
+    --panel: #1d1c19;
+    --paper: #f2efe7;
+    --ink: #f2efe7;
+    --mute: #9a9488;
+    --line: rgba(242, 239, 231, 0.16);
+    --line-strong: rgba(242, 239, 231, 0.34);
+    --accent: #e85d04;
+    --sans: 'Chakra Petch', 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
+    --mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
+    --bar-h: 44px;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; width: 100%; min-height: 100%;
+    background: var(--bg); color: var(--ink);
+    font-family: var(--sans); -webkit-font-smoothing: antialiased;
+  }
+  #gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; z-index: 0; }
+  #space { height: 900vh; }
+
+  /* ── TOP CAD SWITCHER BAR (flat-to-3d MIT style) ── */
+  #master-bar {
+    position: fixed; top: 0; left: 0; right: 0; height: var(--bar-h);
+    background: var(--panel); border-bottom: 1px solid var(--line-strong);
+    display: flex; align-items: center; z-index: 1000; user-select: none;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  body.bar-collapsed #master-bar { transform: translateY(-100%); }
+  .brand-cell {
+    display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 14px;
+    border-right: 1px solid var(--line); border-top: 0; border-bottom: 0; border-left: 0;
+    font: 600 11px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase;
+    white-space: nowrap; cursor: pointer; color: var(--ink); background: transparent;
+  }
+  .brand-cell:hover { background: rgba(255, 255, 255, 0.05); }
+  .brand-cell .dot { width: 7px; height: 7px; background: var(--accent); display: inline-block; }
+  .num-strip {
+    display: flex; align-items: stretch; height: 100%;
+    border-right: 1px solid var(--line); overflow-x: auto; scrollbar-width: none;
+  }
+  .num-strip::-webkit-scrollbar { display: none; }
+  .demo-btn {
+    appearance: none; border: 0; border-right: 1px solid var(--line); background: transparent;
+    color: var(--mute); padding: 0 11px; height: 100%;
+    display: inline-flex; align-items: center; gap: 6px;
+    font: 500 11px/1 var(--mono); font-variant-numeric: tabular-nums;
+    letter-spacing: 0.06em; cursor: pointer; white-space: nowrap;
+    transition: background 0.12s, color 0.12s; position: relative;
+  }
+  .demo-btn:last-child { border-right: 0; }
+  .demo-btn .n { font-weight: 600; color: var(--ink); opacity: 0.75; }
+  .demo-btn:hover { background: rgba(255, 255, 255, 0.05); color: var(--ink); }
+  .demo-btn.active { background: var(--accent); color: #16110c; }
+  .demo-btn.active .n { color: #16110c; opacity: 1; }
+  #mode-readout {
+    margin-left: auto; padding: 0 14px; font: 500 10.5px/1 var(--mono);
+    letter-spacing: 0.14em; color: var(--mute); text-transform: uppercase; white-space: nowrap;
+  }
+  #mode-readout b { color: var(--accent); font-weight: 600; }
+
+  /* ── HUD ── */
+  #status {
+    position: fixed; left: 14px; bottom: 12px; z-index: 900; pointer-events: none;
+    font: 500 11px/1.7 var(--mono); letter-spacing: 0.08em; color: var(--mute); text-transform: uppercase;
+  }
+  #status b { color: var(--ink); font-weight: 600; }
+  #hint {
+    position: fixed; right: 16px; bottom: 12px; z-index: 900; pointer-events: none;
+    font: 500 10.5px/1 var(--mono); letter-spacing: 0.16em; color: var(--mute); text-transform: uppercase;
+    display: flex; align-items: center; gap: 10px;
+  }
+  #hint i { width: 1px; height: 26px; background: linear-gradient(var(--accent), rgba(232, 93, 4, 0)); display: block; }
+  #progress-rail { position: fixed; right: 0; top: 0; bottom: 0; width: 3px; background: rgba(242, 239, 231, 0.08); z-index: 900; }
+  #progress-fill { position: absolute; top: 0; left: 0; right: 0; height: 0%; background: var(--accent); }
+
+  /* ── 05 SCHEDULE BUILD PANEL ── */
+  #schedule {
+    position: fixed; left: 14px; top: calc(var(--bar-h) + 14px); z-index: 950; width: min(330px, 82vw);
+    background: rgba(29, 28, 25, 0.88); border: 1px solid var(--line-strong);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    display: none; flex-direction: column;
+  }
+  #schedule.on { display: flex; }
+  #schedule header {
+    padding: 9px 12px; border-bottom: 1px solid var(--line);
+    font: 600 10.5px/1 var(--mono); letter-spacing: 0.16em; color: var(--mute); text-transform: uppercase;
+  }
+  #schedule header b { color: var(--accent); }
+  .sched-row {
+    display: flex; align-items: center; gap: 10px; padding: 9px 12px;
+    border-bottom: 1px solid var(--line); cursor: pointer; transition: background 0.15s;
+  }
+  .sched-row:last-child { border-bottom: 0; }
+  .sched-row:hover { background: rgba(255, 255, 255, 0.05); }
+  .sched-row .sn { font: 600 11px/1 var(--mono); color: var(--mute); }
+  .sched-row .st { flex: 1; min-width: 0; }
+  .sched-row .st b { display: block; font: 600 12px/1.25 var(--sans); letter-spacing: 0.02em; color: var(--ink); }
+  .sched-row .st span { display: block; font: 400 10px/1.4 var(--mono); letter-spacing: 0.06em; color: var(--mute); text-transform: uppercase; }
+  .sched-row.active { background: rgba(232, 93, 4, 0.14); }
+  .sched-row.active .sn { color: var(--accent); }
+  @media (max-width: 720px) {
+    .demo-btn .t { display: none; }
+    #mode-readout { display: none; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "../vendor/three.module.js",
+  "three/addons/": "../vendor/jsm/"
+} }
+</script>
+<script src="../vendor/gsap.min.js"></script>
+<script src="../vendor/ScrollTrigger.min.js"></script>
+<script src="../vendor/lenis.min.js"></script>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="space"></div>
+
+<header id="master-bar">
+  <button class="brand-cell" id="brand" title="Collapse / expand bar (B)"><span class="dot"></span>IMAGINARIUM · FLAT→3D</button>
+  <nav class="num-strip" id="num-strip" aria-label="Scroll modes"></nav>
+  <div id="mode-readout"><b>01</b> / EXPLODED BUILDING</div>
+</header>
+
+<aside id="schedule" aria-label="Room schedule">
+  <header>ROOM SCHEDULE · <b>1543 PEARL ST</b></header>
+  <div id="sched-rows"></div>
+</aside>
+
+<div id="status">MODE <b id="st-mode">01</b> · PROGRESS <b id="st-prog">0%</b> · <span id="st-note">SCROLL TO DECOMPOSE THE 1899 SHELL</span></div>
+<div id="hint"><i></i>SCROLL · 1–7 SWITCH MODE</div>
+<div id="progress-rail"><div id="progress-fill"></div></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { loadImaginariumBuilding, mountStyleSwitcher, blueprintUrl, initLenisGsap } from '../shared/showcase_core.js';
+
+// ---------------------------------------------------------------- utilities
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const easeIO = (t) => t * t * (3 - 2 * t);
+
+// ---------------------------------------------------------------- renderer
+const canvas = document.getElementById('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 500);
+
+const { lenis, gsap, ScrollTrigger } = initLenisGsap();
+mountStyleSwitcher('flat-to-3d');
+
+// ground disc + surveyor grid (CAD plate feel)
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(95, 72),
+  new THREE.MeshStandardMaterial({ color: 0x191817, roughness: 1, metalness: 0 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+const grid = new THREE.GridHelper(130, 65, 0x2e2b26, 0x211f1c);
+grid.position.y = 0.02;
+scene.add(grid);
+
+// ---------------------------------------------------------------- building
+const b = await loadImaginariumBuilding(scene, { renderer, mood: 'day' });
+scene.updateMatrixWorld(true);
+
+// remember pristine transforms / visibility for mode resets
+const pristine = [];
+b.root.traverse((n) => {
+  if (n === b.root) return;
+  pristine.push({ n, p: n.position.clone(), s: n.scale.clone(), v: n.visible });
+});
+function restorePristine() {
+  for (const it of pristine) { it.n.position.copy(it.p); it.n.scale.copy(it.s); it.n.visible = it.v; }
+}
+
+// ---------------------------------------------------------------- card-model sweep machinery
+const sweepItems = [];
+b.root.traverse((n) => {
+  if (!n.isMesh) return;
+  const bb = new THREE.Box3().setFromObject(n);
+  sweepItems.push({ mesh: n, orig: n.material, yc: (bb.min.y + bb.max.y) / 2 });
+});
+const cardMat = new THREE.MeshStandardMaterial({ color: 0xd9d3c5, roughness: 1, metalness: 0 });
+let sweepApplied = Number.NaN;
+function applySweep(h) {
+  if (Number.isFinite(sweepApplied) && Math.abs(h - sweepApplied) < 0.05) return;
+  sweepApplied = h;
+  for (const it of sweepItems) {
+    const want = it.yc <= h ? it.orig : cardMat;
+    if (it.mesh.material !== want) it.mesh.material = want;
+  }
+}
+function clearSweep() {
+  sweepApplied = Number.NaN;
+  for (const it of sweepItems) it.mesh.material = it.orig;
+}
+
+// glowing scan / section plane
+const scanPlane = new THREE.Mesh(
+  new THREE.PlaneGeometry(46, 46),
+  new THREE.MeshBasicMaterial({ color: 0xe85d04, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })
+);
+scanPlane.rotation.x = -Math.PI / 2;
+scanPlane.visible = false;
+scene.add(scanPlane);
+
+// ---------------------------------------------------------------- camera helpers
+const _tgt = new THREE.Vector3();
+function setCam(px, py, pz, tx, ty, tz) {
+  camera.position.set(px, py, pz);
+  _tgt.set(tx, ty, tz);
+  camera.lookAt(_tgt);
+}
+function orbit(azDeg, elDeg, r, tx, ty, tz) {
+  const az = azDeg * Math.PI / 180, el = elDeg * Math.PI / 180;
+  camera.position.set(
+    tx + r * Math.cos(el) * Math.sin(az),
+    ty + r * Math.sin(el),
+    tz + r * Math.cos(el) * Math.cos(az)
+  );
+  camera.lookAt(tx, ty, tz);
+}
+
+// floor-rise data for the build time-lapse (mode 04)
+const riseInfo = new Map();
+for (const g of Object.values(b.groups)) {
+  if (!g) continue;
+  const wp = new THREE.Vector3();
+  g.getWorldPosition(wp);
+  const bb = new THREE.Box3().setFromObject(g);
+  riseInfo.set(g, { py0: g.position.y, parentY: wp.y - g.position.y, localMinY: bb.min.y - wp.y });
+}
+function riseFloor(g, k) {
+  const info = riseInfo.get(g);
+  if (!info) { g.visible = k > 0.001; return; }
+  g.visible = k > 0.001;
+  g.scale.y = Math.max(0.001, k);
+  // keep the floor's world-min-Y planted while it grows
+  g.position.y = (info.parentY + info.py0 + info.localMinY) - info.parentY - k * info.localMinY;
+}
+
+// ---------------------------------------------------------------- 05 schedule waypoints (t2c cheat-sheet)
+const SCHEDULE = [
+  { name: 'Storefront & Arcade', meta: 'F1 · PEARL ST · RECESSED DOORS', bp: 'exterior_blueprint.svg', pos: [0, 3.4, 27], tgt: [0, 2.6, 15.4] },
+  { name: 'Billiards Lounge', meta: 'F2 SOUTH · 4.30–7.85 M', bp: 'billiards_blueprint.svg', pos: [-5.8, 5.82, 11.4], tgt: [6.5, 5.7, 11.4] },
+  { name: 'Double-Height Grand Hall', meta: 'F2+F3 NORTH · COVED CEILING', bp: 'grand_hall_blueprint.svg', pos: [2.4, 5.82, -0.5], tgt: [2.4, 6.4, -14.0] },
+  { name: 'Floor 3 Sky Lounge', meta: 'F3 SOUTH-EAST · 8.15–12.80 M', bp: 'sky_lounge_blueprint.svg', pos: [1.5, 9.67, 4.5], tgt: [6.5, 9.6, 13.5] },
+  { name: 'Catering Kitchen & Wrap Staircase', meta: 'F3 WEST · GREEN ROOMS', bp: 'exterior_blueprint.svg', pos: [-3.7, 9.67, 11.2], tgt: [-6.8, 9.2, 3.6] },
+];
+const schedRows = document.getElementById('sched-rows');
+SCHEDULE.forEach((r, i) => {
+  const el = document.createElement('div');
+  el.className = 'sched-row';
+  el.innerHTML = `<span class="sn">${String(i + 1).padStart(2, '0')}</span><span class="st"><b>${r.name}</b><span>${r.meta}</span></span>`;
+  el.addEventListener('click', () => {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    const target = ((i + 0.5) / SCHEDULE.length) * max;
+    if (lenis) lenis.scrollTo(target, { immediate: false }); else window.scrollTo({ top: target, behavior: 'smooth' });
+  });
+  schedRows.appendChild(el);
+});
+
+// ---------------------------------------------------------------- mode state
+let current = 0;
+let prog = 0;
+const stMode = document.getElementById('st-mode');
+const stProg = document.getElementById('st-prog');
+const stNote = document.getElementById('st-note');
+const readout = document.getElementById('mode-readout');
+const scheduleEl = document.getElementById('schedule');
+
+function resetAll() {
+  restorePristine();
+  clearSweep();
+  b.setExplode(0);
+  b.setSectionY(1e6);
+  b.setColorMix(0);
+  scanPlane.visible = false;
+  b.lights.sun.position.set(18, 26, 14);
+  camera.fov = 42;
+  camera.updateProjectionMatrix();
+  scheduleEl.classList.remove('on');
+  [...schedRows.children].forEach((el) => el.classList.remove('active'));
+}
+
+const MODES = [
+  {
+    n: '01', label: 'EXPLODED BUILDING', note: 'SCROLL TO DECOMPOSE THE 1899 SHELL',
+    enter() { resetAll(); },
+    apply(p) {
+      const k = smooth(0.04, 0.96, p);
+      b.setExplode(k);
+      orbit(lerp(28, 82, k), lerp(15, 27, k), lerp(44, 62, k), 0, 7.2 + 3.6 * k, 2);
+    },
+  },
+  {
+    n: '02', label: 'SECTION SWEEP', note: 'CLIPPING PLANE DESCENDS THROUGH THE HALL',
+    enter() { resetAll(); },
+    apply(p) {
+      const k = smooth(0.06, 0.94, p);
+      const cut = lerp(16.8, 0.3, k);
+      b.setSectionY(cut);
+      scanPlane.visible = true;
+      scanPlane.position.y = cut;
+      scanPlane.material.opacity = 0.10 + 0.12 * Math.sin(k * Math.PI);
+      orbit(lerp(30, 44, k), 17, 46, 0, 7.2, 2);
+    },
+  },
+  {
+    n: '03', label: 'OPEN SECTION', note: 'ROOF LIFTED · DWELL INSIDE THE CUT',
+    enter() {
+      resetAll();
+      b.setSectionY(5.6);
+      if (b.groups.roof) b.groups.roof.visible = false;
+      scanPlane.visible = true;
+      scanPlane.position.y = 5.6;
+      scanPlane.material.opacity = 0.10;
+    },
+    apply(p) {
+      orbit(lerp(-40, 220, easeIO(p)), 15, 30, 0, 3.4, 0);
+    },
+  },
+  {
+    n: '04', label: 'BUILD TIME-LAPSE', note: 'FLOORS RISE IN CONSTRUCTION ORDER',
+    enter() {
+      resetAll();
+      // hide everything geometric, then raise floor-by-floor (lights stay on)
+      for (const it of pristine) {
+        if (it.n === b.root) continue;
+        if ((it.n.isMesh || it.n.isGroup) && !it.n.isLight) it.n.visible = false;
+      }
+      ground.visible = true; grid.visible = true;
+    },
+    apply(p) {
+      const seq = [
+        [b.groups.f1, 0.00, 0.20],
+        [b.shell, 0.18, 0.26],
+        [b.groups.f2, 0.22, 0.42],
+        [b.billiards, 0.40, 0.48],
+        [b.staircase, 0.46, 0.54],
+        [b.baths, 0.48, 0.56],
+        [b.groups.f3, 0.50, 0.70],
+        [b.kitchen, 0.66, 0.74],
+        [b.skyLounge, 0.68, 0.76],
+        [b.groups.roof, 0.74, 0.94],
+      ];
+      for (const [node, a, z] of seq) {
+        if (!node) continue;
+        const k = smooth(a, z, p);
+        if (riseInfo.has(node)) riseFloor(node, k);
+        else node.visible = k > 0.001;
+      }
+      orbit(lerp(8, 52, p), 13, lerp(54, 44, p), 0, 6, 0);
+    },
+  },
+  {
+    n: '05', label: 'SCHEDULE BUILD', note: 'CAMERA WALKS THE ROOM SCHEDULE',
+    enter() { resetAll(); scheduleEl.classList.add('on'); b.setExplode(0.10); },
+    apply(p) {
+      const seg = clamp01(p) * (SCHEDULE.length - 1);
+      const i = Math.min(SCHEDULE.length - 2, Math.floor(seg));
+      const f = easeIO(clamp01(seg - i));
+      const A = SCHEDULE[i], B = SCHEDULE[i + 1];
+      setCam(
+        lerp(A.pos[0], B.pos[0], f), lerp(A.pos[1], B.pos[1], f), lerp(A.pos[2], B.pos[2], f),
+        lerp(A.tgt[0], B.tgt[0], f), lerp(A.tgt[1], B.tgt[1], f), lerp(A.tgt[2], B.tgt[2], f)
+      );
+      const activeIdx = Math.round(seg);
+      [...schedRows.children].forEach((el, ix) => el.classList.toggle('active', ix === activeIdx));
+    },
+  },
+  {
+    n: '06', label: 'CARD MODEL', note: 'INK SWEEP — CARD MODEL TO PHOTO-FORENSIC PBR',
+    enter() { resetAll(); },
+    apply(p) {
+      const k = smooth(0.04, 0.96, p);
+      const h = lerp(-1.2, 17.5, k);
+      applySweep(h);
+      scanPlane.visible = true;
+      scanPlane.position.y = Math.min(h, 16.5);
+      scanPlane.material.opacity = 0.22;
+      b.setColorMix(smooth(0.35, 1, p) * 0.6);
+      orbit(lerp(30, 62, k), 16, 48, 0, 7, 2);
+    },
+  },
+  {
+    n: '07', label: 'SUNLIT ELEVATION', note: 'SUN TRACKS EAST → WEST OVER THE PEARL ST FACE',
+    enter() {
+      resetAll();
+      camera.fov = 20;
+      camera.updateProjectionMatrix();
+    },
+    apply(p) {
+      const az = lerp(-64, 64, easeIO(p)) * Math.PI / 180;
+      b.lights.sun.position.set(Math.sin(az) * 34, 24 + 8 * Math.cos(az), Math.cos(az) * 26);
+      setCam(0, 8.5, lerp(72, 58, p), 0, 7.5, 0);
+    },
+  },
+];
+
+// ---------------------------------------------------------------- mode bar UI
+const strip = document.getElementById('num-strip');
+MODES.forEach((m, i) => {
+  const btn = document.createElement('button');
+  btn.className = 'demo-btn' + (i === 0 ? ' active' : '');
+  btn.innerHTML = `<span class="n">${m.n}</span><span class="t">${m.label}</span>`;
+  btn.addEventListener('click', () => setMode(i));
+  strip.appendChild(btn);
+});
+function setMode(i) {
+  current = Math.min(MODES.length - 1, Math.max(0, i));
+  const m = MODES[current];
+  m.enter();
+  m.apply(prog);
+  [...strip.children].forEach((el, ix) => el.classList.toggle('active', ix === current));
+  readout.innerHTML = `<b>${m.n}</b> / ${m.label}`;
+  stMode.textContent = m.n;
+  stNote.textContent = m.note;
+}
+document.getElementById('brand').addEventListener('click', () => document.body.classList.toggle('bar-collapsed'));
+window.addEventListener('keydown', (e) => {
+  if (e.key >= '1' && e.key <= '7') setMode(Number(e.key) - 1);
+  if (e.key === 'ArrowRight') setMode(current + 1);
+  if (e.key === 'ArrowLeft') setMode(current - 1);
+  if (e.key.toLowerCase() === 'b') document.body.classList.toggle('bar-collapsed');
+});
+
+// ---------------------------------------------------------------- scroll plumbing
+const fill = document.getElementById('progress-fill');
+function onScroll() {
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  prog = max > 0 ? clamp01(window.scrollY / max) : 0;
+  fill.style.height = (prog * 100).toFixed(2) + '%';
+}
+window.addEventListener('scroll', onScroll, { passive: true });
+onScroll();
+
+// ---------------------------------------------------------------- render loop
+let ready = false;
+let lastProgText = '';
+gsap.ticker.add(() => {
+  MODES[current].apply(prog);
+  renderer.render(scene, camera);
+  const pct = Math.round(prog * 100) + '%';
+  if (pct !== lastProgText) { stProg.textContent = pct; lastProgText = pct; }
+  if (!ready) {
+    ready = true;
+    window.__SHOWCASE_READY__ = true;
+    window.dispatchEvent(new Event('showcase-ready'));
+  }
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// QA hooks
+window.__SHOWCASE_VARIANT__ = 'flat-to-3d';
+window.__SHOWCASE_MODE_COUNT__ = MODES.length;
+window.__SET_SHOWCASE_MODE__ = (i) => setMode(i);
+window.__SET_SHOWCASE_PROGRESS__ = (p) => {
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  const target = p * max;
+  if (lenis) lenis.scrollTo(target, { immediate: true }); else window.scrollTo(0, target);
+  onScroll();
+};
+
+setMode(0);
+</script>
+</body>
+</html>

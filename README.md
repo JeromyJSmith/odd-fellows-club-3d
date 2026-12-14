@@ -7,6 +7,11 @@ Three static, subpath-safe spaces of the historic 1899 Odd Fellows Hall (IOOF Bo
 - **Interactive Event Room Designer (Grand Hall):** **`https://jeromyjsmith.github.io/odd-fellows-club-3d/`** (`index.html`)
 - **Georeferenced 1543 Pearl St 3D Map View (Exterior):** **`https://jeromyjsmith.github.io/odd-fellows-club-3d/map.html`**
 - **2nd-Floor Billiards / Pool Lounge:** **`https://jeromyjsmith.github.io/odd-fellows-club-3d/billiards.html`**
+- **IMAGINARIUM Multi-Style Showcase Hub:** **`https://jeromyjsmith.github.io/odd-fellows-club-3d/showcase/`**
+
+## IMAGINARIUM Showcase (`showcase/`)
+
+Six faithful 2D-to-3D scrollytelling adaptations of 1543 Pearl St plus a hub: `flat-to-3d/`, `ferrow/`, `aerix/`, `kelingking/` (continuous tau scroll descent), `veloce/` (dark luxury screening rooms), `lintel/` (clean-room 1:200 drafting desk rise). Shared engine: `showcase/shared/showcase_core.js`; vendored three/gsap/lenis under `showcase/vendor/`.
 
 ## Georeferenced 3D Map View (`map.html`)
 

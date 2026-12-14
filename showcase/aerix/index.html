@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AERIX · IMAGINARIUM Technical Showcase — 1543 Pearl St</title>
+<meta name="description" content="Razor-sharp dark technical editorial showcase: numbered 3D coordination pins, leader lines and a live Sundance Night preset switcher for the 1899 Odd Fellows building.">
+<style>
+  :root {
+    --bg: #07090d;
+    --panel: rgba(10, 14, 22, 0.82);
+    --ink: #e8eef7;
+    --mute: #7d8794;
+    --line: rgba(159, 208, 245, 0.16);
+    --line-strong: rgba(159, 208, 245, 0.38);
+    --accent: #9fd0f5;
+    --amber: #f0b45f;
+    --sans: "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; min-height: 100%; background: var(--bg); color: var(--ink); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+  #gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; z-index: 0; }
+  #space { height: 700vh; }
+
+  /* ---- top nav ---- */
+  #nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
+    display: flex; align-items: center; gap: 18px;
+    padding: 12px 18px; border-bottom: 1px solid var(--line);
+    background: linear-gradient(rgba(7, 9, 13, .88), rgba(7, 9, 13, .55) 70%, rgba(7, 9, 13, 0));
+    font-family: var(--mono); user-select: none;
+  }
+  #nav .mark { display: flex; align-items: center; gap: 10px; font-size: 12px; letter-spacing: .22em; text-transform: uppercase; font-weight: 600; }
+  #nav .mark svg { width: 20px; height: 20px; }
+  #nav .mark em { font-style: normal; color: var(--mute); font-weight: 400; letter-spacing: .14em; }
+  #presets {
+    position: fixed; top: 54px; right: 18px; z-index: 999;
+    display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: 70vw;
+  }
+  .preset-btn {
+    appearance: none; border: 1px solid var(--line); background: transparent; color: var(--mute);
+    font: 500 10.5px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase;
+    padding: 8px 12px; cursor: pointer; transition: all .18s; white-space: nowrap;
+  }
+  .preset-btn:hover { color: var(--ink); border-color: var(--line-strong); }
+  .preset-btn.active { background: var(--accent); border-color: var(--accent); color: #08162a; font-weight: 600; }
+
+  /* ---- left chapter rail ---- */
+  #chapters {
+    position: fixed; left: 18px; top: 50%; transform: translateY(-50%); z-index: 900;
+    display: flex; flex-direction: column; gap: 2px; font-family: var(--mono);
+  }
+  .chap {
+    display: flex; align-items: center; gap: 10px; padding: 7px 10px; cursor: pointer;
+    color: var(--mute); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase;
+    border-left: 2px solid transparent; transition: all .2s; background: transparent; border-top: 0; border-right: 0; border-bottom: 0; text-align: left;
+  }
+  .chap .cn { font-weight: 600; opacity: .7; }
+  .chap:hover { color: var(--ink); }
+  .chap.active { color: var(--ink); border-left-color: var(--accent); background: rgba(159, 208, 245, .07); }
+  .chap.active .cn { color: var(--accent); opacity: 1; }
+
+  /* ---- pin overlay ---- */
+  #pins { position: fixed; inset: 0; z-index: 500; pointer-events: none; }
+  #pins svg { width: 100%; height: 100%; display: block; }
+  .leader { stroke: var(--line-strong); stroke-width: 1; fill: none; }
+  .pin-label { fill: var(--mute); font: 500 10px var(--mono); letter-spacing: .1em; }
+  .pin.is-current .pin-label { fill: var(--ink); }
+  .part-pin-halo { fill: url(#part-pin-glow); stroke: none; opacity: .55; }
+  .part-pin-disc { fill: rgba(8, 22, 40, .88); stroke: var(--accent); stroke-width: 1.5; }
+  .part-pin-pulse { fill: none; stroke: var(--accent); stroke-width: 1; opacity: 0; transform-box: fill-box; transform-origin: center; }
+  .part-pin-text { fill: #f2f9ff; font: 400 11px var(--mono); letter-spacing: .02em; }
+  .part-pin.is-current .part-pin-halo { opacity: 1; }
+  .part-pin.is-current .part-pin-disc { fill: var(--accent); stroke: #e6f4ff; }
+  .part-pin.is-current .part-pin-text { fill: #08162a; font-weight: 600; }
+  .part-pin.is-current .part-pin-pulse { animation: part-pin-pulse 1.6s ease-out infinite; }
+  @keyframes part-pin-pulse {
+    0% { transform: scale(.6); opacity: .9; }
+    100% { transform: scale(2.1); opacity: 0; }
+  }
+  .pin { pointer-events: auto; cursor: pointer; }
+
+  /* ---- telemetry + hint ---- */
+  #telemetry {
+    position: fixed; right: 18px; bottom: 16px; z-index: 900; pointer-events: none;
+    font: 500 10.5px/1.8 var(--mono); letter-spacing: .1em; color: var(--mute); text-transform: uppercase;
+    text-align: right; background: var(--panel); border: 1px solid var(--line); padding: 10px 14px;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+  #telemetry b { color: var(--accent); font-weight: 600; }
+  #scroll-hint {
+    position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 900; pointer-events: none;
+    font: 500 10px/1 var(--mono); letter-spacing: .24em; color: var(--mute); text-transform: uppercase;
+    display: flex; align-items: center; gap: 10px; transition: opacity .4s;
+  }
+  #scroll-hint i { width: 1px; height: 24px; background: linear-gradient(var(--accent), rgba(159, 208, 245, 0)); display: block; }
+  #progress-rail { position: fixed; right: 0; top: 0; bottom: 0; width: 2px; background: rgba(159, 208, 245, .08); z-index: 900; }
+  #progress-fill { position: absolute; top: 0; left: 0; right: 0; height: 0%; background: var(--accent); }
+
+  @media (max-width: 860px) {
+    #chapters { display: none; }
+    #nav .mark em { display: none; }
+    .preset-btn { padding: 7px 8px; font-size: 9.5px; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "../vendor/three.module.js",
+  "three/addons/": "../vendor/jsm/"
+} }
+</script>
+<script src="../vendor/gsap.min.js"></script>
+<script src="../vendor/ScrollTrigger.min.js"></script>
+<script src="../vendor/lenis.min.js"></script>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="space"></div>
+
+<nav id="nav">
+  <span class="mark">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" fill="none" stroke="#9fd0f5" stroke-width="1.4"/><path d="M2 12h20M12 2v20" stroke="#9fd0f5" stroke-width=".7" opacity=".5"/><circle cx="12" cy="12" r="4.4" fill="none" stroke="#f0b45f" stroke-width="1.2"/></svg>
+    AERIX·V4 <em>IMAGINARIUM TECHNICAL SHOWCASE — 1543 PEARL ST</em>
+  </span>
+  <div id="presets" role="tablist" aria-label="Sundance Night presets"></div>
+</nav>
+
+<div id="chapters" aria-label="Chapters"></div>
+<div id="pins"><svg id="pin-svg" aria-hidden="true"></svg></div>
+
+<div id="telemetry">
+  PRESET <b id="tm-preset">APPROACH</b><br>
+  MOOD <b id="tm-mood">DUSK</b> · ACTIVE PINS <b id="tm-pins">—</b><br>
+  CAM <b id="tm-cam">0.0 / 0.0 / 0.0</b>
+</div>
+<div id="scroll-hint"><i></i>SCROLL — COORDINATION TOUR<i></i></div>
+<div id="progress-rail"><div id="progress-fill"></div></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { loadImaginariumBuilding, mountStyleSwitcher, blueprintUrl, initLenisGsap } from '../shared/showcase_core.js';
+
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const easeIO = (t) => t * t * (3 - 2 * t);
+
+// ---------------------------------------------------------------- renderer
+const canvas = document.getElementById('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 500);
+
+const { lenis, gsap, ScrollTrigger } = initLenisGsap();
+mountStyleSwitcher('aerix');
+
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(95, 72),
+  new THREE.MeshStandardMaterial({ color: 0x0a0c10, roughness: 1 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// ---------------------------------------------------------------- building
+const b = await loadImaginariumBuilding(scene, { renderer, mood: 'dusk' });
+scene.updateMatrixWorld(true);
+
+// accent point lights per programme zone (animated by presets)
+const ZONE_LIGHTS = {
+  stage: new THREE.PointLight(0xffc27a, 0, 26, 1.8),
+  billiards: new THREE.PointLight(0x9fd0f5, 0, 22, 1.8),
+  sky: new THREE.PointLight(0xf0b45f, 0, 22, 1.8),
+  arcade: new THREE.PointLight(0xff9a5c, 0, 18, 1.8),
+};
+ZONE_LIGHTS.stage.position.set(2.4, 8.4, -12.5);
+ZONE_LIGHTS.billiards.position.set(0, 7.2, 11.4);
+ZONE_LIGHTS.sky.position.set(3.7, 11.6, 8.2);
+ZONE_LIGHTS.arcade.position.set(0, 4.2, 14.6);
+Object.values(ZONE_LIGHTS).forEach((l) => scene.add(l));
+
+// ---------------------------------------------------------------- coordination pins (aerix part-pins.js MIT pattern)
+const NS = 'http://www.w3.org/2000/svg';
+const PINS = [
+  { n: '01', label: 'IMAGINARIUM ARCADE', anchor: [0, 2.2, 15.4], view: { pos: [0, 3.4, 27], tgt: [0, 2.6, 15.4] }, dx: -120, dy: 46 },
+  { n: '02', label: 'IO 1899 OF PEDIMENT', anchor: [0, 14.8, 15.4], view: { pos: [6, 15.5, 34], tgt: [0, 13.5, 15.4] }, dx: 96, dy: -40 },
+  { n: '03', label: '16TH ST STAINED GLASS', anchor: [7.93, 8.0, -7.0], view: { pos: [22, 9.5, -6], tgt: [7.9, 8, -7] }, dx: 90, dy: -34 },
+  { n: '04', label: '2ND FL BILLIARDS', anchor: [0, 6.0, 11.4], view: { pos: [-5.8, 5.82, 11.4], tgt: [6.5, 5.7, 11.4] }, dx: -110, dy: -40 },
+  { n: '05', label: '3RD FL SKY LOUNGE', anchor: [3.7, 9.9, 8.2], view: { pos: [1.5, 9.67, 4.5], tgt: [6.5, 9.6, 13.5] }, dx: 96, dy: -44 },
+  { n: '06', label: 'GRAND HALL STAGE', anchor: [2.4, 6.2, -13.5], view: { pos: [2.4, 5.82, -0.5], tgt: [2.4, 6.4, -14.0] }, dx: -104, dy: 40 },
+  { n: '07', label: 'CATERING KITCHEN', anchor: [-3.7, 9.9, 11.2], view: { pos: [-3.7, 9.67, 11.2], tgt: [-6.8, 9.2, 3.6] }, dx: -118, dy: -36 },
+  { n: '08', label: 'WRAP STAIRCASE', anchor: [-5.1, 5.2, 4.4], view: { pos: [-5.1, 6.4, 10.5], tgt: [-5.1, 4.4, 4.4] }, dx: -96, dy: 44 },
+];
+
+const pinSvg = document.getElementById('pin-svg');
+// glow gradient defs (part-pins.js pattern)
+const defs = document.createElementNS(NS, 'defs');
+defs.innerHTML = '<radialGradient id="part-pin-glow"><stop offset="0" stop-color="#9fd0f5" stop-opacity=".55"/><stop offset="1" stop-color="#9fd0f5" stop-opacity="0"/></radialGradient>';
+pinSvg.appendChild(defs);
+
+for (const p of PINS) {
+  const g = document.createElementNS(NS, 'g');
+  g.classList.add('pin');
+  const leader = document.createElementNS(NS, 'polyline');
+  leader.classList.add('leader');
+  const halo = document.createElementNS(NS, 'circle'); halo.setAttribute('r', '26'); halo.classList.add('part-pin-halo');
+  const pulse = document.createElementNS(NS, 'circle'); pulse.setAttribute('r', '15'); pulse.classList.add('part-pin-pulse');
+  const disc = document.createElementNS(NS, 'circle'); disc.setAttribute('r', '14'); disc.classList.add('part-pin-disc');
+  const text = document.createElementNS(NS, 'text');
+  text.textContent = p.n;
+  text.setAttribute('text-anchor', 'middle');
+  text.setAttribute('dominant-baseline', 'central');
+  text.classList.add('part-pin-text');
+  const label = document.createElementNS(NS, 'text');
+  label.textContent = `${p.n} / ${p.label}`;
+  label.classList.add('pin-label');
+  const pinG = document.createElementNS(NS, 'g');
+  pinG.classList.add('part-pin');
+  pinG.append(halo, pulse, disc, text);
+  g.append(leader, label, pinG);
+  pinSvg.appendChild(g);
+  p.el = { g, leader, label, pinG };
+  p.world = new THREE.Vector3(...p.anchor);
+  p.screen = { x: 0, y: 0, visible: false };
+  g.addEventListener('click', () => flyToPin(p));
+}
+
+let camLockUntil = 0;
+const _look = new THREE.Vector3();
+function flyToView(v, dur = 1.6) {
+  camLockUntil = performance.now() + (dur + 1.2) * 1000;
+  gsap.to(camera.position, { x: v.pos[0], y: v.pos[1], z: v.pos[2], duration: dur, ease: 'power2.inOut' });
+  gsap.to(_look, { x: v.tgt[0], y: v.tgt[1], z: v.tgt[2], duration: dur, ease: 'power2.inOut', onUpdate: () => camera.lookAt(_look.x, _look.y, _look.z) });
+}
+function flyToPin(p) { flyToView(p.view, 1.4); setActivePins([p.n]); }
+
+// ---------------------------------------------------------------- Sundance Night presets
+const PRESETS = [
+  {
+    id: 'approach', name: 'Approach', mood: 'dusk', exposure: 1.15,
+    cam: { pos: [24, 11, 32], tgt: [0, 7.2, 2] },
+    pins: ['01', '02'], lights: { arcade: 26 },
+  },
+  {
+    id: 'opening-gala', name: 'Opening Gala', mood: 'night', exposure: 1.22,
+    cam: { pos: [16, 8, 30], tgt: [0, 6.4, 8] },
+    pins: ['01', '02', '03'], lights: { arcade: 40, sky: 22 },
+  },
+  {
+    id: 'improv-theater', name: 'Improv & Theater', mood: 'night', exposure: 1.28,
+    cam: { pos: [2.4, 5.82, -0.5], tgt: [2.4, 6.4, -14.0] },
+    pins: ['06', '08'], lights: { stage: 55 },
+  },
+  {
+    id: 'live-music-jam', name: 'Live Music Jam', mood: 'night', exposure: 1.24,
+    cam: { pos: [-5.8, 5.82, 11.4], tgt: [6.5, 5.7, 11.4] },
+    pins: ['04', '05'], lights: { billiards: 42, sky: 26 },
+  },
+  {
+    id: 'film-screening', name: 'Film Screening', mood: 'night', exposure: 1.12,
+    cam: { pos: [2.4, 6.6, 2.5], tgt: [2.4, 6.0, -14.0] },
+    pins: ['06', '03'], lights: { stage: 30, billiards: 14 },
+  },
+];
+
+let activePreset = 0;
+let manualPins = null; // set when a pin is clicked; cleared on next preset/scroll
+
+const presetsEl = document.getElementById('presets');
+PRESETS.forEach((pr, i) => {
+  const btn = document.createElement('button');
+  btn.className = 'preset-btn' + (i === 0 ? ' active' : '');
+  btn.textContent = pr.name;
+  btn.setAttribute('role', 'tab');
+  btn.addEventListener('click', () => {
+    setPreset(i);
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    const target = (i / (PRESETS.length - 1)) * max;
+    if (lenis) lenis.scrollTo(target, { immediate: true }); else window.scrollTo(0, target);
+    prog = clamp01(target / Math.max(1, max));
+  });
+  presetsEl.appendChild(btn);
+});
+
+const tmPreset = document.getElementById('tm-preset');
+const tmMood = document.getElementById('tm-mood');
+const tmPins = document.getElementById('tm-pins');
+const tmCam = document.getElementById('tm-cam');
+
+function setActivePins(ids) {
+  manualPins = ids;
+}
+function applyPresetVisuals(pr) {
+  b.setMood(pr.mood);
+  renderer.toneMappingExposure = pr.exposure;
+  for (const [k, l] of Object.entries(ZONE_LIGHTS)) {
+    const target = pr.lights[k] || 0;
+    gsap.to(l, { intensity: target, duration: 0.9, ease: 'power2.out', overwrite: true });
+  }
+  tmPreset.textContent = pr.name.toUpperCase();
+  tmMood.textContent = pr.mood.toUpperCase();
+  [...presetsEl.children].forEach((el, ix) => el.classList.toggle('active', ix === activePreset));
+}
+function setPreset(i) {
+  activePreset = Math.min(PRESETS.length - 1, Math.max(0, i));
+  manualPins = null;
+  const pr = PRESETS[activePreset];
+  applyPresetVisuals(pr);
+  flyToView(pr.cam, 1.8);
+  updateChapterUI();
+}
+
+// ---------------------------------------------------------------- chapters rail
+const CHAPTERS = [{ n: '00', name: 'Approach' }, ...PRESETS.slice(1).map((p, i) => ({ n: String(i + 1).padStart(2, '0'), name: p.name }))];
+const chapEl = document.getElementById('chapters');
+CHAPTERS.forEach((c, i) => {
+  const btn = document.createElement('button');
+  btn.className = 'chap' + (i === 0 ? ' active' : '');
+  btn.innerHTML = `<span class="cn">${c.n}</span><span>${c.name}</span>`;
+  btn.addEventListener('click', () => {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    const target = (i / (CHAPTERS.length - 1)) * max;
+    if (lenis) lenis.scrollTo(target, { immediate: true }); else window.scrollTo(0, target);
+    prog = clamp01(target / Math.max(1, max));
+    syncFromScroll(true);
+  });
+  chapEl.appendChild(btn);
+});
+function updateChapterUI() {
+  const idx = Math.round(prog * (CHAPTERS.length - 1));
+  [...chapEl.children].forEach((el, ix) => el.classList.toggle('active', ix === idx));
+}
+
+// ---------------------------------------------------------------- scroll → chapter blend
+let prog = 0;
+const fill = document.getElementById('progress-fill');
+const hint = document.getElementById('scroll-hint');
+
+function scrollChapterFloat() { return prog * (PRESETS.length - 1); }
+
+function syncFromScroll(flyToo) {
+  const cf = scrollChapterFloat();
+  const i = Math.min(PRESETS.length - 2, Math.floor(cf));
+  const f = easeIO(clamp01(cf - i));
+  const A = PRESETS[i], B = PRESETS[i + 1];
+  // mood/exposure crossfade toward the nearer preset
+  const near = f < 0.5 ? A : B;
+  if (near.id !== appliedMoodId) {
+    appliedMoodId = near.id;
+    applyPresetVisuals(near);
+  }
+  renderer.toneMappingExposure = lerp(A.exposure, B.exposure, f);
+  if (!manualPins) {
+    // active pins blend: show union weighted — simple: nearer preset's pins
+    const pins = f < 0.5 ? A.pins : B.pins;
+    tmPins.textContent = pins.join(' · ');
+  }
+  if (flyToo && performance.now() > camLockUntil) {
+    const az = lerp(0.55, 0.9, cf / (PRESETS.length - 1));
+    const r = lerp(40, 34, f);
+    // gentle orbit drift between chapter anchors instead of hard cuts
+    if (performance.now() > camLockUntil) {
+      camera.position.x = lerp(A.cam.pos[0], B.cam.pos[0], f) + Math.sin(performance.now() * 0.00012) * 1.2;
+      camera.position.y = lerp(A.cam.pos[1], B.cam.pos[1], f);
+      camera.position.z = lerp(A.cam.pos[2], B.cam.pos[2], f) + Math.cos(performance.now() * 0.00012) * 1.2;
+      _look.set(
+        lerp(A.cam.tgt[0], B.cam.tgt[0], f),
+        lerp(A.cam.tgt[1], B.cam.tgt[1], f),
+        lerp(A.cam.tgt[2], B.cam.tgt[2], f)
+      );
+      camera.lookAt(_look);
+    }
+  }
+  updateChapterUI();
+  hint.style.opacity = String(1 - smooth(0.02, 0.1, prog));
+}
+let appliedMoodId = null;
+
+function onScroll() {
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  prog = max > 0 ? clamp01(window.scrollY / max) : 0;
+  fill.style.height = (prog * 100).toFixed(2) + '%';
+  manualPins = null;
+  syncFromScroll(true);
+}
+window.addEventListener('scroll', onScroll, { passive: true });
+
+// ---------------------------------------------------------------- pin projection + culling
+const _v = new THREE.Vector3();
+const _dir = new THREE.Vector3();
+const raycaster = new THREE.Raycaster();
+raycaster.far = 200;
+let frameNo = 0;
+const occluded = new Map();
+
+function updatePins() {
+  frameNo++;
+  const w = window.innerWidth, h = window.innerHeight;
+  const doOcclusion = frameNo % 3 === 0;
+  const activeIds = manualPins || (PRESETS[Math.round(scrollChapterFloat())] || PRESETS[0]).pins;
+  tmPins.textContent = activeIds.join(' · ');
+
+  for (const p of PINS) {
+    _v.copy(p.world).project(camera);
+    const behind = _v.z > 1 || _v.z < -1;
+    const x = (_v.x * 0.5 + 0.5) * w;
+    const y = (-_v.y * 0.5 + 0.5) * h;
+    const dist = camera.position.distanceTo(p.world);
+
+    // distance culling
+    let alpha = behind ? 0 : 1 - smooth(58, 78, dist);
+
+    // occlusion culling (throttled raycast)
+    if (alpha > 0 && doOcclusion) {
+      _dir.copy(p.world).sub(camera.position).normalize();
+      raycaster.set(camera.position, _dir);
+      raycaster.far = dist;
+      const hits = raycaster.intersectObject(b.root, true);
+      const blocked = hits.some((hit) => hit.distance < dist - 0.7 && hit.object.visible);
+      occluded.set(p.n, blocked);
+    }
+    if (occluded.get(p.n)) alpha *= 0.14;
+
+    p.screen.x = x; p.screen.y = y; p.screen.visible = alpha > 0.02;
+    const isActive = activeIds.includes(p.n);
+    p.el.g.style.opacity = String(alpha);
+    p.el.g.style.display = p.screen.visible ? '' : 'none';
+    p.el.pinG.classList.toggle('is-current', isActive && p.screen.visible);
+
+    if (p.screen.visible) {
+      p.el.pinG.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+      const lx = x + p.dx, ly = y + p.dy;
+      p.el.leader.setAttribute('points', `${x.toFixed(1)},${y.toFixed(1)} ${(x + p.dx * 0.55).toFixed(1)},${ly.toFixed(1)} ${lx.toFixed(1)},${ly.toFixed(1)}`);
+      p.el.label.setAttribute('x', String(lx + (p.dx < 0 ? -6 : 6)));
+      p.el.label.setAttribute('y', String(ly + 3.5));
+      p.el.label.setAttribute('text-anchor', p.dx < 0 ? 'end' : 'start');
+    }
+  }
+}
+
+// ---------------------------------------------------------------- render loop
+applyPresetVisuals(PRESETS[0]);
+camera.position.set(...PRESETS[0].cam.pos);
+_look.set(...PRESETS[0].cam.tgt);
+camera.lookAt(_look);
+onScroll();
+
+let ready = false;
+gsap.ticker.add(() => {
+  renderer.render(scene, camera);
+  updatePins();
+  tmCam.textContent = `${camera.position.x.toFixed(1)} / ${camera.position.y.toFixed(1)} / ${camera.position.z.toFixed(1)}`;
+  if (!ready) {
+    ready = true;
+    window.__SHOWCASE_READY__ = true;
+    window.dispatchEvent(new Event('showcase-ready'));
+  }
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// QA hooks
+window.__SHOWCASE_VARIANT__ = 'aerix';
+window.__SHOWCASE_PRESETS__ = PRESETS.map((p) => p.id);
+window.__SET_SHOWCASE_PROGRESS__ = (p) => {
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  const target = p * max;
+  if (lenis) lenis.scrollTo(target, { immediate: true }); else window.scrollTo(0, target);
+  onScroll();
+};
+window.__SET_SHOWCASE_PRESET__ = (id) => {
+  const i = PRESETS.findIndex((p) => p.id === id);
+  if (i >= 0) setPreset(i);
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ferrow. Halls for Pearl Street.</title>
+<meta name="description" content="The 1899 Odd Fellows building of 1543 Pearl St, Boulder — drawn, folded and raised in three.js.">
+<style>
+  :root {
+    --paper: #f4f1e9; --paper2: #ece8dd; --ink: #171615; --ink2: #4a4744;
+    --red: #c8372d; --desk: #1b1a19; --dim: rgba(244, 241, 233, .62);
+    --rule: rgba(23, 22, 21, .16);
+    --sans: "Barlow", "Helvetica Neue", Arial, sans-serif;
+    --caps: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --pad: clamp(18px, 2.6vw, 44px);
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--paper); }
+  body {
+    margin: 0; color: var(--ink); font-family: var(--sans);
+    -webkit-font-smoothing: antialiased; overflow-x: hidden;
+  }
+  a { color: inherit; text-decoration: none; }
+  #gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; z-index: 0; }
+  #space { height: 1000vh; }
+
+  /* ---- Ferrow editorial header ---- */
+  .top {
+    position: fixed; z-index: 6; left: 0; right: 0; top: 0;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: calc(var(--pad) * .7) var(--pad);
+    font-family: var(--caps); letter-spacing: .16em; text-transform: uppercase; font-size: 13px;
+    color: var(--ink); transition: color .35s;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+  .brand svg { width: 22px; height: 22px; }
+  .brand em { font-style: normal; font-weight: 400; color: var(--ink2); letter-spacing: .12em; margin-left: 6px; }
+  .top nav { display: flex; gap: 26px; margin-left: auto; margin-right: 26px; }
+  .top nav a { opacity: .82; transition: opacity .2s; }
+  .top nav a:hover { opacity: 1; }
+  .cta { border: 1px solid currentColor; padding: 9px 16px 8px; font-weight: 500; transition: background .3s, color .3s; }
+  .cta:hover { background: var(--ink); color: var(--paper); }
+
+  /* ---- hero / captions ---- */
+  .hud { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
+  .hero {
+    position: absolute; left: var(--pad); top: 50%; transform: translateY(-50%);
+    width: min(34vw, 560px); transition: opacity .4s;
+  }
+  .kick {
+    font-family: var(--caps); text-transform: uppercase; letter-spacing: .2em;
+    font-size: 12.5px; color: var(--ink2); display: flex; align-items: center; gap: 12px; margin: 0 0 18px;
+  }
+  .kick i { width: 34px; height: 1px; background: var(--red); display: block; }
+  h1 {
+    font-family: var(--caps); font-weight: 500; text-transform: uppercase;
+    font-size: clamp(34px, 4.6vw, 66px); line-height: .98; letter-spacing: .01em; margin: 0 0 20px;
+  }
+  h1 em { color: var(--red); font-weight: 400; font-style: normal; }
+  .sub { font-size: clamp(15px, 1.1vw, 18px); line-height: 1.55; color: var(--ink2); max-width: 27em; margin: 0; }
+  .hint {
+    margin-top: 40px; font-family: var(--caps); text-transform: uppercase; letter-spacing: .2em;
+    font-size: 12px; color: var(--ink2); display: flex; align-items: center; gap: 12px;
+  }
+  .hint i { width: 1px; height: 34px; background: linear-gradient(var(--red), rgba(200, 55, 45, 0)); display: block; }
+
+  .cap { position: absolute; left: var(--pad); bottom: calc(var(--pad) + 40px); width: min(430px, 78vw); opacity: 0; }
+  .cap::before {
+    content: ""; position: absolute; inset: -70px -140px -90px calc(var(--pad) * -1);
+    background: radial-gradient(110% 100% at 0% 100%, rgba(244, 241, 233, .92), rgba(244, 241, 233, .6) 42%, rgba(244, 241, 233, 0) 72%);
+    z-index: -1;
+  }
+  .cap .k {
+    font-family: var(--caps); text-transform: uppercase; letter-spacing: .2em; font-size: 12.5px;
+    color: var(--ink); display: flex; align-items: center; gap: 10px; margin: 0 0 8px;
+  }
+  .cap .k::before { content: ""; width: 22px; height: 1px; background: var(--red); }
+  .cap h2 { font-family: var(--caps); font-weight: 500; text-transform: uppercase; font-size: clamp(22px, 2.4vw, 34px); line-height: 1; margin: 0 0 8px; }
+  .cap .n { font-size: 15px; line-height: 1.45; color: var(--ink2); max-width: 26em; margin: 0; }
+
+  .chip {
+    position: absolute; right: var(--pad); bottom: calc(var(--pad) + 40px);
+    font-family: var(--caps); letter-spacing: .14em; text-transform: uppercase; font-size: 12.5px;
+    color: var(--ink); background: rgba(244, 241, 233, .8); border: 1px solid var(--rule);
+    padding: 9px 13px 8px; opacity: 0; display: flex; gap: 16px; white-space: nowrap; backdrop-filter: blur(6px);
+  }
+  .chip b { font-weight: 600; color: var(--red); margin-right: 6px; }
+
+  .rail {
+    position: absolute; left: var(--pad); right: var(--pad); bottom: 58px;
+    display: flex; list-style: none; margin: 0; padding: 0;
+    font-family: var(--caps); letter-spacing: .18em; text-transform: uppercase; font-size: 10.5px;
+    color: rgba(23, 22, 21, .42); border-top: 1px solid var(--rule); opacity: 0;
+  }
+  .rail li { flex: var(--w, 1); padding-top: 7px; position: relative; transition: color .3s; }
+  .rail li.on { color: var(--ink); }
+  .rail::after {
+    content: ""; position: absolute; left: 0; top: -1px; height: 1px; width: 100%;
+    background: var(--red); transform-origin: left; transform: scaleX(var(--p, 0));
+  }
+
+  /* ---- the drafting sheet ---- */
+  #sheet {
+    position: fixed; inset: 0; z-index: 3; display: grid; place-items: center;
+    pointer-events: none; perspective: 1400px; padding-left: clamp(0px, 13vw, 250px);
+  }
+  .paper {
+    position: absolute; background: #fbf9f2; border: 1px solid rgba(23, 22, 21, .25);
+    box-shadow: 0 30px 80px rgba(23, 22, 21, .28), 0 2px 0 rgba(23, 22, 21, .08);
+    padding: 18px 18px 12px; will-change: transform, opacity;
+  }
+  .paper img { display: block; width: 100%; height: auto; }
+  .paper figcaption {
+    margin-top: 10px; font-family: var(--mono); font-size: 10px; letter-spacing: .14em;
+    text-transform: uppercase; color: var(--ink2); display: flex; justify-content: space-between;
+  }
+  .paper.big { width: min(56vw, 760px); transform: rotate(-1.2deg); }
+  .paper.small { width: min(30vw, 400px); right: calc(var(--pad) + 2vw); bottom: calc(var(--pad) + 6vh); transform: rotate(2deg); }
+  .anno {
+    position: absolute; font-family: var(--mono); font-size: 10px; letter-spacing: .1em;
+    color: var(--ink); background: rgba(251, 249, 242, .9); padding: 3px 7px;
+    border-left: 2px solid var(--red); white-space: nowrap;
+  }
+  .anno.a1 { top: 8%; left: -4%; }
+  .anno.a2 { top: 46%; right: -5%; }
+  .anno.a3 { bottom: 14%; left: 6%; }
+  .stamp {
+    position: absolute; top: -16px; right: -14px; width: 92px; height: 92px; border-radius: 50%;
+    border: 2px solid var(--red); color: var(--red); display: grid; place-items: center;
+    font-family: var(--caps); text-transform: uppercase; letter-spacing: .18em; font-size: 11px;
+    text-align: center; transform: rotate(12deg); background: rgba(251, 249, 242, .85); line-height: 1.5;
+  }
+
+  /* ---- tri-modal room schedule ---- */
+  #rooms {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 7;
+    background: rgba(244, 241, 233, .96); border-top: 1px solid var(--rule);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    transform: translateY(105%); transition: transform .5s cubic-bezier(.22, 1, .36, 1);
+    padding: 18px var(--pad) 22px;
+  }
+  #rooms.on { transform: translateY(0); }
+  #rooms header {
+    display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px;
+    font-family: var(--caps); text-transform: uppercase; letter-spacing: .2em; font-size: 12px; color: var(--ink2);
+  }
+  #rooms header b { color: var(--ink); font-size: 14px; }
+  #room-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+  .room {
+    border: 1px solid var(--rule); background: var(--paper); padding: 12px 14px;
+    display: flex; flex-direction: column; gap: 8px; min-height: 96px;
+  }
+  .room .rn { font-family: var(--mono); font-size: 10px; color: var(--red); letter-spacing: .12em; }
+  .room b { font-family: var(--caps); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; font-size: 15px; line-height: 1.1; }
+  .room span.meta { font-size: 11.5px; color: var(--ink2); line-height: 1.35; }
+  .room .modes { display: flex; gap: 6px; margin-top: auto; }
+  .room .modes button {
+    appearance: none; border: 1px solid var(--ink); background: transparent; color: var(--ink);
+    font-family: var(--caps); text-transform: uppercase; letter-spacing: .14em; font-size: 10.5px;
+    padding: 5px 12px 4px; cursor: pointer; transition: background .2s, color .2s;
+  }
+  .room .modes button:hover, .room .modes button.on { background: var(--ink); color: var(--paper); }
+  .room .bp { display: none; margin-top: 4px; border: 1px solid var(--rule); }
+  .room.bp-open .bp { display: block; }
+  .room.bp-open { grid-column: 1 / -1; }
+  .room.bp-open img { width: 100%; max-height: 46vh; object-fit: contain; background: #fff; }
+
+  @media (max-width: 860px) {
+    .top nav { display: none; }
+    .hero { width: min(86vw, 560px); }
+    .paper.small { display: none; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "../vendor/three.module.js",
+  "three/addons/": "../vendor/jsm/"
+} }
+</script>
+<script src="../vendor/gsap.min.js"></script>
+<script src="../vendor/ScrollTrigger.min.js"></script>
+<script src="../vendor/lenis.min.js"></script>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="space"></div>
+
+<header class="top">
+  <a class="brand" href="#top">
+    <svg viewBox="0 0 26 26" aria-hidden="true"><path d="M3 3h9v9H3zM14 3h9v9h-9zM3 14h9v9H3z" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M14 14l9 9" stroke="#c8372d" stroke-width="1.3"/></svg>
+    <span>Imaginarium</span><em>1543 Pearl St · Boulder</em>
+  </a>
+  <nav>
+    <a href="#venue">Venue</a>
+    <a href="#rooms">Rooms</a>
+    <a href="#hall">Grand Hall</a>
+    <a href="#book">Book the lodge</a>
+  </nav>
+  <a class="cta" href="#rooms">Plan an event</a>
+</header>
+
+<div class="hud">
+  <section class="hero" id="hero">
+    <p class="kick"><span>IOOF Boulder Lodge #9</span><i></i><span>Est. 1899</span></p>
+    <h1><span>We draft, fold</span><br><span>and raise halls</span><br><span>on <em>Pearl Street.</em></span></h1>
+    <p class="sub">One 1899 Odd Fellows building, five rooms, one double-height hall. Scroll to watch the drawing sheet fold itself into the real thing.</p>
+    <p class="hint"><i></i>Scroll to see how the sheet becomes the hall</p>
+  </section>
+
+  <div class="cap" id="cap">
+    <p class="k"></p>
+    <h2></h2>
+    <p class="n"></p>
+  </div>
+  <div class="chip" id="chip"></div>
+  <ol class="rail" id="rail">
+    <li style="--w:1">Sheet</li>
+    <li style="--w:1">Fold</li>
+    <li style="--w:1.4">Projection</li>
+    <li style="--w:1.4">Material</li>
+    <li style="--w:1.2">Rooms</li>
+  </ol>
+</div>
+
+<div id="sheet" aria-hidden="true">
+  <figure class="paper big" id="paper-big">
+    <img id="bp-ext" alt="Exterior elevation blueprint — Pearl Street">
+    <figcaption><span>EXTERIOR — PEARL ST ELEVATION · 1:200</span><span>SHEET A-101</span></figcaption>
+    <span class="anno a1">15.86 m / 52′-1″ FRONTAGE</span>
+    <span class="anno a2">H CORNICE 4.97 M · RIDGE 15.65 M</span>
+    <span class="anno a3">RECESSED ARCADE DOORS ±2.53 M</span>
+    <span class="stamp">IO<br>1899<br>OF</span>
+  </figure>
+  <figure class="paper small" id="paper-small">
+    <img id="bp-hall" alt="Grand hall section blueprint">
+    <figcaption><span>GRAND HALL — F2+F3 SECTION</span><span>A-204</span></figcaption>
+  </figure>
+</div>
+
+<section id="rooms" aria-label="Room schedule">
+  <header><b>Room Schedule</b><span>TRI-MODAL · 2D SHEET ⇄ 3D ROOM</span></header>
+  <div id="room-list"></div>
+</section>
+
+<script type="module">
+import * as THREE from 'three';
+import { loadImaginariumBuilding, mountStyleSwitcher, blueprintUrl, initLenisGsap } from '../shared/showcase_core.js';
+
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const easeIO = (t) => t * t * (3 - 2 * t);
+
+// ---------------------------------------------------------------- renderer
+const canvas = document.getElementById('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf4f1e9);
+const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 500);
+
+const { lenis, gsap, ScrollTrigger } = initLenisGsap();
+mountStyleSwitcher('ferrow');
+
+// parchment desk disc under the building
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(95, 72),
+  new THREE.MeshStandardMaterial({ color: 0xe9e4d6, roughness: 1 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// ---------------------------------------------------------------- building
+const b = await loadImaginariumBuilding(scene, { renderer, mood: 'studio' });
+scene.updateMatrixWorld(true);
+b.root.visible = false; // stays buried under the sheet until the fold
+// Reparent the mood lights OUT of b.root so hiding the building never kills lighting.
+scene.add(b.lights.hemi, b.lights.sun, b.lights.sun.target);
+
+// ink-to-material sweep bookkeeping
+const sweepItems = [];
+b.root.traverse((n) => {
+  if (!n.isMesh) return;
+  const bb = new THREE.Box3().setFromObject(n);
+  sweepItems.push({ mesh: n, orig: n.material, yc: (bb.min.y + bb.max.y) / 2 });
+});
+const inkMat = new THREE.MeshStandardMaterial({ color: 0x2b2723, roughness: 1, metalness: 0 });
+let sweepApplied = Number.NaN;
+function applySweep(h) {
+  if (Number.isFinite(sweepApplied) && Math.abs(h - sweepApplied) < 0.06) return;
+  sweepApplied = h;
+  for (const it of sweepItems) {
+    const want = it.yc <= h ? it.orig : inkMat;
+    if (it.mesh.material !== want) it.mesh.material = want;
+  }
+}
+function clearSweep() {
+  sweepApplied = Number.NaN;
+  for (const it of sweepItems) it.mesh.material = it.orig;
+}
+
+// ---------------------------------------------------------------- blueprints into the sheets
+document.getElementById('bp-ext').src = blueprintUrl('exterior_blueprint.svg');
+document.getElementById('bp-hall').src = blueprintUrl('grand_hall_blueprint.svg');
+
+// ---------------------------------------------------------------- camera waypoints (t2c cheat-sheet)
+const VIEWS = {
+  pearl:  { pos: [0, 8.5, 34], tgt: [0, 7.5, 10] },
+  hero:   { pos: [24, 11, 32], tgt: [0, 7.2, 2] },
+  billiards: { pos: [-5.8, 5.82, 11.4], tgt: [6.5, 5.7, 11.4] },
+  sky:    { pos: [1.5, 9.67, 4.5], tgt: [6.5, 9.6, 13.5] },
+  hall:   { pos: [2.4, 5.82, -0.5], tgt: [2.4, 6.4, -14.0] },
+  kitchen:{ pos: [-3.7, 9.67, 11.2], tgt: [-6.8, 9.2, 3.6] },
+  arcade: { pos: [0, 3.4, 27], tgt: [0, 2.6, 15.4] },
+};
+function setCam(v, k = 1) {
+  camera.position.set(v.pos[0] * k, v.pos[1] * k, v.pos[2] * k);
+  camera.lookAt(v.tgt[0], v.tgt[1], v.tgt[2]);
+}
+
+// ---------------------------------------------------------------- phase captions
+const capEl = document.getElementById('cap');
+const chipEl = document.getElementById('chip');
+const railEl = document.getElementById('rail');
+const heroEl = document.getElementById('hero');
+const CAPTIONS = [
+  { at: 0.00, k: 'Sheet', h: 'The 1899 drawing', n: 'Two sculta-drawn sheets: the Pearl St elevation and the double-height Grand Hall section, annotated in metric.' },
+  { at: 0.18, k: 'Fold', h: 'The sheet folds upward', n: 'Paper becomes mass — the building rises out of the drafting table on its own footprint.' },
+  { at: 0.40, k: 'Projection', h: 'Ink finds its planes', n: 'A vertical sweep lifts flat ink into real geometry: piers, dentils, arches and the IO 1899 OF pediment.' },
+  { at: 0.62, k: 'Material', h: 'Photo-forensic colour', n: 'Boulder pressed brick, Lyons sandstone and glossy glazing fade in as the sweep passes each course.' },
+  { at: 0.84, k: 'Rooms', h: 'Five rooms, one hall', n: 'Open the tri-modal schedule below — every room reads as a 2D sheet or flies you straight into 3D.' },
+];
+let capIdx = -1;
+function updateCaptions(p) {
+  let idx = 0;
+  for (let i = 0; i < CAPTIONS.length; i++) if (p >= CAPTIONS[i].at) idx = i;
+  if (idx !== capIdx) {
+    capIdx = idx;
+    const c = CAPTIONS[idx];
+    capEl.querySelector('.k').textContent = c.k;
+    capEl.querySelector('h2').textContent = c.h;
+    capEl.querySelector('.n').textContent = c.n;
+    gsap.fromTo(capEl, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.5, ease: 'power2.out' });
+  }
+  const chips = [
+    ['SHEET', 'A-101 + A-204'],
+    ['FOLD', 'RISE −16.0 → 0.0 M'],
+    ['PROJECTION', 'SWEEP 0 → 17 M'],
+    ['MATERIAL', 'BRICK · SANDSTONE · GLASS'],
+    ['ROOMS', '5 SCHEDULED'],
+  ];
+  chipEl.innerHTML = `<span><b>${chips[idx][0]}</b>${chips[idx][1]}</span>`;
+  [...railEl.children].forEach((li, ix) => li.classList.toggle('on', ix <= idx));
+}
+
+// ---------------------------------------------------------------- tri-modal room schedule
+const ROOMS = [
+  { n: '01', name: 'Storefront & Arcade', meta: 'F1 · recessed doors, IOOF seal window', bp: 'exterior_blueprint.svg', view: 'arcade' },
+  { n: '02', name: 'Billiards Lounge', meta: 'F2 South · 3× Brunswick tables, 4.30–7.85 m', bp: 'billiards_blueprint.svg', view: 'billiards' },
+  { n: '03', name: 'Double-Height Grand Hall', meta: 'F2+F3 North · stage dais, coved ceiling', bp: 'grand_hall_blueprint.svg', view: 'hall' },
+  { n: '04', name: 'Floor 3 Sky Lounge', meta: 'F3 South-East · arches, piano, keg bars', bp: 'sky_lounge_blueprint.svg', view: 'sky' },
+  { n: '05', name: 'Catering Kitchen & Wrap Staircase', meta: 'F3 West · green rooms, stair core', bp: 'exterior_blueprint.svg', view: 'kitchen' },
+];
+const roomList = document.getElementById('room-list');
+let camLockUntil = 0;
+ROOMS.forEach((r) => {
+  const el = document.createElement('article');
+  el.className = 'room';
+  el.innerHTML = `
+    <span class="rn">${r.n}</span>
+    <b>${r.name}</b>
+    <span class="meta">${r.meta}</span>
+    <div class="modes">
+      <button data-m="2d">2D Sheet</button>
+      <button data-m="3d">Fly 3D</button>
+    </div>
+    <div class="bp"><img alt="${r.name} blueprint" src="${blueprintUrl(r.bp)}"></div>`;
+  const [btn2d, btn3d] = el.querySelectorAll('.modes button');
+  btn2d.addEventListener('click', () => {
+    const open = el.classList.toggle('bp-open');
+    btn2d.classList.toggle('on', open);
+    btn3d.classList.remove('on');
+    if (!open) camLockUntil = 0;
+  });
+  btn3d.addEventListener('click', () => {
+    document.querySelectorAll('.room.bp-open').forEach((o) => o.classList.remove('bp-open'));
+    document.querySelectorAll('.room .modes button').forEach((x) => x.classList.remove('on'));
+    btn3d.classList.add('on');
+    const v = VIEWS[r.view];
+    camLockUntil = performance.now() + 6000;
+    gsap.to(camera.position, { x: v.pos[0], y: v.pos[1], z: v.pos[2], duration: 1.6, ease: 'power2.inOut' });
+    const look = { x: v.tgt[0], y: v.tgt[1], z: v.tgt[2] };
+    gsap.to(_look, { ...look, duration: 1.6, ease: 'power2.inOut', onUpdate: () => camera.lookAt(_look.x, _look.y, _look.z) });
+  });
+  roomList.appendChild(el);
+});
+const _look = new THREE.Vector3(0, 7.5, 10);
+
+// ---------------------------------------------------------------- scroll phases
+const sheetEl = document.getElementById('sheet');
+const paperBig = document.getElementById('paper-big');
+const paperSmall = document.getElementById('paper-small');
+const roomsEl = document.getElementById('rooms');
+let prog = 0;
+
+function onScroll() {
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  prog = max > 0 ? clamp01(window.scrollY / max) : 0;
+}
+window.addEventListener('scroll', onScroll, { passive: true });
+onScroll();
+
+function applyPhase(p) {
+  // --- sheet fold-out ---
+  const fold = smooth(0.14, 0.36, p);
+  const sheetFade = 1 - smooth(0.24, 0.38, p);
+  sheetEl.style.opacity = String(sheetFade);
+  sheetEl.style.visibility = sheetFade <= 0.01 ? 'hidden' : 'visible';
+  paperBig.style.transform = `rotate(${-1.2 - fold * 4}deg) translateY(${-fold * 18}%) rotateX(${fold * 62}deg) scale(${1 - fold * 0.25})`;
+  paperSmall.style.transform = `rotate(${2 + fold * 6}deg) translate(${fold * 12}%, ${-fold * 30}%) rotateX(${fold * 70}deg)`;
+
+  // --- building rise + ink sweep ---
+  const rise = easeIO(smooth(0.16, 0.44, p));
+  b.root.visible = p > 0.10;
+  const baseY = b.root.userData._baseY ?? (b.root.userData._baseY = b.root.position.y);
+  b.root.position.y = baseY + (rise - 1) * 16;
+
+  const sweepK = smooth(0.40, 0.66, p);
+  if (sweepK > 0 && sweepK < 1) applySweep(lerp(-1.2, 17.5, sweepK));
+  else if (sweepK >= 1) { applySweep(99); }
+  else clearSweep();
+  b.setColorMix(smooth(0.45, 0.8, p) * 0.35);
+
+  // --- camera choreography ---
+  if (performance.now() > camLockUntil) {
+    if (p < 0.40) {
+      // watching the sheet: slow push toward Pearl St
+      const k = smooth(0, 0.4, p);
+      camera.position.set(lerp(-6, 0, k), lerp(12, 8.5, k), lerp(46, 34, k));
+      camera.lookAt(0, 7.5, 10);
+      _look.set(0, 7.5, 10);
+    } else if (p < 0.84) {
+      const k = easeIO(smooth(0.40, 0.84, p));
+      const az = lerp(0, 0.62, k); // swing from front to SE hero
+      const r = lerp(34, 41, k);
+      camera.position.set(Math.sin(az) * r, lerp(8.5, 11, k), Math.cos(az) * r);
+      camera.lookAt(0, lerp(7.5, 7.2, k), lerp(10, 2, k));
+      _look.set(0, 7.2, 2);
+    } else {
+      const k = smooth(0.84, 1, p);
+      const az = 0.62 + k * 0.1;
+      camera.position.set(Math.sin(az) * 41, 11 + k * 1.5, Math.cos(az) * 41);
+      camera.lookAt(0, 7.2, 2);
+      _look.set(0, 7.2, 2);
+    }
+  }
+
+  // --- HUD ---
+  heroEl.style.opacity = String(1 - smooth(0.10, 0.22, p));
+  capEl.style.visibility = p > 0.15 ? 'visible' : 'hidden';
+  chipEl.style.opacity = String(smooth(0.16, 0.26, p));
+  railEl.style.opacity = String(smooth(0.12, 0.2, p));
+  railEl.style.setProperty('--p', String(p));
+  roomsEl.classList.toggle('on', p > 0.86);
+  updateCaptions(p);
+}
+
+// ---------------------------------------------------------------- render loop
+let ready = false;
+gsap.ticker.add(() => {
+  applyPhase(prog);
+  renderer.render(scene, camera);
+  if (!ready) {
+    ready = true;
+    window.__SHOWCASE_READY__ = true;
+    window.dispatchEvent(new Event('showcase-ready'));
+  }
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// QA hooks
+window.__SHOWCASE_VARIANT__ = 'ferrow';
+window.__SET_SHOWCASE_PROGRESS__ = (p) => {
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  const target = p * max;
+  if (lenis) lenis.scrollTo(target, { immediate: true }); else window.scrollTo(0, target);
+  onScroll();
+};
+
+applyPhase(0);
+</script>
+</body>
+</html>

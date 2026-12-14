@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>IMAGINARIUM · 1543 Pearl St — Odd Fellows Club 2D→3D Showcase</title>
+<meta name="description" content="Editorial 2D-to-3D scrollytelling showcase of the IOOF Boulder Lodge #9, 1543 Pearl St — six reconstruction styles, real sculta-drawn blueprints, and an interactive designer." />
+<style>
+  :root {
+    --ink: #0b0d12; --paper: #f4f2ec; --accent: #c96f4a; --gold: #d8b46a;
+    --card: #12151d; --line: rgba(255,255,255,.12);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--ink); color: var(--paper);
+    font: 400 16px/1.6 ui-serif, Georgia, 'Times New Roman', serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .sans { font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+
+  /* ---------- hero ---------- */
+  header.hero {
+    position: relative; min-height: 92vh; display: grid; place-items: center;
+    overflow: hidden; text-align: center; padding: 96px 24px 64px;
+  }
+  .hero-blueprint {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; opacity: .16; filter: invert(1) hue-rotate(180deg) saturate(.4);
+    pointer-events: none;
+  }
+  .hero::after {
+    content: ''; position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 50% 30%, transparent 0%, rgba(11,13,18,.85) 78%);
+    pointer-events: none;
+  }
+  .hero-inner { position: relative; z-index: 2; max-width: 880px; }
+  .kicker {
+    font: 600 12px/1 ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: .34em; text-transform: uppercase; color: var(--gold);
+  }
+  h1 {
+    font-size: clamp(2.6rem, 7vw, 5.2rem); font-weight: 400; line-height: 1.04;
+    margin: 22px 0 18px; letter-spacing: -.01em;
+  }
+  h1 em { font-style: italic; color: var(--accent); }
+  .lede { font-size: clamp(1.05rem, 2vw, 1.3rem); color: #cfd4de; max-width: 62ch; margin: 0 auto 34px; }
+  .cta-row { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+  .btn {
+    font: 600 13px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .08em;
+    text-transform: uppercase; text-decoration: none; padding: 15px 26px;
+    border-radius: 999px; transition: transform .15s, box-shadow .15s;
+  }
+  .btn:hover { transform: translateY(-2px); }
+  .btn-primary { background: var(--paper); color: var(--ink); }
+  .btn-ghost { border: 1px solid var(--line); color: var(--paper); }
+
+  /* ---------- sections ---------- */
+  section { padding: 88px 24px; max-width: 1180px; margin: 0 auto; }
+  .section-head { max-width: 64ch; margin-bottom: 48px; }
+  .section-head h2 { font-size: clamp(1.8rem, 3.6vw, 2.6rem); font-weight: 400; margin: 14px 0 12px; }
+  .section-head p { color: #aab2c0; }
+
+  /* ---------- cards ---------- */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 22px; }
+  .card {
+    position: relative; display: block; text-decoration: none; color: inherit;
+    background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+    overflow: hidden; transition: transform .2s, border-color .2s, box-shadow .2s;
+  }
+  .card:hover { transform: translateY(-5px); border-color: rgba(216,180,106,.5); box-shadow: 0 18px 44px rgba(0,0,0,.45); }
+  .card-thumb {
+    aspect-ratio: 4/3; width: 100%; object-fit: cover; display: block;
+    background: #0e1118; filter: saturate(.85);
+  }
+  .card-body { padding: 20px 22px 24px; }
+  .card-tag {
+    font: 700 10px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .22em;
+    text-transform: uppercase; color: var(--gold);
+  }
+  .card h3 { font-size: 1.45rem; font-weight: 400; margin: 10px 0 8px; }
+  .card p { font-size: .95rem; color: #9aa3b2; }
+  .card .go {
+    display: inline-block; margin-top: 14px; font: 600 12px/1 ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: .1em; text-transform: uppercase; color: var(--accent);
+  }
+
+  /* ---------- blueprint strip ---------- */
+  .blueprints { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
+  .bp {
+    background: #fff; border-radius: 12px; overflow: hidden;
+    border: 1px solid var(--line);
+  }
+  .bp img { width: 100%; display: block; }
+  .bp figcaption {
+    font: 600 11px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .14em;
+    text-transform: uppercase; color: #333; padding: 10px 14px; background: #fff;
+  }
+
+  footer {
+    border-top: 1px solid var(--line); padding: 40px 24px 64px; text-align: center;
+    color: #78808f; font-size: .9rem;
+  }
+  footer a { color: var(--gold); text-decoration: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .card, .btn { transition: none; }
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.js",
+    "three/addons/": "./vendor/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+
+<header class="hero">
+  <img class="hero-blueprint" src="./blueprints/exterior_blueprint.svg" alt="" aria-hidden="true" />
+  <div class="hero-inner">
+    <p class="kicker sans">IOOF Boulder Lodge #9 · 1543 Pearl St · Est. 1889</p>
+    <h1>IMAGINARIUM<br /><em>2D → 3D</em> Scrollytelling</h1>
+    <p class="lede">
+      The Odd Fellows Club of Boulder, rebuilt from venue photographs into crisp
+      parametric geometry — six reconstruction styles, one shared engine, every
+      dimension traced from the real building.
+    </p>
+    <div class="cta-row">
+      <a class="btn btn-primary" href="../viewer/index.html">Open the Interactive Designer</a>
+      <a class="btn btn-ghost" href="#styles">Explore the Six Styles</a>
+    </div>
+  </div>
+</header>
+
+<section id="styles">
+  <div class="section-head">
+    <p class="kicker sans">The Collection</p>
+    <h2>Six ways to walk the hall</h2>
+    <p>Each style re-imagines the same photo-forensic shell — from flat vector
+       elevation to full volumetric flythrough. Pick a door.</p>
+  </div>
+  <div class="grid">
+    <a class="card" href="./flat-to-3d/">
+      <img class="card-thumb" src="./blueprints/grand_hall_blueprint.svg" alt="Grand Hall blueprint elevation" loading="lazy" />
+      <div class="card-body">
+        <span class="card-tag">Style 01 · Vector</span>
+        <h3>Flat-to-3D</h3>
+        <p>The grand hall elevation lifted off the page — linework becoming volume, stroke by stroke.</p>
+        <span class="go">Enter →</span>
+      </div>
+    </a>
+    <a class="card" href="./ferrow/">
+      <img class="card-thumb" src="./blueprints/billiards_blueprint.svg" alt="Billiards room blueprint plan" loading="lazy" />
+      <div class="card-body">
+        <span class="card-tag">Style 02 · Ironwork</span>
+        <h3>Ferrow</h3>
+        <p>Wrought-and-welded reading of the billiards room — structure as drawn ornament.</p>
+        <span class="go">Enter →</span>
+      </div>
+    </a>
+    <a class="card" href="./aerix/">
+      <img class="card-thumb" src="./blueprints/sky_lounge_blueprint.svg" alt="Sky Lounge blueprint section" loading="lazy" />
+      <div class="card-body">
+        <span class="card-tag">Style 03 · Aerial</span>
+        <h3>AERIX</h3>
+        <p>The sky lounge from above — rooftop decks, light wells, and the flight of the wrap staircase.</p>
+        <span class="go">Enter →</span>
+      </div>
+    </a>
+    <a class="card" href="./kelingking/">
+      <img class="card-thumb" src="./blueprints/exterior_blueprint.svg" alt="Exterior blueprint elevation" loading="lazy" />
+      <div class="card-body">
+        <span class="card-tag">Style 04 · Terrain</span>
+        <h3>Kelingking</h3>
+        <p>Stratified massing study — the lodge read as cliff strata and cantilevered ledges.</p>
+        <span class="go">Enter →</span>
+      </div>
+    </a>
+    <a class="card" href="./veloce/">
+      <img class="card-thumb" src="./blueprints/grand_hall_blueprint.svg" alt="Grand Hall motion study" loading="lazy" />
+      <div class="card-body">
+        <span class="card-tag">Style 05 · Motion</span>
+        <h3>Veloce</h3>
+        <p>Kinetic walkthrough — speed lines, motion blur, and a camera that never sits still.</p>
+        <span class="go">Enter →</span>
+      </div>
+    </a>
+    <a class="card" href="./lintel/">
+      <img class="card-thumb" src="./blueprints/exterior_blueprint.svg" alt="Exterior detail blueprint" loading="lazy" />
+      <div class="card-body">
+        <span class="card-tag">Style 06 · Detail</span>
+        <h3>Lintel</h3>
+        <p>Close-quarters joinery — cornices, pediments, and the stained glass up against the glass.</p>
+        <span class="go">Enter →</span>
+      </div>
+    </a>
+  </div>
+</section>
+
+<section id="blueprints">
+  <div class="section-head">
+    <p class="kicker sans">Source Documents</p>
+    <h2>Drawn, not guessed</h2>
+    <p>Every blueprint below was exported directly from the parametric
+       <code>.sculta</code> models with the sculta drawing engine — true
+       1200×900 dimensioned architectural sheets.</p>
+  </div>
+  <div class="blueprints">
+    <figure class="bp"><img src="./blueprints/exterior_blueprint.svg" alt="Exterior elevation blueprint" loading="lazy" /><figcaption>Exterior · Pearl St Elevation</figcaption></figure>
+    <figure class="bp"><img src="./blueprints/grand_hall_blueprint.svg" alt="Grand hall blueprint" loading="lazy" /><figcaption>Grand Hall · Main Lodge</figcaption></figure>
+    <figure class="bp"><img src="./blueprints/billiards_blueprint.svg" alt="Billiards room blueprint" loading="lazy" /><figcaption>Billiards Room · Level 2</figcaption></figure>
+    <figure class="bp"><img src="./blueprints/sky_lounge_blueprint.svg" alt="Sky lounge blueprint" loading="lazy" /><figcaption>Sky Lounge · Level 3</figcaption></figure>
+  </div>
+</section>
+
+<footer class="sans">
+  <p>Odd Fellows Club · IOOF Boulder Lodge #9 · 1543 Pearl St, Boulder CO 80302</p>
+  <p style="margin-top:8px">
+    <a href="../viewer/index.html">Interactive Designer</a> ·
+    <a href="./shared/showcase_core.js">showcase_core.js</a> ·
+    Built with sculta + open-scenes + Three.js/WebGPU
+  </p>
+</footer>
+
+<script src="./vendor/lenis.min.js"></script>
+<script src="./vendor/gsap.min.js"></script>
+<script src="./vendor/ScrollTrigger.min.js"></script>
+<script type="module">
+  import { mountStyleSwitcher, initLenisGsap, designerUrl } from './shared/showcase_core.js';
+  mountStyleSwitcher('hub');
+  initLenisGsap();
+  document.querySelectorAll('a[href="../viewer/index.html"]').forEach((a) => { a.href = designerUrl(); });
+
+  // Lightweight reveal-on-scroll (works with or without GSAP).
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) {
+      e.target.style.opacity = 1; e.target.style.transform = 'none';
+      io.unobserve(e.target);
+    }
+  }, { threshold: 0.12 });
+  document.querySelectorAll('.card, .bp').forEach((el) => {
+    el.style.opacity = 0; el.style.transform = 'translateY(18px)';
+    el.style.transition = 'opacity .6s ease, transform .6s ease';
+    io.observe(el);
+  });
+</script>
+</body>
+</html>
