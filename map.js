@@ -12,7 +12,11 @@
 //     +Z_glb → South (Pearl St facade), +Y_glb → UP. See derivation in job brief.
 
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import {
+  MODES, BILLIARDS_REL, BILLIARDS_NEST, exteriorVis, roomsVis,
+  loadManifest as loadManifestShared, loadGLB, applyBilliardsFinishes, makeShellCeilingToggle,
+  setExteriorGroups, makeXRayController,
+} from './building_shared.js';
 
 const ML = window.maplibregl;
 if (!ML) throw new Error('maplibre-gl global missing — check unpkg script tag');
@@ -24,7 +28,7 @@ const GRID_TILT_DEG = 13.4;                              // street grid CCW from
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 const EXTERIOR_REL = 'models/exterior/odd_fellows_exterior.glb';   // Job 301 output
 const SHELL_REL = 'models/main_lodge_hall/shell.glb';              // Wave 1 lodge hall
-const SHELL_POS = [2.81, 8.05, -7.39];                   // real-world local coords inside exterior GLB
+const SHELL_POS = [2.42, 4.30, -7.00];                   // real-world local coords inside exterior GLB (double-height Grand Hall on Floor 2)
 const SHELL_ROT_Y = -Math.PI / 2;
 // Asymmetric halo (Job 304C): +3.5 m North/East/South, +0.3 m West — stays clear of
 // neighboring Backcountry / 1537 Pearl St while erasing EVERY grey OSM extrusion sliver,
@@ -37,18 +41,20 @@ const FOOTPRINT_FALLBACK = [
   [40.0190519, -105.2749214], [40.0193186, -105.2750194], [40.0192847, -105.2751956],
 ];
 
-// 5 map camera presets (brief spec). cutaway auto-enables Peek Inside.
+// 7 map camera presets (Wave 4 Job 402). Legacy ?view=cutaway aliases to "hall".
 const PRESETS = [
-  { key: 'corner',  label: 'Pearl & 16th Corner',    center: [-105.27503, 40.01912], zoom: 18.4, pitch: 60, bearing: -28 },
-  { key: 'facade',  label: 'Pearl St Facade',        center: [-105.27507, 40.01908], zoom: 18.6, pitch: 64, bearing: -13.4 },
-  { key: 'side',    label: '16th St Stained Glass',  center: [-105.27500, 40.01920], zoom: 18.5, pitch: 58, bearing: -103.4 },
-  { key: 'aerial',  label: 'Downtown Boulder Aerial', center: [-105.27507, 40.01917], zoom: 16.9, pitch: 52, bearing: -20 },
-  { key: 'cutaway', label: '3rd-Floor Cutaway',      center: [-105.27505, 40.01922], zoom: 18.9, pitch: 52, bearing: -45, peek: true },
+  { key: 'corner',   label: 'Pearl & 16th Corner',     center: [-105.27503, 40.01912], zoom: 18.4, pitch: 60, bearing: -28 },
+  { key: 'facade',   label: 'Pearl St Facade',         center: [-105.27507, 40.01908], zoom: 18.6, pitch: 64, bearing: -13.4 },
+  { key: 'side',     label: '16th St Stained Glass',   center: [-105.27500, 40.01920], zoom: 18.5, pitch: 58, bearing: -103.4 },
+  { key: 'hall',     label: 'Floor 3 · Grand Hall',    center: [-105.27505, 40.01918], zoom: 18.6, pitch: 55, bearing: -45 },
+  { key: 'billiards', label: 'Floor 2 · Billiards',    center: [-105.27504, 40.01913], zoom: 18.7, pitch: 58, bearing: -35 },
+  { key: 'dollhouse', label: 'X-Ray Dollhouse',        center: [-105.27507, 40.01917], zoom: 17.8, pitch: 50, bearing: -30 },
+  { key: 'aerial',   label: 'Downtown Boulder Aerial', center: [-105.27507, 40.01917], zoom: 16.9, pitch: 52, bearing: -20 },
 ];
+const VIEW_ALIAS = { cutaway: 'hall' };
 
 // ---------------------------------------------------------------- state / status
 const $status = document.getElementById('status');
-const $peek = document.getElementById('btn-peek');
 const errors = [];
 window.addEventListener('error', (e) => errors.push(String(e.message || e)));
 window.addEventListener('unhandledrejection', (e) => errors.push('unhandledrejection: ' + String(e.reason)));
@@ -58,7 +64,8 @@ let modelsSettled = false;
 let firstRenderDone = false;
 let exteriorLoaded = false;
 let shellNested = false;
-let peekOn = false;
+let billiardsNested = false;
+let currentMode = 'full';
 let currentPreset = 0;
 
 function setStatus(msg, cls) {
@@ -66,8 +73,8 @@ function setStatus(msg, cls) {
 }
 function publishStats() {
   window.__MAP_STATS__ = {
-    exterior_loaded: exteriorLoaded, shell_nested: shellNested, peek_on: peekOn,
-    preset: PRESETS[currentPreset]?.key || null, excluded_ids: [...EXCLUDED_IDS],
+    exterior_loaded: exteriorLoaded, shell_nested: shellNested, billiards_nested: billiardsNested,
+    mode: currentMode, preset: PRESETS[currentPreset]?.key || null, excluded_ids: [...EXCLUDED_IDS],
     errors: errors.slice(0, 12),
   };
 }
@@ -84,35 +91,6 @@ function maybeReady() {
 // We NEVER blind-probe URLs that would 404-log: manifest first, then relative-from-viewer,
 // then root-absolute fallback. fetch() 404s are silent (no console noise for headless gates).
 let MANIFEST = null;
-async function loadManifest() {
-  try {
-    const r = await fetch('./model_manifest.json', { cache: 'no-cache' });
-    if (r.ok) MANIFEST = await r.json();
-  } catch { /* offline / static host without manifest — graceful */ }
-}
-function rootBaseFromLocation() {
-  const i = location.pathname.indexOf('./');
-  return i >= 0 ? location.origin + location.pathname.slice(0, i) + '/' : '/';
-}
-async function resolveAsset(rootRelPath) {
-  const cands = [];
-  // 1) relative from scenes/viewer/ — works locally AND on any Pages subpath
-  cands.push(new URL('../../' + rootRelPath, import.meta.url).href);
-  // 2) manifest-derived (manifest entries are root-absolute like './models/...')
-  if (MANIFEST?.models) {
-    const hit = MANIFEST.models.find((m) => m.endsWith('/' + rootRelPath));
-    if (hit) cands.push(rootBaseFromLocation() + hit.slice(1));
-  }
-  // 3) root-absolute (dev server only)
-  cands.push('/' + rootRelPath);
-  for (const u of cands) {
-    try {
-      const r = await fetch(u, { cache: 'no-cache' });
-      if (r.ok) return { url: u, buf: await r.arrayBuffer() };
-    } catch { /* try next candidate */ }
-  }
-  return null;
-}
 
 // ---------------------------------------------------------------- textures (manifest-gated, graceful)
 const TEX = { pane: [], floor: null, tile: null };
@@ -421,73 +399,84 @@ function refreshExclusions() {
   if (added) applyBuildingFilters();
 }
 
-async function buildExterior(loader) {
-  const hit = await resolveAsset(EXTERIOR_REL);
-  if (!hit) {
+async function buildExterior() {
+  let gltf = null;
+  try { gltf = await loadGLB(EXTERIOR_REL, MANIFEST); } catch (e) { errors.push('exterior parse: ' + e); }
+  if (!gltf) {
     setStatus('⚠ exterior GLB still building (Job 301) —\nmap + filters active, model pending.', 'warn');
     return;
   }
+  const scene = gltf.scene;
+  scene.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; } });
+  layer.group.add(scene);
+  layer.exteriorScene = scene;
+  layer.xray = makeXRayController(scene);
+  // Floor 2 Billiards Room nested at real-world local coords (zero z-fighting,
+  // 4 Pearl + 2 East windows aligned) with sun-drenched finishes + warm glow.
   try {
-    const gltf = await loader.parseAsync(hit.buf, '');
-    const scene = gltf.scene;
-    scene.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; } });
-    layer.group.add(scene);
-    layer.exteriorScene = scene;
-    // roof nodes for the Peek Inside cutaway
-    layer.roofNodes = [];
-    scene.traverse((o) => { if (/roof/i.test(o.name || '')) layer.roofNodes.push(o); });
-    exteriorLoaded = true;
-    scene.updateWorldMatrix(true, true);
-    const bb = new THREE.Box3().setFromObject(scene);
-    window.__EXT_DEBUG__ = {
-      bbox_metres: { min: bb.min.toArray().map((v) => +v.toFixed(2)), max: bb.max.toArray().map((v) => +v.toFixed(2)) },
-      roof_nodes: (layer.roofNodes || []).map((n) => n.name),
-      draw_calls: layer.renderer?.info?.render?.calls ?? null,
-    };
-    if (!peekOn) setStatus('✓ 1899 exterior loaded — IOOF Boulder Lodge #9\n(1543 Pearl St · georeferenced to OSM way 242146685).', 'ok');
-    publishStats();
-  } catch (e) {
-    errors.push('exterior parse: ' + e);
-    setStatus('⚠ exterior GLB failed to parse — map only.', 'warn');
-  }
-}
-
-async function buildShell(loader) {
-  const hit = await resolveAsset(SHELL_REL);
-  if (!hit) { errors.push('shell.glb not found'); return; }
-  try {
-    const gltf = await loader.parseAsync(hit.buf, '');
-    const shell = gltf.scene;
-    shell.name = 'main_lodge_hall_3f';
-    // hide ceiling + fixtures so the cutaway looks straight into the hall
-    shell.traverse((o) => { if (/^(ceiling|fixture)/i.test(o.name || '')) o.visible = false; });
-    applyShellTextures(shell);
-    shell.position.set(...SHELL_POS);
-    shell.rotation.y = SHELL_ROT_Y;
-    shell.visible = false;                       // shown by Peek Inside / cutaway preset
-    // nest INSIDE the exterior GLB at exact real-world local coordinates
-    (layer.exteriorScene || layer.group).add(shell);
-    layer.shellGroup = shell;
-    shellNested = true;
-    publishStats();
-  } catch (e) {
-    errors.push('shell parse: ' + e);
-  }
-}
-
-function setPeek(on, fly) {
-  peekOn = !!on;
-  if (layer.roofNodes) for (const n of layer.roofNodes) n.visible = !peekOn;
-  if (layer.shellGroup) layer.shellGroup.visible = peekOn;
-  $peek?.classList.toggle('on', peekOn);
-  if ($peek) $peek.textContent = peekOn ? 'Peek Inside: ON (roof cut)' : 'Peek Inside (Roof Cutaway)';
-  if (exteriorLoaded) {
-    setStatus(peekOn
-      ? '✓ roof cut away — 3rd-floor Main Lodge Hall exposed\n(stained glass + hardwood + checkered tile).'
-      : '✓ 1899 exterior intact — IOOF Boulder Lodge #9.', 'ok');
-  }
+    const bGltf = await loadGLB(BILLIARDS_REL, MANIFEST);
+    if (bGltf) {
+      const b = bGltf.scene;
+      b.userData.nestedRoom = true;
+      b.position.set(...BILLIARDS_NEST.pos);
+      b.scale.set(...BILLIARDS_NEST.scale);
+      b.rotation.y = BILLIARDS_NEST.rotY;
+      scene.add(b);
+      layer.billiardsRoot = b;
+      layer.billiardsFin = await applyBilliardsFinishes(b, MANIFEST);
+      billiardsNested = true;
+    } else { errors.push('billiards_room.glb not found'); }
+  } catch (e) { errors.push('billiards parse: ' + e); }
+  exteriorLoaded = true;
+  scene.updateWorldMatrix(true, true);
+  const bb = new THREE.Box3().setFromObject(scene);
+  window.__EXT_DEBUG__ = {
+    bbox_metres: { min: bb.min.toArray().map((v) => +v.toFixed(2)), max: bb.max.toArray().map((v) => +v.toFixed(2)) },
+    draw_calls: layer.renderer?.info?.render?.calls ?? null,
+  };
+  setStatus('✓ 1899 exterior + F2 Billiards + F3 Grand Hall loaded\n(1543 Pearl St · georeferenced to OSM way 242146685).', 'ok');
   publishStats();
-  if (fly) applyPreset(PRESETS.findIndex((p) => p.key === 'cutaway'), true);
+}
+
+async function buildShell() {
+  let gltf = null;
+  try { gltf = await loadGLB(SHELL_REL, MANIFEST); } catch (e) { errors.push('shell parse: ' + e); }
+  if (!gltf) { errors.push('shell.glb not found'); return; }
+  const shell = gltf.scene;
+  shell.name = 'main_lodge_hall_3f';
+  shell.userData.nestedRoom = true;              // x-ray skips nested rooms
+  applyShellTextures(shell);
+  shell.position.set(...SHELL_POS);
+  shell.rotation.y = SHELL_ROT_Y;
+  shell.visible = false;                          // shown by cutaway modes
+  // nest INSIDE the exterior GLB at exact real-world local coordinates
+  (layer.exteriorScene || layer.group).add(shell);
+  layer.shellGroup = shell;
+  layer.shellCeil = makeShellCeilingToggle(shell);
+  shellNested = true;
+  publishStats();
+}
+
+// ---------------------------------------------------------------- 1-click floor cutaway modes
+const MODE_LABEL = {
+  full:   '✓ Full 1899 exterior intact — IOOF Boulder Lodge #9.',
+  floor3: '✓ Floor 3 cutaway — Grand Hall exposed under open sky.',
+  floor2: '✓ Floor 2 cutaway — sun-drenched Billiards Lounge exposed.',
+  xray:   '✓ X-Ray Dollhouse — both rooms stacked in ghost brick.',
+};
+function applyMode(m) {
+  currentMode = MODES.includes(m) ? m : 'full';
+  const ev = exteriorVis(currentMode);
+  const rv = roomsVis(currentMode);
+  setExteriorGroups(layer.exteriorScene, ev, true);
+  if (layer.shellGroup) layer.shellGroup.visible = rv.shell;
+  layer.shellCeil?.(rv.hideCeilings);
+  layer.billiardsFin?.setCeilingHidden(rv.hideCeilings);
+  layer.billiardsFin?.glow(rv.hideCeilings ? 0.9 : 0.7);
+  layer.xray?.set(rv.xray);
+  document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === currentMode));
+  if (exteriorLoaded) setStatus(MODE_LABEL[currentMode], 'ok');
+  publishStats();
 }
 
 function applyPreset(i, animate) {
@@ -495,7 +484,6 @@ function applyPreset(i, animate) {
   if (!p) return;
   currentPreset = i;
   document.querySelectorAll('[data-preset]').forEach((b) => b.classList.toggle('on', +b.dataset.preset === i));
-  if (p.peek) setPeek(true, false);
   map.flyTo({ center: p.center, zoom: p.zoom, pitch: p.pitch, bearing: p.bearing, duration: animate ? 1600 : 0, essential: true });
   publishStats();
 }
@@ -503,14 +491,16 @@ function applyPreset(i, animate) {
 document.querySelectorAll('[data-preset]').forEach((b) => {
   b.addEventListener('click', () => applyPreset(+b.dataset.preset, true));
 });
-$peek?.addEventListener('click', () => setPeek(!peekOn, false));
+document.querySelectorAll('[data-mode]').forEach((b) => {
+  b.addEventListener('click', () => applyMode(b.dataset.mode));
+});
 
 // ---------------------------------------------------------------- boot sequence
 (async function boot() {
-  await loadManifest();
+  MANIFEST = await loadManifestShared();
   await loadTextures();
 
-  const loader = new GLTFLoader();
+  const q0 = new URLSearchParams(location.search);
   const footprint = await loadFootprint();
   const ring = expandFootprint(footprint);           // [lat, lon] pairs
   // GeoJSON rings are [lon, lat] — swap or 'within' mis-evaluates!
@@ -530,19 +520,16 @@ $peek?.addEventListener('click', () => setPeek(!peekOn, false));
     map.on('idle', refreshExclusions);         // re-probe as late tiles arrive
 
     // models settle asynchronously; ready-gate waits for them (graceful if absent)
-    await Promise.all([buildExterior(loader), buildShell(loader)]);
+    await Promise.all([buildExterior(), buildShell()]);
     modelsSettled = true;
+    applyMode(q0.get('mode') || (q0.get('peek') === '1' ? 'floor3' : 'full'));
 
-    // deterministic URL params for headless testing: ?view=corner|facade|side|aerial|cutaway&peek=1
-    const q = new URLSearchParams(location.search);
-    const view = q.get('view');
-    const wantPeek = q.get('peek') === '1';
-    if (wantPeek) setPeek(true, false);
+    // deterministic URL params for headless testing:
+    // ?mode=full|floor3|floor2|xray & ?view=corner|facade|side|hall|billiards|dollhouse|aerial
+    const view = q0.get('view');
     if (view) {
-      const i = PRESETS.findIndex((p) => p.key === view);
+      const i = PRESETS.findIndex((p) => p.key === (VIEW_ALIAS[view] || view));
       if (i >= 0) applyPreset(i, false);          // instant jump → deterministic captures
-    } else if (wantPeek) {
-      applyPreset(PRESETS.findIndex((p) => p.key === 'cutaway'), false);
     }
     maybeReady();
   });

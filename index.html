@@ -65,23 +65,90 @@
     padding: 6px 10px; display: none; gap: 6px; align-items: center; z-index: 5; }
   #selbar .nm { color: #ffd98a; font-size: 12px; margin-right: 4px; }
   #selbar .ro { color: #8b93a1; font-size: 11px; margin: 0 6px; }
-  /* Wave 3 seamless top mode-switcher (shared with map.html) */
-  #modeswitch { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 6;
+  /* Wave 3 seamless top mode-switcher centered over 3D viewport (clear of 250px left panel) */
+  #modeswitch { position: fixed; top: 10px; left: calc(50% + 128px); transform: translateX(-50%); z-index: 6;
     display: flex; gap: 2px; background: rgba(16,18,22,.92); border: 1px solid #2a2f38; border-radius: 999px;
     padding: 3px; backdrop-filter: blur(6px); }
   #modeswitch a { color: #8b93a1; text-decoration: none; font-size: 11px; letter-spacing: .04em;
     padding: 5px 13px; border-radius: 999px; white-space: nowrap; }
   #modeswitch a:hover { color: #dfe4ea; }
   #modeswitch a.on { background: #27436b; color: #fff; }
+  #modeswitch .tsep { width: 1px; background: #2a2f38; margin: 3px 4px; }
+  #modeswitch button.tourbtn { background: #1e3a5f; color: #e8f3ff; border: 1px solid #3c6ea8;
+    border-radius: 999px; font-size: 11px; letter-spacing: .03em; padding: 4px 12px; cursor: pointer;
+    white-space: nowrap; }
+  #modeswitch button.tourbtn:hover { background: #275084; }
+  #modeswitch button.tourbtn.live { background: #1b6b46; border-color: #2fb878; color: #ecfff5; }
+  #modeswitch button.tourbtn.ghost { background: #1a1f28; border-color: #2f3746; color: #b8c2d1; padding: 4px 9px; }
+  /* Guided Camera Tour floating bottom caption pill */
+  #tourbar { position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%); z-index: 6;
+    display: none; align-items: center; gap: 12px; max-width: min(760px, calc(100vw - 320px));
+    background: rgba(14,17,23,.92); border: 1px solid #355070; border-radius: 12px;
+    padding: 9px 14px 12px; backdrop-filter: blur(8px); box-shadow: 0 10px 28px rgba(0,0,0,.45);
+    overflow: hidden; }
+  #tourbar.show { display: flex; }
+  #tourbar .step { background: #223b5e; color: #9ad1ff; border: 1px solid #3b6396;
+    border-radius: 999px; font-size: 10px; font-weight: 700; padding: 3px 8px; white-space: nowrap; }
+  #tourbar .copy { min-width: 0; flex: 1; }
+  #tourbar .ttl { color: #f4f7fb; font-size: 13px; font-weight: 600; line-height: 1.25; }
+  #tourbar .sub { color: #9fb0c4; font-size: 11px; line-height: 1.3; margin-top: 2px; }
+  #tourbar .acts { display: flex; gap: 6px; flex-shrink: 0; }
+  #tourbar .acts button { font-size: 11px; padding: 5px 10px; border-radius: 7px; }
+  #tourbar .acts .take { background: #2b3545; border-color: #4a5a73; color: #f1f5f9; }
+  #tourbar .prog { position: absolute; left: 0; bottom: 0; height: 3px; width: 0%;
+    background: linear-gradient(90deg, #38bdf8, #34d399); transition: width 80ms linear; }
+  /* Right-click "Pick Asset from Staging Yard" context menu & pinned target banner */
+  #ctxmenu { position: fixed; display: none; z-index: 20; min-width: 240px;
+    background: rgba(14,17,24,.95); border: 1px solid #3c5c82; border-radius: 10px;
+    padding: 5px; backdrop-filter: blur(10px); box-shadow: 0 12px 32px rgba(0,0,0,.55); }
+  #ctxmenu.show { display: block; }
+  #ctxmenu button { width: 100%; text-align: left; background: transparent; border: 0;
+    color: #e9f2ff; padding: 8px 11px; border-radius: 7px; font-size: 12px; cursor: pointer; display: block; }
+  #ctxmenu button:hover { background: #234268; color: #fff; }
+  #ctxmenu button.muted { color: #94a3b8; font-size: 11px; border-top: 1px solid #242b38; margin-top: 3px; padding-top: 7px; }
+  #pinbar { position: fixed; top: 54px; left: 50%; transform: translateX(-50%); z-index: 12;
+    display: none; align-items: center; gap: 10px; background: rgba(12,34,44,.94);
+    border: 1px solid #22d3ee; border-radius: 999px; padding: 7px 14px; color: #cffafe;
+    font-size: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.45); backdrop-filter: blur(8px); }
+  #pinbar.show { display: flex; }
+  #pinbar button { background: #1e293b; border: 1px solid #475569; color: #f1f5f9;
+    border-radius: 999px; padding: 3px 10px; font-size: 11px; cursor: pointer; }
+  #pinbar button:hover { background: #334155; }
+  /* Subtle non-intrusive bottom-center ghost-fly HUD hint */
+  #flyhint { position: fixed; bottom: 6px; left: 50%; transform: translateX(-50%); z-index: 4;
+    color: #8b93a1; background: rgba(16,18,22,.72); border: 1px solid #2a2f38; border-radius: 999px;
+    padding: 3px 12px; font-size: 10px; letter-spacing: .03em; pointer-events: none; white-space: nowrap; }
 </style>
 </head>
 <body>
 <div id="app"></div>
 <nav id="modeswitch">
-  <a href="./map.html">Map View · 1543 Pearl St</a>
-  <a href="./index.html" class="on">Grand Hall Designer</a>
-  <a href="./billiards.html">Billiards Lounge (2nd Fl)</a>
+  <a href="./index.html" class="on">1543 Pearl St · Unified Building &amp; Designer</a>
+  <a href="./billiards.html">Billiards Lounge · 2nd Fl</a>
+  <span class="tsep" aria-hidden="true"></span>
+  <button id="tour-toggle" class="tourbtn" title="Play or pause the 5-stop guided building tour">▶ Guided Tour</button>
+  <button id="tour-restart" class="tourbtn ghost" title="Restart guided tour from Stop 1">↻ Restart</button>
 </nav>
+<div id="tourbar" role="status" aria-live="polite">
+  <span class="step" id="tour-step">1 / 5</span>
+  <div class="copy">
+    <div class="ttl" id="tour-title">1899 Odd Fellows Building · 1543 Pearl St</div>
+    <div class="sub" id="tour-sub"></div>
+  </div>
+  <div class="acts">
+    <button id="tour-next">Next →</button>
+    <button id="tour-stop" class="take">Take Control</button>
+  </div>
+  <div class="prog" id="tour-prog"></div>
+</div>
+<div id="ctxmenu" role="menu">
+  <button id="ctx-pick">📍 Pick Asset from Staging Yard →</button>
+  <button id="ctx-cancel" class="muted">Cancel</button>
+</div>
+<div id="pinbar" role="status">
+  <span>📍 Placement Target Pinned — Click any asset in the Staging Yard to place it at your pin (Esc to cancel)</span>
+  <button id="pin-cancel">Cancel</button>
+</div>
 <div class="panel" id="panel">
   <h1>ODD FELLOWS · EVENT ROOM DESIGNER</h1>
   <div class="row"><label class="t">CAMERA PRESETS</label>
@@ -90,6 +157,32 @@
     <button data-preset="2">Stage Diagonal</button>
     <button data-preset="3">Rear Reverse</button>
     <button data-preset="4">Top-Down Plan</button>
+  </div>
+  <div class="row"><label class="t">BUILDING MODES · 1-CLICK CUTAWAY</label>
+    <button data-mode="full">Full Building · 1899 Exterior</button>
+    <button data-mode="floor3" class="on">Floor 3 · Grand Hall + Sky Lounge</button>
+    <button data-mode="floor2">Floor 2 · Billiards</button>
+    <button data-mode="xray">X-Ray Dollhouse</button>
+  </div>
+  <div class="row"><label class="t">BUILDING VIEWS</label>
+    <button data-preset="5">Pearl St Facade</button>
+    <button data-preset="6">Pearl &amp; 16th Corner</button>
+    <button data-preset="7">Floor 2 Billiards</button>
+    <button data-preset="8">Billiards Photo Angle</button>
+    <button data-preset="9">Dollhouse Iso</button>
+    <button data-preset="10">16th St Facade</button>
+    <button data-preset="11">North Alley</button>
+    <button data-preset="12">16th St Stained Glass</button>
+    <button data-preset="13">NE Corner &amp; Alley Tower</button>
+    <button data-preset="14">Sky Lounge Interior</button>
+    <button data-preset="15">Pearl St Storefront</button>
+    <button data-preset="16">Pediment &amp; IO 1899 OF</button>
+  </div>
+  <div class="row"><label class="t">GHOST FLY NAVIGATION</label>
+    <button id="tg-ghostfly" class="on">Ghost Fly: ON</button>
+    <button data-flyspeed="3">Slow 3 m/s</button>
+    <button data-flyspeed="7" class="on">Normal 7 m/s</button>
+    <button data-flyspeed="15">Fast 15 m/s</button>
   </div>
   <div class="row"><label class="t">LAYOUT PRESET</label>
     <select id="layout-select" style="width:100%;background:#1c2129;color:#dfe4ea;border:1px solid #333a45;border-radius:5px;padding:4px;font:11px ui-monospace,Menlo,monospace">
@@ -164,6 +257,7 @@
   <div id="status">booting…</div>
 </div>
 <div id="banner"></div>
+<div id="flyhint">WASD/Arrows Fly · Space/C Up/Down · Scroll glides through walls · Drag to look</div>
 <div class="card" id="g5badge">G5 ADA/EGRESS: …</div>
 <div class="card" id="capcard">
   <div>Seated <b id="cap-seated">0</b> · Standing <b id="cap-standing">0</b></div>

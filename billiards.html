@@ -39,10 +39,21 @@
     padding: 5px 12px; border-radius: 999px; white-space: nowrap; }
   #modeswitch a:hover { color: #dfe4ea; }
   #modeswitch a.on { background: #27436b; color: #fff; }
-  .panel { position: fixed; top: 52px; left: 10px; width: 280px; max-height: calc(100% - 70px);
-    overflow-y: auto; background: rgba(16,18,22,.9); border: 1px solid #2a2f38; border-radius: 8px;
-    padding: 10px 12px; backdrop-filter: blur(6px); z-index: 5; }
-  .panel h1 { font-size: 12px; margin: 0 0 8px; letter-spacing: .06em; color: #9fd0ff; }
+  /* Subtle non-intrusive bottom-center ghost-fly HUD hint */
+  #flyhint { position: fixed; bottom: 6px; left: 50%; transform: translateX(-50%); z-index: 4;
+    color: #8b93a1; background: rgba(16,18,22,.72); border: 1px solid #2a2f38; border-radius: 999px;
+    padding: 3px 12px; font-size: 10px; letter-spacing: .03em; pointer-events: none; white-space: nowrap; }
+  /* Compact non-obstructive HUD: narrow bottom-left dock (never covers the west
+     wall / borrowed-light window / Champs plaque / ball cabinets on load).
+     Collapses to a slim pill with one click. */
+  .panel { position: fixed; bottom: 10px; left: 10px; width: 252px; max-height: 44vh;
+    overflow-y: auto; background: rgba(16,18,22,.88); border: 1px solid #2a2f38; border-radius: 8px;
+    padding: 8px 10px; backdrop-filter: blur(6px); z-index: 5; }
+  .panel.collapsed { max-height: none; overflow: visible; width: auto; }
+  .panel.collapsed .pbody { display: none; }
+  .panel h1 { font-size: 11px; margin: 0 0 6px; letter-spacing: .06em; color: #9fd0ff;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  #hud-toggle { padding: 1px 7px; font-size: 10px; }
   .addr { color: #8b93a1; font-size: 11px; margin-bottom: 6px; }
   .row { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
   .row label.t { width: 100%; color: #8b93a1; font-size: 11px; letter-spacing: .05em; }
@@ -60,13 +71,14 @@
 </head>
 <body>
 <div id="app"></div>
+<div id="flyhint">WASD/Arrows Fly · Space/C Up/Down · Scroll glides through walls · Drag to look</div>
 <nav id="modeswitch">
-  <a href="./map.html">Map View · 1543 Pearl St</a>
-  <a href="./index.html">Grand Hall Designer</a>
-  <a href="./billiards.html" class="on">Billiards Lounge (2nd Fl)</a>
+  <a href="./index.html">1543 Pearl St · Unified Building &amp; Designer</a>
+  <a href="./billiards.html" class="on">Billiards Lounge · 2nd Fl</a>
 </nav>
 <div class="panel" id="panel">
-  <h1>BILLIARDS LOUNGE · 2ND FLOOR</h1>
+  <h1>BILLIARDS LOUNGE · 2ND FLOOR <button id="hud-toggle" title="Collapse/expand HUD">▾</button></h1>
+  <div class="pbody">
   <div class="addr">IOOF Boulder Lodge #9 · 1543 Pearl St · 3× 9-ft tables</div>
   <div class="row"><label class="t">CAMERA PRESETS</label>
     <button data-preset="0" class="on">West Photo Angle</button>
@@ -77,6 +89,10 @@
   </div>
   <div class="row"><label class="t">TOGGLES</label>
     <button id="tg-ceiling" class="on">Hide Ceiling</button>
+    <button id="tg-ghostfly" class="on">Ghost Fly: ON</button>
+    <button data-flyspeed="3">Slow</button>
+    <button data-flyspeed="7" class="on">Normal</button>
+    <button data-flyspeed="15">Fast</button>
     <button id="tg-grid">Floor Grid</button>
     <button id="tg-wire">Wireframe</button>
     <button id="tg-parts">Part List</button>
@@ -88,7 +104,15 @@
   </div>
   <div id="parts"></div>
   <div id="status">booting lounge…</div>
+  </div>
 </div>
+<script>
+  document.getElementById('hud-toggle').addEventListener('click', () => {
+    const p = document.getElementById('panel');
+    p.classList.toggle('collapsed');
+    document.getElementById('hud-toggle').textContent = p.classList.contains('collapsed') ? '▸' : '▾';
+  });
+</script>
 <script type="module" src="./billiards.js"></script>
 </body>
 </html>

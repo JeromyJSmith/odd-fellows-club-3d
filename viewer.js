@@ -6,6 +6,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import {
+  MODES, EXTERIOR_REL, BILLIARDS_REL, BILLIARDS_NEST, SKY_LOUNGE_REL, SKY_LOUNGE_NEST, UNIFIED_INVERSE,
+  exteriorVis, roomsVis, setExteriorGroups, makeXRayController, makeShellCeilingToggle,
+  applyBilliardsFinishes, applySkyLoungeFinishes, attachGhostFly, createGuidedTour, loadGLB, loadTex as loadTexShared, texURL,
+} from './building_shared.js';
 
 const $ = (s) => document.querySelector(s);
 const statusEl = $('#status');
@@ -44,6 +49,7 @@ camera.position.set(13, 11, 21);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
+controls.maxPolarAngle = Math.PI;          // smooth full 360° exterior inspection
 controls.target.set(0, 1.0, 4.2);
 
 // ---------------------------------------------------------------- light rig
@@ -70,6 +76,17 @@ const projSpot = new THREE.SpotLight(0xdfe8ff, 0, 40, 0.95, 0.6, 1.2);
 projSpot.position.set(0, 3.2, 0);
 projSpot.target.position.set(7.93, 2.6, 0);
 scene.add(projSpot, projSpot.target);
+
+// ---- Photorealistic Colorado daylight rig (full / floor2 / xray building views only)
+const extSun = new THREE.DirectionalLight(0xffd9a6, 0);            // warm SW afternoon sun on the Pearl St brick
+extSun.position.set(34, 26, 24);
+extSun.target.position.set(8, -2, 2);
+const skyFill = new THREE.HemisphereLight(0xd8e8fa, 0xa89a84, 0);  // cool sky dome
+const sidewalkBounce = new THREE.DirectionalLight(0xf0e2c8, 0);    // warm sidewalk bounce fill
+sidewalkBounce.position.set(14, 3, 20);
+sidewalkBounce.target.position.set(8, 0, 2);
+scene.add(extSun, extSun.target, skyFill, sidewalkBounce, sidewalkBounce.target);
+renderer.toneMappingExposure = 1.12;
 
 const MOODS = [
   { name: 'Daylight Stained-Glass', bg: 0xcfd8e3, hemi: 0.9, dir: 1.6, pend: 0, spot: 0, proj: 0 },
@@ -143,12 +160,29 @@ const PRESETS = [
   { name: 'Stage Diagonal', key: 'stage_diagonal', pos: [6.8, 2.2, 3.6], tgt: [-6.5, 1.6, -0.5], ceil: false },
   { name: 'Rear Reverse', key: 'rear_reverse', pos: [-6.8, 2.0, 0.6], tgt: [7.9, 2.2, 0], ceil: false },
   { name: 'Top-Down Floorplan', key: 'top_down', pos: [0, 46.5, 10.0], tgt: [0, 0, 10.0], ceil: true },     // reframed for 4-row mat
+  // ---- Wave 4 hero cameras for the unified 1899 building (+3.75 m Y shift: UNIFIED_INVERSE.pos.y=-4.30)
+  { name: 'Pearl St Facade', key: 'pearl_front', pos: [41.0, 2.5, 2.42], tgt: [22.0, 2.9, 2.42], ceil: null },
+  { name: 'Pearl & 16th Corner', key: 'se_corner', pos: [36.5, 6.2, -20.08], tgt: [9.0, 2.5, 2.42], ceil: null },
+  { name: 'Floor 2 Billiards', key: 'billiards', pos: [29.0, 7.9, -19.58], tgt: [18.3, 1.3, 2.42], ceil: null },
+  { name: 'Billiards Photo Angle', key: 'billiards_photo', pos: [17.0, 1.75, 8.42], tgt: [18.9, 1.15, -2.08], ceil: null },
+  { name: 'Dollhouse Iso', key: 'dollhouse', pos: [35.0, 14.2, -24.58], tgt: [9.0, 2.5, 1.92], ceil: null },
+  { name: '16th St Full Facade', key: 'east_16th', pos: [7.0, 2.9, -34.58], tgt: [7.0, 2.3, -5.28], ceil: null },
+  { name: 'North Alley', key: 'north_alley', pos: [-26.0, 0.15, 0.02], tgt: [-8.2, -0.55, 0.02], ceil: null },
+  { name: '16th St Stained Glass', key: 'east_north_sg', pos: [0.5, 2.5, -26.08], tgt: [0.5, 2.3, -5.28], ceil: null },
+  { name: 'NE Corner & Alley Tower', key: 'ne_alley', pos: [-25.0, 2.5, -18.08], tgt: [-7.0, 2.2, 2.92], ceil: null },
+  { name: 'Sky Lounge Interior', key: 'sky_lounge_photo', pos: [13.4, 5.5, 0.0], tgt: [20.2, 5.2, 8.9], ceil: null },
+  { name: 'Pearl St Storefront', key: 'pearl_storefront', pos: [32.4, -2.45, 5.42], tgt: [21.0, -2.55, 2.42], ceil: null },
+  { name: 'Pediment & IO 1899 OF', key: 'pediment_closeup', pos: [29.6, 9.4, 3.82], tgt: [22.4, 10.32, 2.42], ceil: null },
 ];
 function applyPreset(i) {
   const p = PRESETS[i];
+  if (!p) return;
+  camKey = p.key;
+  if (Math.abs(camera.fov - 50) > 0.05) { camera.fov = 50; camera.updateProjectionMatrix(); }
   camera.position.set(...p.pos);
   controls.target.set(...p.tgt);
-  setCeiling(p.ceil);
+  if (typeof p.ceil === 'boolean') setCeiling(p.ceil);
+  updateCeilingPolicy();
   document.querySelectorAll('[data-preset]').forEach((b) => b.classList.toggle('on', +b.dataset.preset === i));
 }
 
@@ -156,7 +190,7 @@ function applyPreset(i) {
 const TEX = { pane: [], banner: null, floor: null, tile: null };
 async function manifest() {
   try {
-    const r = await fetch('./model_manifest.json');
+    const r = await fetch(new URL('./model_manifest.json', import.meta.url), { cache: 'no-cache' });
     if (!r.ok) return { models: [], textures: [] };
     return await r.json();
   } catch { return { models: [], textures: [] }; }
@@ -184,7 +218,8 @@ async function loadTextures() {
 // flipY=true textures: v=0 bottom, v=1 top → v maps minY→maxY directly.
 // NOTE: BufferAttribute has no getComponent(); use per-axis accessors.
 const AX_GET = [(i, p) => p.getX(i), (i, p) => p.getY(i), (i, p) => p.getZ(i)];
-function planarUVBox(geometry, axisU, axisV) {
+function planarUVBox(geometry, axisU, axisV, mesh = null) {
+  if (mesh && geometry.index) geometry = mesh.geometry = geometry.toNonIndexed();
   geometry.computeBoundingBox();
   const bb = geometry.boundingBox;
   const pos = geometry.attributes.position;
@@ -201,6 +236,64 @@ function planarUVBox(geometry, axisU, axisV) {
   geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
 }
 
+// Crisp box/triplanar metric UVs driven by PER-TRIANGLE face normals (dominant |nx| ->
+// (z,y)/tile; dominant |ny| -> (x,z)/tile; dominant |nz| -> (x,y)/tile) so brick & stone
+// courses stay crisp and horizontal on ALL 4 facades & parapet. NOTE: BufferAttribute has
+// NO getComponent — use getX/getY/getZ only.
+function boxProjectUV(mesh, tileU, tileV = tileU) {
+  let g = mesh.geometry;
+  if (!g?.attributes?.position) return;
+  if (g.index) g = mesh.geometry = g.toNonIndexed();   // ALWAYS de-index first: per-triangle UVs, no shared-vertex stretch
+  g.computeVertexNormals();
+  const pos = g.attributes.position;
+  const uv = new Float32Array(pos.count * 2);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const ab = new THREE.Vector3(), ac = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let t = 0; t + 2 < pos.count; t += 3) {
+    a.fromBufferAttribute(pos, t); b.fromBufferAttribute(pos, t + 1); c.fromBufferAttribute(pos, t + 2);
+    ab.subVectors(b, a); ac.subVectors(c, a); n.crossVectors(ab, ac);
+    const nx = Math.abs(n.x), ny = Math.abs(n.y), nz = Math.abs(n.z);
+    for (let k = t; k < t + 3; k++) {
+      let u, v;
+      if (nx >= ny && nx >= nz)      { u = pos.getZ(k) / tileU; v = pos.getY(k) / tileV; }
+      else if (ny >= nz)             { u = pos.getX(k) / tileU; v = pos.getZ(k) / tileV; }
+      else                           { u = pos.getX(k) / tileU; v = pos.getY(k) / tileV; }
+      uv[k * 2] = u; uv[k * 2 + 1] = v;
+    }
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
+// Explicit-axis planar UVs (de-indexed first) across the geometry bbox.
+function planarUVAxis(mesh, uAxis, vAxis) {
+  let g = mesh.geometry;
+  if (!g?.attributes?.position) return;
+  if (g.index) g = mesh.geometry = g.toNonIndexed();
+  g.computeBoundingBox();
+  const bb = g.boundingBox, pos = g.attributes.position;
+  const mins = [bb.min.x, bb.min.y, bb.min.z];
+  const ext = [bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z];
+  const su = ext[uAxis] || 1, sv = ext[vAxis] || 1;
+  const gu = AX_GET[uAxis], gv = AX_GET[vAxis];
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    uv[i * 2] = (gu(i, pos) - mins[uAxis]) / su;
+    uv[i * 2 + 1] = (gv(i, pos) - mins[vAxis]) / sv;
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
+// 0..1 planar UVs across the mesh's thinnest axis pair (fascia / plaque / blade sign faces).
+function autoPlanarUV(mesh) {
+  const g0 = mesh.geometry;
+  if (!g0?.attributes?.position) return;
+  g0.computeBoundingBox();
+  const e = g0.boundingBox;
+  const ext = [e.max.x - e.min.x, e.max.y - e.min.y, e.max.z - e.min.z];
+  const nAxis = ext.indexOf(Math.min(...ext));                 // thinnest axis = face normal
+  const [uA, vA] = [0, 1, 2].filter((a) => a !== nAxis);
+  planarUVAxis(mesh, uA, vA);
+}
 // Fresh-white PBR material so WebGPU compiles the UV shader cleanly and never
 // multiplies real artwork by Sculta tint colors.
 function texturedMat(tex, opts = {}) {
@@ -240,7 +333,7 @@ function applyShellTextures() {
   modelRoot.traverse((o) => {
     const mPane = /^window_pane_glass_(\d+)/i.exec(o.name || '');
     if (!o.isMesh || !mPane) return;          // stage windows keep frosted clear glass
-    planarUVBox(o.geometry, 0, 1);           // u ← X, v ← Y (arch plane faces ±Z)
+    planarUVBox(o.geometry, 0, 1, o);         // u ← X, v ← Y (arch plane faces ±Z)
     const tex = TEX.pane[(+mPane[1] - 1 + TEX.pane.length) % Math.max(TEX.pane.length, 1)] || null;
     if (tex) {
       o.material = texturedMat(tex, {
@@ -261,6 +354,7 @@ function applyShellTextures() {
     bm.side = THREE.DoubleSide;
     bp.position.set(0, 2.15, -4.69);
     bp.name = 'lodge_banner_plane';
+    bannerPlane = bp;
     scene.add(bp);
   }
   // 3) hardwood floor: world XZ UVs @ 2.0 m repeat; checkered step-ups @ 0.61 m
@@ -276,6 +370,464 @@ function applyShellTextures() {
   });
   applyMood(currentMood);
 }
+
+// ================================================================ Wave 4 · Unified 1899 Building
+// Photorealistic standalone WebGPU build: odd_fellows_exterior.glb at identity + billiards_room.glb
+// nested TRUE 1:1 @ [0,4.25,11.355] + grounded Pearl St & 16th St sidewalk context, mounted with
+// the EXACT inverse of SHELL_POS=[2.42,8.05,-7.00] / SHELL_ROT_Y=-π/2 so shell.glb stays at
+// identity [0,0,0] and ALL layout presets / drag-rotate-resize / Gate G5 remain 100% intact.
+const BUILDING_STATS = { exterior_loaded: false, shell_nested: false, billiards_nested: false, sky_lounge_nested: false, mode: 'floor3', errors: [] };
+window.__VIEWER_BUILDING__ = BUILDING_STATS;
+let unifiedBuildingGroup = null, exteriorRoot = null, billiardsRoot = null, skyLoungeRoot = null;
+let billiardsApi = null, skyLoungeApi = null, xrayCtlExt = null;
+let currentMode = 'floor3', daylightOn = false, camKey = null;
+let bannerPlane = null;
+// Lodge banner shows in every mode where Grand Hall shell is visible; G5 floor arcs stay Floor-3 only.
+function syncOverlayVisibility() {
+  if (bannerPlane) bannerPlane.visible = currentMode !== 'floor2';
+  for (const z of zoneMeshes) z.mesh.visible = adaOn && currentMode === 'floor3';
+}
+
+function applyDaylight(on) {
+  daylightOn = on;
+  renderer.toneMapping = on ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  extSun.intensity = on ? 3.1 : 0;
+  skyFill.intensity = on ? 0.95 : 0;
+  sidewalkBounce.intensity = on ? 0.7 : 0;
+  // crisp Colorado daylight sky (NEVER a floating backdrop plane — horizon is real geometry)
+  scene.background = new THREE.Color(on ? 0xd8e9fb : MOODS[currentMood].bg);
+}
+
+function updateCeilingPolicy() {
+  const rv = roomsVis(currentMode);
+  if (modelRoot) makeShellCeilingToggle(modelRoot)(rv.hideCeilings);
+  if (billiardsApi) {
+    const showBilliardsCeiling = currentMode === 'floor2' && camKey === 'billiards_photo';
+    billiardsApi.setCeilingHidden(rv.hideCeilings && !showBilliardsCeiling);
+  }
+  if (skyLoungeApi) {
+    skyLoungeApi.setCeilingHidden(rv.hideCeilings);
+  }
+}
+
+// Grounded street context ONLY (sidewalk level) — permanent no-floating-billboards rule.
+function makeGroundCanvas(kind) {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 512;
+  const g = cv.getContext('2d');
+  if (kind === 'concrete') {
+    g.fillStyle = '#b7b1a4'; g.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 2600; i++) {
+      g.fillStyle = Math.random() < 0.5 ? 'rgba(120,114,102,.18)' : 'rgba(214,209,197,.16)';
+      g.beginPath(); g.arc(Math.random() * 512, Math.random() * 512, Math.random() * 2.2 + 0.4, 0, 7); g.fill();
+    }
+    g.strokeStyle = 'rgba(90,86,78,.55)'; g.lineWidth = 3;               // expansion joints
+    for (const p of [0, 128, 256, 384, 512]) {
+      g.beginPath(); g.moveTo(p, 0); g.lineTo(p, 512); g.stroke();
+      g.beginPath(); g.moveTo(0, p); g.lineTo(512, p); g.stroke();
+    }
+  } else {
+    g.fillStyle = '#3c4046'; g.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 3200; i++) {
+      g.fillStyle = Math.random() < 0.5 ? 'rgba(28,30,34,.35)' : 'rgba(96,100,108,.22)';
+      g.beginPath(); g.arc(Math.random() * 512, Math.random() * 512, Math.random() * 1.8 + 0.3, 0, 7); g.fill();
+    }
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+function buildSidewalkContext() {
+  const grp = new THREE.Group();
+  grp.name = 'pearl_16th_street_context';
+  const concrete = makeGroundCanvas('concrete');
+  const asphalt = makeGroundCanvas('asphalt');
+  const mk = (x0, x1, z0, z1, tex, tileM) => {
+    const tt = tex.clone();
+    tt.repeat.set((x1 - x0) / tileM, (z1 - z0) / tileM);
+    tt.needsUpdate = true;
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(x1 - x0, z1 - z0),
+      new THREE.MeshStandardMaterial({ map: tt, roughness: 0.96, metalness: 0 }));
+    m.rotation.x = -Math.PI / 2;                                          // horizontal ONLY
+    m.position.set((x0 + x1) / 2, -0.02, (z0 + z1) / 2);                  // grounded at sidewalk level
+    grp.add(m);
+  };
+  // warm concrete sidewalk apron wrapping the 1899 footprint (extended north over the
+  // NW Rear Brick Elevator Tower @ Z=-22.4 & NE Annex @ Z=-18.6)
+  mk(-12.6, 10.5, -26, 17.8, concrete, 6);
+  // subtle dark asphalt: Pearl St South band (Z > 17.8) + 16th St East band (X > 10.5)
+  mk(-26, 26, 17.8, 30, asphalt, 7);
+  mk(10.5, 26, -26, 17.8, asphalt, 7);
+  return grp;
+}
+
+// Photorealistic exterior PBR pass — NO flat solid massing. All 13 texture families from
+// ./textures/ (subpath-safe relative URLs) with metric box-projected UVs.
+async function applyExteriorPBR(root) {
+  const cache = {};
+  const need = async (name) => (cache[name] !== undefined ? cache[name] : (cache[name] = await loadTexShared(texURL(name))));
+  const srgb = async (name) => { const t = await need(name); if (t) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const each = (re, fn) => root.traverse((o) => { if (o.isMesh && re.test(o.name || '')) fn(o); });
+  const std = (o) => new THREE.MeshStandardMaterial(o);
+
+  const rep = (t) => { if (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.needsUpdate = true; } return t; };
+  const brickA = rep(await srgb('ext_brick_albedo.png')), brickB = rep(await need('ext_brick_bump.png'));
+  const sandA = rep(await srgb('ext_sandstone_albedo.png')), sandB = rep(await need('ext_sandstone_bump.png'));
+  const pilA = rep(await srgb('ext_stone_pilaster.png')), pilB = rep(await need('ext_stone_pilaster_bump.png'));
+  const corA = rep(await srgb('ext_cornice_frieze.png')), corB = rep(await need('ext_cornice_bump.png'));
+  const fasA = rep(await srgb('ext_storefront_fascia.png')), fasB = rep(await need('ext_storefront_fascia_bump.png'));
+  const glzA = rep(await srgb('ext_storefront_glass.png'));
+  const plqA = await srgb('ext_pediment_plaque.png'), plqB = await need('ext_pediment_plaque_bump.png');
+  const crstA = await srgb('ext_pediment_crest.png'), crstB = await need('ext_pediment_crest_bump.png');
+  for (const t of [plqA, plqB, crstA, crstB]) { if (t) { t.anisotropy = 8; t.needsUpdate = true; } }
+  const bladeA = rep(await srgb('ext_blade_sign.png'));
+  const hipA = rep(await srgb('ext_roof_hip.png')), memA = rep(await srgb('ext_roof_membrane.png'));
+
+  // brick walls + parapet pediment + dentils + piers/chimney/annex/tower/oculus frames: authentic 20cm x 6.7cm 1899 pressed red brick
+  each(/^(wall_brick_|brick_parapet_pediment$|pediment_dentil_|brick_divider_pier$|chimney_north$|annex_ne_brick$|rear_tower_f[123]$|oculus_frame_)/, (o) => {
+    boxProjectUV(o, 2.4);
+    o.material = std({ map: brickA, bumpMap: brickB, bumpScale: 0.032, roughness: 0.85, metalness: 0.02 });
+  });
+  // dusty rose-red Lyons sandstone: voussoirs / keys / water tables / bands / inlaid plaque frame / finials
+  each(/^(f3_arch_voussoir_|ea_arch_voussoir_|sg_voussoir_|oculus_key_|water_table_east_|belt_course_east_|sill_band_|lintel_band_|iof_plaque_frame$|pediment_finial_)/, (o) => {
+    boxProjectUV(o, 1.2);
+    o.material = std({ map: sandA, bumpMap: sandB, bumpScale: 0.045, roughness: 0.86, metalness: 0.02 });
+  });
+  // Carved Baroque terracotta scrolled pediment crest rectified directly from ext_04.jpg + high-relief bump
+  each(/^pediment_baroque_crest$/, (o) => {
+    let g = o.geometry;
+    if (g.index) g = o.geometry = g.toNonIndexed();
+    const pos = g.attributes.position;
+    const uv = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) {
+      uv[i * 2] = THREE.MathUtils.clamp((pos.getX(i) + 2.40) / 4.80, 0, 1);
+      uv[i * 2 + 1] = THREE.MathUtils.clamp((pos.getY(i) - 14.88) / 0.77, 0, 1);
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    o.material = std({ map: crstA, bumpMap: crstB, bumpScale: 0.06, roughness: 0.82, metalness: 0.02 });
+  });
+  // rusticated stone piers, pilasters & recessed storefront stone bulkhead curbs
+  each(/^(stone_pilaster_|stone_pier_|storefront_curb_|se_bay_curb$)/, (o) => {
+    boxProjectUV(o, 1.0);
+    o.material = std({ map: pilA, bumpMap: pilB, bumpScale: 0.055, roughness: 0.88, metalness: 0.02 });
+  });
+  // classical pressed-metal cornice + floral-swag frieze: exact vertical V=(y-12.40)/1.25 so dentils sit cleanly above swags
+  each(/^classical_cornice$/, (o) => {
+    let g = o.geometry;
+    if (g.index) g = o.geometry = g.toNonIndexed();
+    const pos = g.attributes.position;
+    const uv = new Float32Array(pos.count * 2);
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    const ab = new THREE.Vector3(), ac = new THREE.Vector3(), n = new THREE.Vector3();
+    for (let t = 0; t + 2 < pos.count; t += 3) {
+      a.fromBufferAttribute(pos, t); b.fromBufferAttribute(pos, t + 1); c.fromBufferAttribute(pos, t + 2);
+      ab.subVectors(b, a); ac.subVectors(c, a); n.crossVectors(ab, ac).normalize();
+      const ax = Math.abs(n.x), az = Math.abs(n.z);
+      for (let k = t; k < t + 3; k++) {
+        const uCoord = ax >= az ? pos.getZ(k) : pos.getX(k);
+        uv[k * 2] = uCoord / 3.2;
+        uv[k * 2 + 1] = THREE.MathUtils.clamp((pos.getY(k) - 12.40) / 1.25, 0, 1);
+      }
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    o.material = std({ map: corA, bumpMap: corB, bumpScale: 0.04, roughness: 0.50, metalness: 0.04 });
+  });
+  // storefront fascia: real rectified warm-cream molded fascia + raised triangular-2 "2nd STREET" signage
+  each(/^storefront_fascia$/, (o) => {
+    let g = o.geometry;
+    if (g.index) g = o.geometry = g.toNonIndexed();
+    const pos = g.attributes.position;
+    const uv = new Float32Array(pos.count * 2);
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    const ab = new THREE.Vector3(), ac = new THREE.Vector3(), n = new THREE.Vector3();
+    for (let t = 0; t + 2 < pos.count; t += 3) {
+      a.fromBufferAttribute(pos, t); b.fromBufferAttribute(pos, t + 1); c.fromBufferAttribute(pos, t + 2);
+      ab.subVectors(b, a); ac.subVectors(c, a); n.crossVectors(ab, ac).normalize();
+      const front = n.z > 0.5;                                // Pearl St facing
+      for (let k = t; k < t + 3; k++) {
+        const u = THREE.MathUtils.clamp((pos.getX(k) + 7.93) / 15.86, 0, 1);
+        const v = THREE.MathUtils.clamp((pos.getY(k) - 3.10) / 1.15, 0, 1);
+        uv[k * 2] = front ? u : 0.05;
+        uv[k * 2 + 1] = v;
+      }
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    o.material = std({ map: fasA, bumpMap: fasB, bumpScale: 0.03, roughness: 0.56, metalness: 0.04 });
+  });
+  root.traverse((o) => { if (/^sign_strip/.test(o.name || '')) o.visible = false; });   // sign_strip_1/_2 never occlude the textured fascia
+  // Rich glossy SKY-BLUE architectural window glass texture (Colorado cerulean sky
+  // reflection gradient + subtle crisp diagonal specular sheen — unmistakable blue glass)
+  function makeSkyBlueGlassTex() {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0.00, '#8ad0ff');   // crisp Colorado zenith sky reflection
+    g.addColorStop(0.35, '#4ba3e3');   // glossy mid sky-blue glass
+    g.addColorStop(0.72, '#2472b5');   // rich architectural cobalt-blue pane
+    g.addColorStop(1.00, '#164b7d');   // deep glossy blue lower reflection
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+    // Subtle crisp diagonal daylight sky-glint across the pane
+    ctx.save();
+    ctx.translate(128, 128);
+    ctx.rotate(-0.55);
+    const sheen = ctx.createLinearGradient(-140, 0, 140, 0);
+    sheen.addColorStop(0.00, 'rgba(255,255,255,0)');
+    sheen.addColorStop(0.38, 'rgba(225,245,255,0.06)');
+    sheen.addColorStop(0.48, 'rgba(235,248,255,0.28)');
+    sheen.addColorStop(0.54, 'rgba(255,255,255,0.08)');
+    sheen.addColorStop(0.68, 'rgba(225,245,255,0.16)');
+    sheen.addColorStop(0.74, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(-180, -220, 360, 440);
+    ctx.restore();
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    tex.needsUpdate = true;
+    return tex;
+  }
+  const skyBlueTex = makeSkyBlueGlassTex();
+
+  // Warm tan/brown 1899 mosaic checkered tile texture for the deep recessed Pearl St vestibule floor
+  function makeMosaicTileTex() {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    const n = 8, s = 256 / n;
+    for (let r = 0; r < n; r++) {
+      for (let col = 0; col < n; col++) {
+        ctx.fillStyle = (r + col) % 2 === 0 ? '#c9a87c' : '#7b5336';
+        ctx.fillRect(col * s, r * s, s, s);
+        ctx.strokeStyle = 'rgba(42,28,18,0.45)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(col * s + 1, r * s + 1, s - 2, s - 2);
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 8;
+    tex.needsUpdate = true;
+    return tex;
+  }
+  const mosaicTex = makeMosaicTileTex();
+
+  // Pearl St dark-bronze storefront lintels, recessed soffits, frames, splayed vestibule walls & door leaves
+  each(/^(storefront_lintel_|storefront_soffit_|storefront_frame_|se_bay_soffit$|se_bay_frame$|entrance_door_frame$|entrance_door_leaf_[lr]$|entrance_vestibule_soffit$|vestibule_splay_wall_[lr]$|vestibule_splay_door_[lr]$)/, (o) => {
+    o.material = std({ color: 0x1b1e24, roughness: 0.30, metalness: 0.66 });
+  });
+  // Brushed stainless push bars & pull handles on center back double doors AND angled left/right splay doors
+  each(/^(entrance_door_hardware_[lr]|vestibule_splay_bar_[lr])$/, (o) => {
+    o.material = std({ color: 0xe4eaf2, roughness: 0.18, metalness: 0.90 });
+  });
+  each(/^entry_threshold$/, (o) => {
+    boxProjectUV(o, 0.72);
+    o.material = std({ map: mosaicTex, roughness: 0.56, metalness: 0.04 });
+  });
+  // Subtle warm soffit downlight inside the 2.20m-deep recessed Pearl St vestibule so angled doors & mosaic floor read crisply
+  if (!root.getObjectByName('vestibule_soffit_light')) {
+    const vl = new THREE.PointLight(0xffe6c2, 11.0, 7.0, 1.5);
+    vl.name = 'vestibule_soffit_light';
+    vl.position.set(0, 2.72, 14.30);
+    root.add(vl);
+  }
+  // Glossy SKY-BLUE glass on deeply recessed Pearl St display panes & returns, splayed vestibule doors & transoms,
+  // deep recessed center entrance doors, SE corner 16th St display bay, F1 East, oculi, F2 North, North alley arches, annex & tower
+  each(/^(storefront_pane_(left|right)_[1-3]|storefront_return_(left|right)|vestibule_splay_glass_(upper|lower)_[lr]|vestibule_splay_transom_[lr]|entrance_door_glass_(upper|lower)_[lr]|entrance_transom_glass|f1e_win_glass_se_[12]|f1e_win_glass_ne_[12]|annex_ne_window|rear_tower_win_[12]|oculus_glass_[1-4]|fe_win_glass_[3-4]|na_arch_glass_[12])$/, (o) => {
+    autoPlanarUV(o);
+    o.material = std({
+      map: skyBlueTex, color: 0xffffff, emissive: new THREE.Color(0x1b62a6), emissiveIntensity: 0.36,
+      transparent: false, roughness: 0.07, metalness: 0.42, side: THREE.DoubleSide,
+    });
+  });
+  // SE/NE cream fascias + pale concrete NE corner band + ribbed olive-green annex fascia + dark-green tower bridge/entry
+  each(/^(se_corner_fascia_return|ne_bay_fascia)$/, (o) => {
+    o.material = std({ color: 0xe6decb, roughness: 0.60, metalness: 0.02 });
+  });
+  each(/^ne_corner_trim$/, (o) => {
+    o.material = std({ color: 0xc8c2b4, roughness: 0.85, metalness: 0.02 });
+  });
+  each(/^annex_ne_fascia$/, (o) => {
+    o.material = std({ color: 0x3b4d3e, roughness: 0.55, metalness: 0.25 });
+  });
+  each(/^(tower_bridge_f[123]|tower_entry_f1)$/, (o) => {
+    o.material = std({ color: 0x2c3c32, roughness: 0.45, metalness: 0.2 });
+  });
+  // Recessed carved Lyons sandstone IO 1899 OF tablet rectified directly from ext_04.jpg + carved relief bump
+  each(/^iof_plaque$/, (o) => {
+    planarUVAxis(o, 0, 1);
+    o.material = std({ map: plqA, bumpMap: plqB, bumpScale: 0.05, roughness: 0.72, metalness: 0.04, side: THREE.DoubleSide });
+  });
+  const lettering = root.getObjectByName('iof_lettering');
+  if (lettering) lettering.visible = false;               // 3D lettering would double-print over the plaque
+  // blade sign: 0..1 on BOTH sides
+  each(/^blade_sign_panel$/, (o) => {
+    autoPlanarUV(o);
+    o.material = std({ map: bladeA, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide });
+  });
+  // roofs
+  each(/^roof_hip_north$/, (o) => {
+    boxProjectUV(o, 3.0);
+    o.material = std({ map: hipA, roughness: 0.88, metalness: 0.02 });
+  });
+  each(/^roof_flat_south$/, (o) => {
+    boxProjectUV(o, 3.5);
+    o.material = std({ map: memA, roughness: 0.92, metalness: 0.02 });
+  });
+  // continuous walkable 1899 oak decks (Floor 2 base slab + Floor 3 south deck)
+  const hallWood = rep(await srgb('hardwood_floor.png'));
+  each(/^(floor2_base_slab|floor3_south_deck)$/, (o) => {
+    boxProjectUV(o, 2.4);
+    o.material = std({
+      map: hallWood, color: 0xe6cfa8, roughness: 0.44, metalness: 0.02,
+    });
+  });
+  // 1) Rich glossy SKY-BLUE architectural glass on Pearl St & 16th St Floor 2/3 windows + skylight
+  //    (glossy sky-blue reflection outside with subtle architectural interior visibility; zero washed-out look)
+  each(/^(f2_win_glass_[1-4]|fe_win_glass_[1-2]|f3_arch_glass_[1-4]|ea_arch_glass_[1-4]|skylight_glass)$/, (o) => {
+    autoPlanarUV(o);
+    o.material = std({
+      map: skyBlueTex, color: 0xffffff, emissive: new THREE.Color(0x1b62a6), emissiveIntensity: 0.34,
+      transparent: true, opacity: 0.62, roughness: 0.07, metalness: 0.38, depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+  });
+  // 2) Warm glowing stained glass (East 16th St): untouched vibrant stained-glass art!
+  const sgNames = ['stained_glass_1.png', 'stained_glass_2.png', 'stained_glass_3.png', 'stained_glass_4.png'];
+  const sgMeshes = [];
+  root.traverse((o) => { if (o.isMesh && /^sg_glass_\d+$/.test(o.name || '')) sgMeshes.push(o); });
+  for (const sg of sgMeshes) {
+    const idx = Math.max(0, (+((/(\d+)$/.exec(sg.name) || [])[1] || 1)) - 1);
+    planarUVAxis(sg, 2, 1);                      // u ← Z, v ← Y (east facade faces ±X)
+    const tex = await srgb(sgNames[idx % sgNames.length]);
+    sg.material = std({
+      map: tex, emissiveMap: tex, emissive: new THREE.Color(0xffffff), emissiveIntensity: 0.78,
+      transparent: false, roughness: 0.28, metalness: 0.0, side: THREE.DoubleSide,
+    });
+  }
+}
+
+async function loadUnifiedBuilding() {
+  try {
+    const gltf = await loadGLB(EXTERIOR_REL, MAN);
+    if (!gltf) { BUILDING_STATS.errors.push('exterior GLB unavailable'); publishStatsSafe(); return; }
+    exteriorRoot = gltf.scene;
+    exteriorRoot.name = 'odd_fellows_exterior';
+    unifiedBuildingGroup = new THREE.Group();
+    unifiedBuildingGroup.name = 'unified_building_1899';
+    unifiedBuildingGroup.add(exteriorRoot);
+    // grounded Pearl St & 16th St sidewalk/street context (horizontal planes ONLY)
+    const ctx = buildSidewalkContext();
+    ctx.userData.nestedRoom = true;                    // x-ray ghost skips context planes
+    unifiedBuildingGroup.add(ctx);
+    // F2 Billiards Room nested INSIDE the building at TRUE 1:1 scale (zero shrinking!)
+    try {
+      const bGltf = await loadGLB(BILLIARDS_REL, MAN);
+      if (bGltf) {
+        billiardsRoot = bGltf.scene;
+        billiardsRoot.name = 'billiards_room_nested';
+        billiardsRoot.userData.nestedRoom = true;
+        billiardsRoot.position.set(...BILLIARDS_NEST.pos);
+        billiardsRoot.rotation.y = BILLIARDS_NEST.rotY;
+        billiardsRoot.scale.set(...BILLIARDS_NEST.scale);
+        unifiedBuildingGroup.add(billiardsRoot);
+        billiardsApi = await applyBilliardsFinishes(billiardsRoot, MAN);
+        // extra warm interior PointLights so the lounge reads warm through the F2 glass
+        for (const [lx, lz] of [[-4.2, 0.4], [4.2, 0.4]]) {
+          const pl = new THREE.PointLight(0xffe9c4, 10, 13, 1.6);
+          pl.position.set(lx, 2.5, lz);
+          billiardsRoot.add(pl);
+        }
+        BUILDING_STATS.billiards_nested = true;
+      } else {
+        BUILDING_STATS.errors.push('billiards_room.glb unavailable');
+      }
+      // F3 South Sky Lounge — real GLB replaces the duplicate Upper Pool Room clone
+      try {
+        const sGltf = await loadGLB(SKY_LOUNGE_REL, MAN);
+        if (sGltf) {
+          skyLoungeRoot = sGltf.scene;
+          skyLoungeRoot.name = 'sky_lounge_3f_nested';
+          skyLoungeRoot.userData.nestedRoom = true;
+          skyLoungeRoot.position.set(...SKY_LOUNGE_NEST.pos);
+          skyLoungeRoot.rotation.y = SKY_LOUNGE_NEST.rotY;
+          skyLoungeRoot.scale.set(...SKY_LOUNGE_NEST.scale);
+          unifiedBuildingGroup.add(skyLoungeRoot);
+          skyLoungeApi = await applySkyLoungeFinishes(skyLoungeRoot, MAN);
+          BUILDING_STATS.sky_lounge_nested = true;
+        } else {
+          warn('sky_lounge.glb not landed yet (t2g pending) — Floor 3 South stays open deck');
+        }
+      } catch (e) { BUILDING_STATS.errors.push('sky lounge parse: ' + (e?.message || e)); }
+    } catch (e) { BUILDING_STATS.errors.push('billiards parse: ' + (e?.message || e)); }
+    // EXACT inverse of SHELL_POS=[2.42,8.05,-7.00] / SHELL_ROT_Y=-π/2:
+    // building-frame (2.42, 8.05, -7.00) → Shell (0,0,0) with 0.000 m error.
+    unifiedBuildingGroup.position.set(...UNIFIED_INVERSE.pos);
+    unifiedBuildingGroup.rotation.y = UNIFIED_INVERSE.rotY;
+    scene.add(unifiedBuildingGroup);
+    xrayCtlExt = makeXRayController(unifiedBuildingGroup);
+    await applyExteriorPBR(exteriorRoot);
+    exteriorRoot.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
+    unifiedBuildingGroup.updateWorldMatrix(true, true);
+    const probe = new THREE.Vector3(2.42, 4.30, -7.0).applyMatrix4(unifiedBuildingGroup.matrixWorld);
+    BUILDING_STATS.transform_error_m = +probe.length().toFixed(4);
+    BUILDING_STATS.exterior_loaded = true;
+  } catch (e) {
+    BUILDING_STATS.errors.push('exterior: ' + (e?.message || e));
+  }
+  publishStatsSafe();
+}
+function publishStatsSafe() { window.__VIEWER_BUILDING__ = BUILDING_STATS; }
+
+function applyFurnitureModeVisibility() {
+  const pad = scene.getObjectByName('exterior_staging_yard');
+  if (pad) pad.visible = currentMode === 'floor3';
+  for (const it of furnitureRoot.children) {
+    if (currentMode === 'floor3') it.visible = true;                                   // everything active
+    else if (currentMode === 'full' || currentMode === 'xray') it.visible = !isYard(it); // yard parked OFF
+    else it.visible = false;                                                            // floor2: all event gear OFF
+  }
+}
+
+// 1-click floor cutaway modes: full | floor3 (DEFAULT) | floor2 | xray
+function applyMode(mode) {
+  currentMode = MODES.includes(mode) ? mode : 'floor3';
+  const ev = exteriorVis(currentMode);
+  const rv = roomsVis(currentMode);
+  setExteriorGroups(exteriorRoot, ev, currentMode !== 'floor3');   // floor3 hides wall_brick_f3_west
+  const para = exteriorRoot?.getObjectByName('brick_parapet_pediment');
+  if (para) para.visible = currentMode !== 'floor3' && ev.f3;       // keep West parapet bar off Staging Yard Row 1
+  if (modelRoot) modelRoot.visible = rv.shell;                     // floor2 drops the Grand Hall shell
+  if (skyLoungeRoot) skyLoungeRoot.visible = rv.skyLounge;           // floor2 drops F3 Sky Lounge
+  updateCeilingPolicy();
+  if (xrayCtlExt) xrayCtlExt.set(currentMode === 'xray');          // cached ghost-brick clones; clean restore
+  applyFurnitureModeVisibility();
+  syncOverlayVisibility();
+  applyMood(currentMood);                                          // interior mood baseline
+  applyDaylight(currentMode !== 'floor3');                         // Colorado daylight for building views
+  document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === currentMode));
+  BUILDING_STATS.mode = currentMode;
+  publishStatsSafe();
+}
+document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => applyMode(b.dataset.mode)));
+
+// Ghost-fly float-through-walls navigation (ON by default) + speed controls + HUD hint
+const ghostFly = attachGhostFly(camera, controls, renderer.domElement, { isItemSelected: () => !!selected });
+$('#tg-ghostfly').addEventListener('click', () => {
+  const on = !ghostFly.enabled;
+  ghostFly.setEnabled(on);
+  $('#tg-ghostfly').classList.toggle('on', on);
+  $('#tg-ghostfly').textContent = on ? 'Ghost Fly: ON' : 'Ghost Fly: OFF';
+});
+document.querySelectorAll('[data-flyspeed]').forEach((b) => b.addEventListener('click', () => {
+  ghostFly.setSpeed(+b.dataset.flyspeed);
+  document.querySelectorAll('[data-flyspeed]').forEach((x) => x.classList.toggle('on', x === b));
+}));
 
 // ---------------------------------------------------------------- Exterior Staging Yard
 // Bright architectural studio mat: X [-12,12], Z [6.2,20.8]. Dark gear pops on #dce3ec.
@@ -428,7 +980,7 @@ async function loadCatalog() {
 
 const DOORS = [
   { id: 'door_rear_glass', x: 7.63, z: -2.53 },
-  { id: 'door_rear_exit', x: 7.63, z: 2.53 },
+  { id: 'door_rear_exit', x: 6.86, z: 3.97 },
   { id: 'door_stage_exit', x: -6.88, z: 4.00 },
   { id: 'door_stage_low', x: -6.88, z: -4.00 },
 ];
@@ -573,6 +1125,7 @@ async function applyLayout(json, label) {
     if (!made) skipped++;
   }
   applyMood(moodIndex(json.lighting_mood));
+  applyFurnitureModeVisibility();   // re-apply cutaway-mode visibility AFTER async spawns
   if (skipped) warn(`${label}: ${skipped}/${items.length} furniture GLBs not yet built (Job 201 pending)`);
   window.__VIEWER_LAYOUT__ = json.id || label || 'custom';
   window.__VIEWER_FURNITURE_DONE__ = true;
@@ -719,12 +1272,18 @@ function deleteSelected() {
   refreshStats();
 }
 
-// ---------------------------------------------------------------- pointer drag / keys
+// ---------------------------------------------------------------- pointer drag / keys + Right-Click Pin-to-Yard
 renderer.domElement.addEventListener('pointerdown', (ev) => {
+  hideCtxMenu();
   if (ev.button !== 0) return;
   downXY = [ev.clientX, ev.clientY];
   dragMoved = false;
   const hit = pickItem(ev);
+  // If a placement pin is active and user clicks ANY Staging Yard asset -> place a fresh copy at the pin!
+  if (hit && activePin && isYard(hit)) {
+    placeFromYardItem(hit);
+    return;
+  }
   if (hit) { select(hit); dragItem = hit; controls.enabled = false; }
 });
 renderer.domElement.addEventListener('pointermove', (ev) => {
@@ -761,7 +1320,7 @@ addEventListener('keydown', (ev) => {
     case 'e': case 'E': rotateSelected(15); break;
     case 'r': case 'R': rotateSelected(45); break;
     case 'Delete': case 'Backspace': deleteSelected(); break;
-    case 'Escape': select(null); break;
+    case 'Escape': if (activePin) cancelPlacementPin(); else { hideCtxMenu(); select(null); } break;
   }
 });
 
@@ -784,7 +1343,7 @@ $('#tg-parts').addEventListener('click', () => {
 $('#tg-ada').addEventListener('click', () => {
   adaOn = !adaOn;
   $('#tg-ada').classList.toggle('on', adaOn);
-  for (const z of zoneMeshes) z.mesh.visible = adaOn;
+  syncOverlayVisibility();
   refreshStats();
 });
 $('#tg-snap').addEventListener('click', () => {
@@ -958,6 +1517,14 @@ function refreshStats() {
     item_count: inHall + inYard, in_hall: inHall, in_yard: inYard,
     seated, standing, open_floor_standing: openStanding,
     total_capacity: seated + standing, g5_violations: reasons.length,
+    // Wave 4 unified-building gate fields
+    exterior_loaded: BUILDING_STATS.exterior_loaded,
+    shell_nested: BUILDING_STATS.shell_nested,
+    billiards_nested: BUILDING_STATS.billiards_nested,
+    mode: currentMode,
+    errors: BUILDING_STATS.errors,
+    transform_error_m: BUILDING_STATS.transform_error_m ?? null,
+    sky_lounge_nested: BUILDING_STATS.sky_lounge_nested,
   };
 }
 
@@ -1019,6 +1586,7 @@ async function loadModel() {
       }
       buildPartList(modelRoot);
       window.__VIEWER_MODEL__ = url;
+      BUILDING_STATS.shell_nested = true;   // shell.glb stays at identity [0,0,0] — layouts/G5 untouched
       await loadTextures();
       applyShellTextures();
       setStatus(`model ${url}\n${window.__VIEWER_MESHES__} parts + ${window.__VIEWER_GROUPS__} groups · bbox ${size.x.toFixed(2)}×${size.y.toFixed(2)}×${size.z.toFixed(2)} m`);
@@ -1063,6 +1631,9 @@ applyMood(0);
 applyPreset(0);
 const loaded = await loadModel();
 setCeiling(PRESETS[0].ceil);
+// Wave 4: mount the unified 1899 building (exterior + nested F2 Billiards + street context)
+await loadUnifiedBuilding();
+applyMode(q.get('mode') || 'floor3');
 
 const CAM_ALIAS = { stage_diag: 'stage_diagonal', stained_glass_wall: 'stained_glass', iso: 'iso_cutaway' };
 const camParam = q.get('camera');
@@ -1086,6 +1657,7 @@ if (selParam) {
 }
 
 // debug hook for headless QA probes
+window.__VIEWER_SCENE__ = scene;
 window.__VIEWER_ITEMS__ = () => furnitureRoot.children.map((it) => {
   const b = footprintBox(it);
   return { name: it.name, sku: it.userData.sku, pos: it.position.toArray().map((v) => +v.toFixed(2)),
@@ -1096,11 +1668,307 @@ window.__VIEWER_ITEMS__ = () => furnitureRoot.children.map((it) => {
     bbox: [b.min.toArray().map((v) => +v.toFixed(2)), b.max.toArray().map((v) => +v.toFixed(2))] };
 });
 
+// ---------------------------------------------------------------- Right-Click "Pick Asset from Staging Yard" Workflow
+const ctxMenuEl = $('#ctxmenu');
+const pinBarEl = $('#pinbar');
+let pendingPinPt = null;   // { x, y, z } right-clicked awaiting menu click
+let activePin = null;      // { x, y, z, returnMode } active pulsing 3D target pin
+let camAnim = null;        // { t, dur, fromPos, toPos, fromTgt, toTgt, fromFov, toFov }
+
+const pinGroup = new THREE.Group();
+pinGroup.name = 'placement_target_pin';
+pinGroup.visible = false;
+const pinOuterRing = new THREE.Mesh(
+  new THREE.RingGeometry(0.42, 0.54, 48),
+  new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }),
+);
+pinOuterRing.rotation.x = -Math.PI / 2;
+pinOuterRing.position.y = 0.03;
+const pinInnerDisc = new THREE.Mesh(
+  new THREE.CircleGeometry(0.16, 32),
+  new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false }),
+);
+pinInnerDisc.rotation.x = -Math.PI / 2;
+pinInnerDisc.position.y = 0.035;
+const pinBeacon = new THREE.Mesh(
+  new THREE.ConeGeometry(0.16, 0.42, 16),
+  new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: new THREE.Color(0x06b6d4), emissiveIntensity: 1.1, roughness: 0.25 }),
+);
+pinBeacon.rotation.x = Math.PI;
+pinBeacon.position.y = 0.55;
+pinGroup.add(pinOuterRing, pinInnerDisc, pinBeacon);
+scene.add(pinGroup);
+
+function startCamFly(toPos, toTgt, toFov = 50, dur = 0.9) {
+  camAnim = {
+    t: 0, dur,
+    fromPos: camera.position.clone(), toPos: new THREE.Vector3(...toPos),
+    fromTgt: controls.target.clone(), toTgt: new THREE.Vector3(...toTgt),
+    fromFov: camera.fov, toFov,
+  };
+}
+function updateCamFly(dt) {
+  if (!camAnim) return;
+  camAnim.t += Math.max(0, dt);
+  const raw = Math.min(1, camAnim.t / camAnim.dur);
+  const f = raw < 0.5 ? 4 * raw * raw * raw : 1 - Math.pow(-2 * raw + 2, 3) / 2;
+  camera.position.lerpVectors(camAnim.fromPos, camAnim.toPos, f);
+  controls.target.lerpVectors(camAnim.fromTgt, camAnim.toTgt, f);
+  const nf = camAnim.fromFov + (camAnim.toFov - camAnim.fromFov) * f;
+  if (Math.abs(camera.fov - nf) > 0.02) { camera.fov = nf; camera.updateProjectionMatrix(); }
+  controls.update();
+  if (raw >= 1) camAnim = null;
+}
+function hideCtxMenu() {
+  if (ctxMenuEl) ctxMenuEl.classList.remove('show');
+}
+function showCtxMenu(clientX, clientY) {
+  if (!ctxMenuEl) return;
+  const x = Math.min(innerWidth - 260, Math.max(8, clientX));
+  const y = Math.min(innerHeight - 96, Math.max(8, clientY));
+  ctxMenuEl.style.left = `${x}px`;
+  ctxMenuEl.style.top = `${y}px`;
+  ctxMenuEl.classList.add('show');
+}
+function raycastPlacementPoint(ev) {
+  const r = renderer.domElement.getBoundingClientRect();
+  pointer.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  const targets = [];
+  if (modelRoot) targets.push(modelRoot);
+  if (billiardsRoot && billiardsRoot.visible) targets.push(billiardsRoot);
+  if (skyLoungeRoot && skyLoungeRoot.visible) targets.push(skyLoungeRoot);
+  for (const it of furnitureRoot.children) {
+    if (it.userData?.sku === 'big_stage_deck' && !isYard(it)) targets.push(it);
+  }
+  const hits = raycaster.intersectObjects(targets, true);
+  // Prefer upward-facing walkable/stage surfaces (normal.y > 0.5)
+  for (const h of hits) {
+    const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : null;
+    if (n && n.y > 0.5 && h.point.z < YARD_LINE) {
+      return { x: h.point.x, y: Math.max(0, h.point.y), z: h.point.z };
+    }
+  }
+  const pt = new THREE.Vector3();
+  if (raycaster.ray.intersectPlane(floorPlane, pt) && pt.z < YARD_LINE && Math.abs(pt.x) <= 7.8 && Math.abs(pt.z) <= 5.0) {
+    return { x: pt.x, y: 0, z: pt.z };
+  }
+  return null;
+}
+function activatePlacementPin(pt) {
+  if (!pt) return;
+  if (guidedTour.getState().running) { tourBannerVisible = false; guidedTour.stop('user'); }
+  activePin = { x: pt.x, y: pt.y, z: pt.z, returnMode: BUILDING_STATS.mode };
+  pinGroup.position.set(pt.x, pt.y, pt.z);
+  pinGroup.visible = true;
+  if (BUILDING_STATS.mode !== 'floor3') applyMode('floor3');
+  setCeiling(true);
+  updateCeilingPolicy();
+  if (pinBarEl) pinBarEl.classList.add('show');
+  // Smoothly fly camera OUT to cleanly frame ALL 4 rows of the bright Exterior Staging Yard
+  startCamFly([0.0, 22.0, 31.0], [0.0, 0.2, 15.2], 50, 0.9);
+}
+function cancelPlacementPin() {
+  activePin = null;
+  pendingPinPt = null;
+  pinGroup.visible = false;
+  hideCtxMenu();
+  if (pinBarEl) pinBarEl.classList.remove('show');
+}
+function placeFromYardItem(yardItem) {
+  if (!activePin || !yardItem) return null;
+  const pin = activePin;
+  const sku = yardItem.userData.sku;
+  const custom = yardItem.userData.custom ? { ...yardItem.userData.custom } : undefined;
+  const x = snapOn ? Math.round(pin.x / FT) * FT : pin.x;
+  const z = snapOn ? Math.round(pin.z / FT) * FT : pin.z;
+  const yOpt = pin.y > 0.7 ? pin.y : undefined;   // preserve upper-floor y; ground hall items via supportY
+  const placed = spawnItem(sku, x, z, 0, false, null, { custom, y: yOpt });
+  cancelPlacementPin();
+  if (placed) {
+    select(placed);
+    refreshStats();
+    const py = placed.position.y;
+    // Smoothly fly camera BACK to frame the newly placed item cleanly
+    startCamFly([x + 5.2, py + 5.2, z + 6.2], [x, py + 0.8, z], 54, 0.95);
+  }
+  return placed;
+}
+
+renderer.domElement.addEventListener('contextmenu', (ev) => {
+  ev.preventDefault();
+  if (guidedTour.getState().running) { tourBannerVisible = false; guidedTour.stop('user'); }
+  const pt = raycastPlacementPoint(ev);
+  if (!pt) { hideCtxMenu(); return; }
+  pendingPinPt = pt;
+  showCtxMenu(ev.clientX, ev.clientY);
+});
+$('#ctx-pick')?.addEventListener('click', () => {
+  hideCtxMenu();
+  if (pendingPinPt) activatePlacementPin(pendingPinPt);
+  pendingPinPt = null;
+});
+$('#ctx-cancel')?.addEventListener('click', () => { pendingPinPt = null; hideCtxMenu(); });
+$('#pin-cancel')?.addEventListener('click', () => cancelPlacementPin());
+
+window.__VIEWER_PIN__ = {
+  openMenuAtWorld(x, y, z) { pendingPinPt = { x, y, z }; showCtxMenu(420, 320); return true; },
+  startPickFromYard() { if (pendingPinPt) { activatePlacementPin(pendingPinPt); pendingPinPt = null; return true; } return false; },
+  placeSkuAtPin(sku) {
+    const hit = furnitureRoot.children.find((it) => isYard(it) && it.userData?.sku === sku);
+    return hit ? Boolean(placeFromYardItem(hit)) : false;
+  },
+  cancel: cancelPlacementPin,
+  getState: () => ({ active: Boolean(activePin), pin: activePin, menuOpen: ctxMenuEl?.classList.contains('show') || false }),
+};
+
+// ---------------------------------------------------------------- Guided Camera Tour (5 ft / 1.52m Eye-Level Wide-Angle Walkthrough)
+const TOUR_STOPS = [
+  {
+    title: '1899 Odd Fellows Building · 1543 Pearl St',
+    sub: 'Historic Boulder Lodge #9 — carved IO 1899 OF sandstone pediment, deeply recessed Pearl St arcade, 16th St oculi & stained-glass arches.',
+    mode: 'full',
+    ceil: false,
+    duration: 9.0,
+    keys: [
+      { pos: [38.2, 2.3, 7.6], tgt: [21.5, 2.3, 2.42], fov: 50 },
+      { pos: [36.8, 3.6, -7.0], tgt: [17.0, 2.5, 2.42], fov: 50 },
+      { pos: [34.5, 5.8, -21.5], tgt: [9.0, 2.5, 2.2], fov: 50 },
+    ],
+  },
+  {
+    title: '2nd Floor · Billiards Lounge (5 ft Eye-Level)',
+    sub: 'Walking at 5 ft eye height (76° wide lens) — sunlit Pearl St tripartite windows, historic IOOF seal, 3 Brunswick tables & warehouse pendants.',
+    mode: 'full',
+    ceil: false,
+    duration: 9.0,
+    keys: [
+      { pos: [17.2, 1.52, 8.2], tgt: [19.4, 1.45, -3.5], fov: 76 },
+      { pos: [18.5, 1.52, 2.8], tgt: [21.8, 1.65, 2.2], fov: 76 },
+      { pos: [18.2, 1.52, -0.8], tgt: [14.8, 1.75, -5.8], fov: 76 },
+    ],
+  },
+  {
+    title: '3rd Floor · South Sky Lounge (5 ft Eye-Level)',
+    sub: '5 ft eye-level stroll through Floor 3 Sky Lounge — semicircular Pearl St arches, heavy timber coffered beams, piano, keg bars & seating.',
+    mode: 'full',
+    ceil: false,
+    duration: 9.0,
+    keys: [
+      { pos: [13.2, 5.37, -0.4], tgt: [20.2, 5.40, 8.8], fov: 76 },
+      { pos: [16.2, 5.37, 2.4], tgt: [21.6, 5.65, 4.2], fov: 76 },
+      { pos: [15.4, 5.37, 3.6], tgt: [13.5, 5.55, 9.2], fov: 76 },
+    ],
+  },
+  {
+    title: 'Double-Height Grand Hall (5 ft Eye-Level)',
+    sub: 'Eye-level walkthrough across the octagonal hardwood floor — 4 glowing stained-glass windows, stage dais, cantilevered walnut balcony & vaulted ceiling.',
+    mode: 'full',
+    ceil: false,
+    duration: 9.0,
+    keys: [
+      { pos: [5.6, 1.52, 2.2], tgt: [-5.5, 2.1, -2.2], fov: 76 },
+      { pos: [0.5, 1.52, 0.4], tgt: [-7.5, 2.2, 0.2], fov: 76 },
+      { pos: [-1.5, 1.52, -1.6], tgt: [6.2, 2.4, 3.8], fov: 76 },
+    ],
+  },
+  {
+    title: 'Exterior Staging Yard · Nightly Sundance Event Kit',
+    sub: 'All 29 1:1 stage, truss, sound, lighting, Story Booth, drapery & guest assets ready — drag from the yard or right-click any floor spot to place!',
+    mode: 'floor3',
+    ceil: true,
+    duration: 8.5,
+    keys: [
+      { pos: [9.5, 11.5, 21.0], tgt: [0, 0.8, 7.5], fov: 62 },
+      { pos: [0.0, 21.5, 32.5], tgt: [0, 0.4, 15.2], fov: 50 },
+      { pos: [18.0, 20.5, 34.5], tgt: [0, 0.6, 10.0], fov: 50 },
+    ],
+  },
+];
+
+const tourBar = $('#tourbar');
+const tourStepEl = $('#tour-step');
+const tourTitleEl = $('#tour-title');
+const tourSubEl = $('#tour-sub');
+const tourProgEl = $('#tour-prog');
+const tourToggleBtn = $('#tour-toggle');
+const tourRestartBtn = $('#tour-restart');
+const tourNextBtn = $('#tour-next');
+const tourStopBtn = $('#tour-stop');
+let tourBannerVisible = false;
+
+const guidedTour = createGuidedTour(camera, controls, renderer.domElement, TOUR_STOPS, {
+  onEnterStop(stop) {
+    if (stop.mode && stop.mode !== BUILDING_STATS.mode) applyMode(stop.mode);
+    if (typeof stop.ceil === 'boolean') { setCeiling(stop.ceil); updateCeilingPolicy(); }
+  },
+  onStateChange(st) {
+    if (tourToggleBtn) {
+      tourToggleBtn.textContent = st.running ? '⏸ Pause Tour' : '▶ Guided Tour';
+      tourToggleBtn.classList.toggle('live', st.running);
+    }
+    if (st.state === 'done' || (st.state === 'paused' && q.get('tour_stop') === null)) {
+      tourBannerVisible = false;
+    }
+    if (tourBar) {
+      const show = st.running || tourBannerVisible;
+      tourBar.classList.toggle('show', show && !selected);
+      if (tourStepEl) tourStepEl.textContent = `${st.stopIndex + 1} / ${st.total}`;
+      if (tourTitleEl && st.stop) tourTitleEl.textContent = st.stop.title;
+      if (tourSubEl && st.stop) tourSubEl.textContent = st.stop.sub;
+      if (tourProgEl) tourProgEl.style.width = `${(st.overallProgress * 100).toFixed(1)}%`;
+      if (tourNextBtn) tourNextBtn.textContent = st.stopIndex + 1 >= st.total ? 'Finish ✓' : 'Next →';
+    }
+  },
+});
+
+tourToggleBtn?.addEventListener('click', () => {
+  const st = guidedTour.getState();
+  if (st.running) { tourBannerVisible = false; guidedTour.pause(); }
+  else { tourBannerVisible = true; guidedTour.start(); }
+});
+tourRestartBtn?.addEventListener('click', () => { tourBannerVisible = true; guidedTour.restart(); });
+tourNextBtn?.addEventListener('click', () => { tourBannerVisible = true; guidedTour.next(); });
+tourStopBtn?.addEventListener('click', () => { tourBannerVisible = false; guidedTour.stop('user'); });
+
+// Instant handover when clicking any manual camera, mode, layout, or add-item UI control
+document.querySelectorAll('[data-preset],[data-mode],[data-add],#layout-select').forEach((el) => {
+  el.addEventListener('click', () => {
+    if (guidedTour.getState().running) { tourBannerVisible = false; guidedTour.stop('user'); }
+  });
+});
+
+window.__VIEWER_TOUR__ = guidedTour;
+
+// Auto-start guided tour smoothly on clean initial page load (?tour=0 disables; ?tour_stop=1..5 jumps for QA)
+const tourParam = q.get('tour');
+const tourStopParam = q.get('tour_stop');
+if (tourStopParam !== null) {
+  const idx = Math.max(0, Math.min(TOUR_STOPS.length - 1, (parseInt(tourStopParam, 10) || 1) - 1));
+  tourBannerVisible = true;
+  guidedTour.jumpToStop(idx, 0.72, false);
+} else if (tourParam === '1' || (tourParam !== '0' && !camParam && !q.get('mode') && !selParam)) {
+  tourBannerVisible = true;
+  guidedTour.start();
+}
+
 let frames = 0;
+let lastT = 0;
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const t = clock.getElapsedTime();
+  const dt = Math.min(0.1, t - lastT);
+  lastT = t;
+  guidedTour.update(dt);
+  updateCamFly(dt);
+  if (pinGroup.visible) {
+    const pulse = 1.0 + 0.14 * Math.sin(t * 5.2);
+    pinOuterRing.scale.setScalar(pulse);
+    pinBeacon.position.y = 0.56 + 0.10 * Math.sin(t * 4.0);
+    pinBeacon.rotation.y = t * 1.6;
+  }
   controls.update();
+  ghostFly.update(dt);
   // pulse violated door zones crimson
   for (const z of zoneMeshes) {
     if (!adaOn) continue;
