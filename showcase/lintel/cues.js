@@ -46,7 +46,7 @@ function sweep(box,axis,f){
   vector[key]=sign;
   const start=sign>0?box.min[key]:-box.max[key];
   const length=box.max[key]-box.min[key];
-  const edge=Math.max(.001,.055*length);
+  const edge=Math.max(.0001,.0002*length);
   return {vector,front:start-edge+f*(length+2*edge),edge};
 }
 
@@ -126,7 +126,9 @@ export function buildCues(root,camera,canvas){
         uniform float front,edge,activeCue,zone,light;
         void main(){
           #include <clipping_planes_fragment>
-          float color=smoothstep(-edge,edge,front-dot(axis,world));
+          float distanceToCut=front-dot(axis,world);
+          float aa=max(edge,.65*fwidth(distanceToCut));
+          float color=smoothstep(-aa,aa,distanceToCut);
           gl_FragColor=vec4(color,activeCue,zone,light);
         }`
     });

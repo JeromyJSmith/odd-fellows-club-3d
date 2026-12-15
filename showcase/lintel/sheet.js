@@ -1,7 +1,7 @@
 import * as T from 'three';
 
 // Only annotations go on this transparent layer. All linework comes from WebGL.
-export function annotate(canvas,camera,opacity,landscape,path){
+export function annotate(canvas,camera,opacity,landscape,path,hall){
   const g=canvas.getContext('2d');
   const width=canvas.clientWidth,height=canvas.clientHeight;
   const scale=canvas.width/width;
@@ -35,11 +35,12 @@ export function annotate(canvas,camera,opacity,landscape,path){
   dimension([-9.2,15.405],[-9.2,-15.405],'30.81 m');
   dimension([-7.93,16.8],[7.93,16.8],'15.86 m');
   // The dotted trace is the actual projected camera rail from the stair
-  // opening to the gallery. The Pearl approach below F2 is deliberately omitted.
+  // opening to the switchback. The Pearl approach below F2 is deliberately omitted.
   g.save();g.strokeStyle=accent;g.lineWidth=1.7;g.setLineDash([4,4]);
   g.beginPath();
-  for(let i=0;i<=160;i++){
-    const q=path.getPointAt(.25+.75*i/160);
+  const start=(hall-10.5)/path.getLength();
+  for(let i=0;i<=900;i++){
+    const q=path.getPointAt(start+(1-start)*i/900);
     g.lineTo(...project(q.x,q.z));
   }
   g.stroke();g.restore();

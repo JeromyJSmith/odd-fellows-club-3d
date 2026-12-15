@@ -1,9 +1,8 @@
 import * as T from 'three';
-import {pearlWash} from './street.js';
 
 // One lit pass. The real clip exposes the back of closed walls, marked in the
 // half-float colour buffer so the ink pass can fill them like a section drawing.
-export function planRenderer(renderer,scene,building,camera,cues,street){
+export function planRenderer(renderer,scene,building,camera,cues,street,stops){
   const cut = new T.Plane(new T.Vector3(0,-1,0),5.5);
   renderer.clippingPlanes=[cut];
   const seen=new Set();
@@ -32,7 +31,10 @@ export function planRenderer(renderer,scene,building,camera,cues,street){
   const mask=new T.WebGLRenderTarget(1,1,{minFilter:T.NearestFilter,magFilter:T.NearestFilter});
   const screen=new T.Scene(), quad=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const uniforms={
-    pearlMap:{value:pearlWash()},
+    travel:{value:0},
+    hall:{value:stops.hall},dais:{value:stops.dais},west:{value:stops.west},
+    passage:{value:stops.passage},billiards:{value:stops.billiards},
+    rooms:{value:stops.rooms},switchback:{value:stops.switchback},
     cueMask:{value:mask.texture},hasMask:{value:false},
     imageMap:{value:target.texture},depthMap:{value:target.depthTexture},
     inv:{value:new T.Matrix4()},pixel:{value:new T.Vector2()},time:{value:0}
@@ -44,11 +46,11 @@ export function planRenderer(renderer,scene,building,camera,cues,street){
     `,
     fragmentShader:`
       varying vec2 st;
-      uniform sampler2D imageMap,depthMap,cueMask,pearlMap;
+      uniform sampler2D imageMap,depthMap,cueMask;
       uniform bool hasMask;
       uniform mat4 inv;
       uniform vec2 pixel;
-      uniform float time;
+      uniform float time,travel,hall,dais,west,passage,billiards,rooms,switchback;
       vec3 point(vec2 uv){
         vec4 q=inv*vec4(vec3(uv,texture2D(depthMap,uv).r)*2.-1.,1.);
         return q.xyz/q.w;
@@ -85,14 +87,14 @@ export function planRenderer(renderer,scene,building,camera,cues,street){
         bool pavement=w.y<-.005;
         bool envelope=cue.b>.1 && cue.b<.65;
         bool windowPane=cue.b>.4 && cue.b<.65;
-        float fill=0.;
+        float when;
+        float pane=1.,clock=time;
         if(pavement){
           // Jointed concrete at the actual curb step. Follow the corner
           // away from Pearl along the length of the east sidewalk.
           bool east=w.x>7.93 && w.z<15.4;
-          float when=east ? .314+.008*clamp((15.4-w.z)/41.4,0.,1.):
+          when=east ? .314+.008*clamp((15.4-w.z)/41.4,0.,1.):
                              .404+.012*clamp((8.-w.x)/12.,0.,1.)+.002*clamp((w.z-15.4)/3.,0.,1.);
-          fill=smoothstep(when,when+.003,time);
           plate=mix(paper,mix(paper,ink,.36*edge),smoothstep(.22,.245,time));
           if(w.y>-.03){
             vec2 joint=abs(fract(w.xz/1.5+.5)-.5);
@@ -107,12 +109,13 @@ export function planRenderer(renderer,scene,building,camera,cues,street){
           // exposed the side wall. Keep the far end behind the near bays.
           float down=clamp((16.5-w.y)/16.5,0.,1.);
           float along=clamp((15.4-w.z)/38.,0.,1.);
-          vec2 facade=vec2(.5+w.x/18.,w.y/17.);
-          float when=.278+.028*down+.012*along;
+          when=.273+.028*down+.014*along;
+          if(w.z>12.&&w.x>7.45&&w.y>4.3)when=min(when,.229+.037*down+.013*(15.4-w.z));
           if(south){
-            when=.229+.043*texture2D(pearlMap,facade).r;
+            // A continuous slanted cut, starting at the crest.
+            when=.229+.00225*(16.5-w.y)+.00060*(7.93-w.x);
             if(w.y<4.30){
-              // 6–8. On the way back, descend the right pier, sweep the
+              // On the way back, descend the right pier, sweep the
               // two shopfronts and finish at the recessed centre entrance.
               float across=clamp((8.-w.x)/16.,0.,1.);
               float drop=clamp(1.-w.y/4.3,0.,1.);
@@ -120,35 +123,56 @@ export function planRenderer(renderer,scene,building,camera,cues,street){
               when=.391+.013*drop+.011*across+entry*.009*drop;
             }
           }
-          float wash=smoothstep(when,when+.004,time);
-          fill=windowPane ? wash*cue.a : wash;
-        }else{
-          // Follow the visitor's direction at each turn. The first band
-          // leaves the threshold as the doors open. No room-wide depth wipe.
-          float when;
-          if(cue.b>.88 || (w.x< -5.68 && w.z<1.1 && w.y<8. && w.z> -10.)){
-            when=.866+.006*(1.-w.z)+.002*(w.y-4.);
-          }else if(w.z>.918 && w.z<.94 && w.y>4.31){
-            // The hall's entrance wall faces the cross hall at this plane.
-            when=.546+.006*abs(w.x);
-          }else if(cue.b>.62 || w.z<.94){
-            // A short descending wash within each successive bay.
-            // The hall stays in ink until we cross its own threshold.
-            float run=max(0.,.94-w.z);
-            when=.618+.0025*run+.003*max(0.,run-5.)+
-                 .0005*abs(w.x-3.4)-.0006*clamp(w.y-4.3,0.,7.);
-            when=max(.621,when);
-            if(w.z< -12.)when+=.007-.001*clamp(w.y-4.3,0.,6.);
-            if(w.x< -4.6 && w.z> -11.8)when=.732+.0039*(w.z+15.)-.0008*(w.y-4.);
-            if(w.x< -5.68 && w.y>=8.)when=.912+.003*(1.-w.z)+.001*(w.y-8.);
-          }else if(w.z<3.85 && w.y>=3.9){
-            when=.527+.007*(3.85-w.z)+.006*max(0.,abs(w.x)-1.);
-          }else{
-            when=.489+.00425*(13.22-w.z)+.0006*abs(w.x);
+          if(windowPane && !south){
+            // The individual pane cue climbs from zero to one. Let its
+            // upper leadwork clear first, with no whole-window dissolve.
+            pane=step(.12+.68*down,cue.a);
           }
-          if(w.z>=.94)when-=.0007*clamp(w.y-1.,0.,4.);
-          fill=smoothstep(when,when+.005,time);
+        }else{
+          // Route distance is reversible. Keep each room behind its own
+          // threshold, including where two floors share the same footprint.
+          clock=travel;
+          if(w.y<4.25 || (w.z>3.8 && abs(w.x)<1.32 && w.y<5.3 && w.z<7.76)){
+            when=max(5.6,16.7-w.z+.25*abs(w.x));
+          }else if(w.z<.94){
+            if(w.x< -5.68 && w.y>=8.){
+              when=west+.4+(.94-w.z);
+            }else if(cue.b>.88 || (w.x< -5.68 && w.z> -10.)){
+              when=west-2.+1.25*(1.-w.z)+.38*(w.y-4.);
+            }else if(w.x< -4.6 && w.z> -11.8){
+              when=dais+.83*(w.z+11.8)-.15*(w.y-4.);
+            }else{
+              // The edge travels just in front of the walker, broadening
+              // towards the stage while the west wall awaits the turn.
+              float run=.94-w.z;
+              when=max(hall+.12,hall-3.3+.79*run+.13*abs(w.x-3.4)-.14*(w.y-4.3));
+              if(w.z>.918 && w.y>4.31)when=hall-9.+abs(w.x);
+            }
+          }else if(w.z>7.76){
+            // Follow the east aisle, curl around the first table and
+            // sweep the remaining tables towards the west doorway.
+            float into=w.z-7.76;
+            when=billiards-3.4+into+.34*abs(6.375-w.x);
+            // Continue around the table ends without a break in the wipe.
+            float across=billiards+3.9+(4.52-w.x)*1.45+.28*(7.-into);
+            when=mix(when,across,1.-smoothstep(3.2,5.8,w.x));
+          }else if(w.x>5.5 && w.z>=2.45){
+            when=passage-3.5+(w.z-2.45)+.3*abs(6.375-w.x);
+          }else if(w.x< -5.45 && w.z>1.06){
+            when=switchback-4.4+(w.z-2.85)+.38*(w.y-4.);
+          }else if(w.x< -1.21 && w.z>3.8){
+            when=rooms-3.1+(7.76-w.z)+.31*abs(w.x+2.35);
+          }else if(w.x< -1.21){
+            when=rooms+3.+(-w.x-2.4);
+          }else if(w.x>4.25){
+            when=passage-4.4+(w.x-4.25);
+          }else{
+            when=hall-10.3+(3.85-w.z)*.55+1.1*abs(w.x);
+          }
         }
+        // Only smooth the edge at pixel scale, even at depth breaks.
+        float aa=clamp(.65*fwidth(when),.000002,time<.493?.00010:.018);
+        float fill=pane*smoothstep(-aa,aa,clock-when);
         if(cue.g>.5 && !pavement)fill=cue.r;
         // Cut faces carry a negative red marker, never a cyan pigment.
         if(c.r<0.)fill=0.;
@@ -178,7 +202,7 @@ export function planRenderer(renderer,scene,building,camera,cues,street){
     `
   });
   screen.add(new T.Mesh(new T.PlaneGeometry(2,2),shader));
-  return (progress,height,state)=>{
+  return (progress,height,state,travel)=>{
     cut.constant=height;
     renderer.localClippingEnabled=state.hasLayers;
     renderer.clippingPlanes=state.hasLayers?[]:[cut];
@@ -189,6 +213,7 @@ export function planRenderer(renderer,scene,building,camera,cues,street){
     uniforms.pixel.value.set(1/width,1/h);
     uniforms.inv.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse);
     uniforms.time.value=progress;
+    uniforms.travel.value=travel;
     renderer.setRenderTarget(target);
     renderer.render(scene,camera);
     if(uniforms.hasMask.value){

@@ -33,10 +33,14 @@ select{border:1px solid #ffffff40;border-radius:5px;padding:5px}
   #chapters button{font-size:11px}
   nav,#controls{gap:10px;font-size:12px}
 }
+@media(max-width:1100px){
+  #chapters{display:grid;grid-template-columns:repeat(7,1fr)}
+  #chapters button{padding:5px 0}
+}
 @media(max-width:620px){
   .desk{display:none}.designer{margin-left:auto}
-  #chapters{display:grid;grid-template-columns:repeat(4,1fr)}
-  #chapters button{padding:6px 0}
+  #chapters{display:grid;grid-template-columns:repeat(5,1fr)}
+  #chapters button{padding:4px 0;font-size:clamp(9px,2.6vw,11px)}
   #caption,#readout{padding:8px 10px}
   #sheet,#readout{font-size:9px}
   #controls{gap:6px}

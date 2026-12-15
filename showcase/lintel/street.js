@@ -1,58 +1,20 @@
 import * as T from 'three';
 
-// The numbered Pearl Street route is in model coordinates, not pixels.
-// The east orbit fits between the upper right arch and the fascia.
-// [x, height, playhead] for the descending arc and its upward hook.
-const pearlPath=[
-  [0,15.1,.229],       // 1  Emblem
-  [-7.35,14.3,.236],   // 2  West parapet
-  [-5.4,10,.241],
-  [-1.5,7,.246],
-  [5.2,5.6,.253],      // 3  Last rectangular window
-  [7.35,8.3,.260],     // 4  East return
-  [6.4,10.9,.267],     // 5  Right arch
-];
-
-// A reversible arrival field for the upper facade. The swept edge widens
-// behind the tip. Compute once, independent of viewport and playback rate.
-export function pearlWash(){
-  const size=256, data=new Uint8Array(size*size);
-  const curve=new T.CatmullRomCurve3(pearlPath.map(p=>new T.Vector3(...p)),false,'catmullrom',.4);
-  const samples=curve.getPoints(80);
-  for(let j=0;j<size;j++){
-    const y=17*(j+.5)/size;
-    for(let i=0;i<size;i++){
-      const x=18*(i+.5)/size-9;
-      let arrival=.272;
-      for(const pt of samples){
-        const d2=(pt.x-x)**2+(pt.y-y)**2;
-        arrival=Math.min(arrival,pt.z+.003*Math.sqrt(d2)+.001*d2);
-      }
-      data[j*size+i]=Math.round((arrival-.229)/.043*255);
-    }
-  }
-  const texture=new T.DataTexture(data,size,size,T.RedFormat);
-  texture.minFilter=texture.magFilter=T.LinearFilter;
-  texture.needsUpdate=true;
-  return texture;
-}
-
-// Keep the camera looking into the stroke. Use eased, overlapping moves
-// instead of making the camera chase every change in brush direction.
+// One arc around the corner. Track along the glazing as the orbit
+// changes direction so the frame keeps moving through the east view.
 export function streetView(t,aspect){
   const ease=(a,b)=>T.MathUtils.smoothstep(t,a,b);
-  const side=ease(.244,.322)-ease(.367,.421);
-  const left=ease(.225,.239)-ease(.239,.259);
-  const right=ease(.239,.259)-ease(.271,.319);
-  const upper=ease(.201,.232)-ease(.238,.255);
-  const arch=ease(.253,.277)-ease(.290,.322);
-  const pier=ease(.367,.401)-ease(.401,.428);
+  const corner=.45*ease(.08,.209)*(1-ease(.224,.264));
+  const side=corner+ease(.264,.34)-ease(.34,.424);
+  const east=ease(.231,.264)-ease(.264,.32);
+  const returnTurn=ease(.348,.39)-ease(.39,.424);
   const width=T.MathUtils.smoothstep(aspect,.5,1.85);
   return {
     side,
-    pan:(-3.4*left+3.5*right+3*pier)*(.22+.78*width),
-    lift:(1.65*upper-.85*right+1.75*arch-1.48*pier)*(.75+.25*width),
-    orbit:1.48*side-.11*left,
+    pan:(4.6*corner+1.8*east+1.4*returnTurn)*(.25+.75*width),
+    lift:1.3*(ease(.222,.248)-ease(.248,.279))-1.45*ease(.364,.423),
+    track:2.5*(ease(.298,.355)-ease(.355,.408)),
+    orbit:1.49*side,
   };
 }
 
@@ -89,7 +51,7 @@ export function streetWindows(exterior){
     const start=z>15 ? .224 :
       stained ? .332+(-z-2)*.00155 : .320+.00055*(11-y)+.00019*(14-z);
     const original=mat.emissiveIntensity;
-    if(!stained)mat.emissive.set(0xffb562);
+    if(!stained)mat.emissive.set(0xffe6c6);
     const light=o.userData.streetLamp={value:0};
     lamps.push({mat,stained,start,original,light});
   });
@@ -99,7 +61,7 @@ export function streetWindows(exterior){
       const on=T.MathUtils.smoothstep(t,start,start+.005);
       const fade=T.MathUtils.smoothstep(t,.416,.465);
       light.value=on;
-      mat.emissiveIntensity=stained ? T.MathUtils.lerp(1.6*on,original,fade) : 1.02*on;
+      mat.emissiveIntensity=stained ? T.MathUtils.lerp(1.6*on,original,fade) : .66*on;
       if(stained)intensities.push(mat.emissiveIntensity);
     }
     return intensities;

@@ -3,6 +3,7 @@ import {buildCues} from './cues.js';
 import {timingPanel} from './timing-panel.js';
 import * as T from 'three';
 import {loadImaginariumBuilding,resolveBase,designerUrl} from '../shared/showcase_core.js';
+import {buildRoute} from './route.js';
 import {arrival} from '../../arrival.js';
 import {planRenderer} from './ink.js';
 import {annotate} from './sheet.js';
@@ -65,10 +66,15 @@ ground.receiveShadow=true;
 const street=streetContext(),lightWindows=streetWindows(b.exterior);
 scene.add(ground,street);
 const cues=buildCues(b.root,camera,renderer.domElement);
-const render=planRenderer(renderer,scene,b,camera,cues,street);
-const curve=offset=>new T.CatmullRomCurve3(arrival.slice(2).map(p=>new T.Vector3(...p.slice(offset,offset+3))));
-const path=curve(0), gaze=curve(3);
-path.arcLengthDivisions=4096;
+const {path,pose,advance,marks,metres,pace:walkingPace}=buildRoute(arrival);
+const render=planRenderer(renderer,scene,b,camera,cues,street,metres);
+const landingDoor=new T.Group();
+landingDoor.name='west-landing-hinge';
+landingDoor.position.set(-2.94,0,3.92);
+b.root.add(landingDoor);
+for(const name of ['leaf','knob_hall','knob_room']){
+  landingDoor.attach(b.root.getObjectByName('f2_landing_door_'+name));
+}
 const lerp=T.MathUtils.lerp;
 const ramp=(a,b,x)=>T.MathUtils.smoothstep(x,a,b);
 const clamp=x=>T.MathUtils.clamp(x,0,1);
@@ -77,11 +83,16 @@ const chapters=[
   [0,'Plan','Middle floor','A–102   /   MODEL DIMENSIONS'],
   [.164,'Rise','Walls in section','02   /   VERTICAL CUT'],
   [.229,'Pearl St','Pearl Street','03   /   SOUTH ELEVATION'],
-  [.512,'Stair','The public stair','04   /   GROUND TO MIDDLE'],
+  [.542,'Stair','The public stair','04   /   GROUND TO MIDDLE'],
   [.65,'Hall','Grand Hall','05   /   MIDDLE FLOOR'],
-  [.71,'Dais','North dais','06   /   STAGE END'],
-  [.90,'West stair','West stair','07   /   GALLERY ACCESS'],
-  [1,'Gallery','West gallery','08   /   TOP FLOOR']
+  [.682,'Dais','North dais','06   /   STAGE END'],
+  [marks.west+.007,'West stair','West stair','07   /   GALLERY ACCESS'],
+  [marks.gallery,'Gallery','West gallery','08   /   TOP FLOOR'],
+  [marks.return+.012,'Hall loop','Grand Hall','09   /   RETURN LOOP'],
+  [marks.passage,'East passage','East passage','10   /   MIDDLE FLOOR'],
+  [marks.billiards+.009,'Billiards','Billiards','11   /   PEARL WINDOWS'],
+  [marks.rooms+.004,'West rooms','West rooms','12   /   MIDDLE FLOOR'],
+  [marks.switchback+.006,'Switchback','Switchback stair','13   /   HALF LANDING']
 ];
 for(const [p,label] of chapters){
   const button=document.createElement('button');
@@ -93,11 +104,12 @@ function draw(t){
   const p=editor.cameraTime(t);
   const wide=camera.aspect>1.08;
   const height=lerp(5.5,16.6,ramp(.052,.239,p));
-  const flat=ramp(.014,.245,p);
-  // Start the wash as the crown clears the section. The return orbit
-  // waits for the last lit window. Keep the slow approach independent.
-  const {side,orbit,pan,lift}=streetView(p,camera.aspect);
-  const approach=ramp(.429,.470,p);
+  const flat=ramp(0,.245,p);
+  const {side,orbit,pan,lift,track}=streetView(p,camera.aspect);
+  // Overlap the return with the push towards the door. Keep moving
+  // forward at the join with the walking rail.
+  const u=clamp((p-.412)/.058);
+  const approach=u*u*(2-u);
   street.visible=ground.visible=p>=.22;
   const windows=lightWindows(p);
   const initial=wide?Math.max(27.6,47/camera.aspect):Math.max(53,24/camera.aspect);
@@ -107,22 +119,16 @@ function draw(t){
   const frame=lerp(initial,elevation,flat)+5*Math.sin(Math.PI*flat);
   const lens=lerp(2.4,35,flat);
   const distance=frame/(2*Math.tan(T.MathUtils.degToRad(lens*.5)));
-  const azimuth=lerp(wide?Math.PI*.5:0,orbit,ramp(.063,.229,p));
+  const azimuth=lerp(wide?Math.PI*.5:0,orbit,ramp(.055,.229,p));
   const zenith=lerp(1.47,1.31,side)*flat+.00001;
   look.set(0,lerp(4.3,6.9-1.42*corner-.46*side,flat),lerp(-2.3,lerp(4,-1.6,side),flat));
+  eye.setFromSphericalCoords(distance,zenith,azimuth).add(look);
   look.x+=pan;
   look.y+=lift;
-  eye.setFromSphericalCoords(distance,zenith,azimuth).add(look);
+  look.z-=track;
 
-  // Ease projected scale (distance to the facade times the lens tangent).
-  // Linear travel in metres accelerates violently once close to the door.
-  // Drift to a rest just inside the hall as oak and glass begin
-  // to appear. Ease out of it without a catch-up cut to the dais.
-  const rest=.012*(ramp(.62,.646,p)-ramp(.66,.73,p));
-  const rail=p<.55?lerp(.362,.55,clamp((p-.47)/.08)):p-rest;
-  const parameter=path.getUtoTmapping(clamp((rail-.362)/.638));
-  const entry=path.getPoint(parameter),target=gaze.getPoint(parameter);
-  camera.fov=lerp(lens,lerp(65,76,ramp(.362,.43,rail)),approach);
+  const {entry,target,m}=pose(p);
+  camera.fov=lerp(lens,lerp(65,76,ramp(.47,.512,p)),approach);
   if(approach===1){
     eye.copy(entry);look.copy(target);
   }else if(approach>0){
@@ -133,9 +139,7 @@ function draw(t){
     eye.lerp(entry,(eye.z-z-depth)/(eye.z-entry.z));
     look.lerp(target,approach);
   }
-  // Look down the run of steps and into the room before lifting to the stage.
-  look.y-=.63*(ramp(.487,.505,p)-ramp(.528,.553,p));
-  look.y-=1.55*(ramp(.618,.646,p)-ramp(.66,.695,p));
+  landingDoor.rotation.y=1.52*ramp(metres.door-3.5,metres.door-.8,m);
   camera.position.copy(eye);
   camera.lookAt(look);
   camera.near=Math.max(.04,eye.distanceTo(look)-39);
@@ -145,10 +149,11 @@ function draw(t){
   const open=ramp(.477,.498,p);
   doors.forEach((g,i)=>g.rotation.y=(i?-1:1)*1.52*open);
   const state=cues.apply(t,height);
-  render(p,height,state);
+  render(p,height,state,m);
   editor.update(t);
-  annotate($('keys'),camera,1-ramp(.024,.074,p),wide,path);
-  const current=[0,.063,.229,.498,.606,.683,.839,.956].findLastIndex(v=>v<=p);
+  annotate($('keys'),camera,1-ramp(.024,.074,p),wide,path,metres.hall);
+  const current=[0,.063,.229,.504,.616,.673,marks.west-.004,marks.gallery-.01,
+    marks.return,marks.exit,marks.billiards,marks.rooms,marks.switchback-.007].findLastIndex(v=>v<=p);
   for(const [i,button] of [...$('chapters').children].entries()){
     if(i===current) button.setAttribute('aria-current','step'); else button.removeAttribute('aria-current');
   }
@@ -165,7 +170,7 @@ function draw(t){
   $('percent').textContent=Math.round(t*100)+'%';
   $('progress').value=Math.round(t*10000);
   $('progress').style.setProperty('--filled',100*t+'%');
-  window.__SHOWCASE_STATE__={ready:true,tau:t,cameraTime:p,windows,open,fov:camera.fov,cues:state.values,height,eye:eye.toArray(),aim:look.toArray(),chapter:current,
+  window.__SHOWCASE_STATE__={ready:true,tau:t,cameraTime:p,metres:m,marks,landingDoor:landingDoor.rotation.y,windows,open,fov:camera.fov,cues:state.values,height,eye:eye.toArray(),aim:look.toArray(),chapter:current,
     components:b.root.children.filter(o=>o.isGroup).map(o=>o.name)};
 }
 
@@ -211,26 +216,27 @@ addEventListener('keydown',e=>{
 // Seconds per unit of the original editable timeline. Reserve time for
 // looking at the two elevations independently of the length of the rail.
 function pace(p){
-  if(p<.229)return 67;
-  if(p<.421)return 148;
-  if(p<.47)return 194;
-  return p<.55?154:p<.73?140:105;
+  if(p>=.47)return walkingPace(p);
+  return 37+32*ramp(.193,.25,p)+25*ramp(.397,.452,p);
 }
 function animate(now){
   const dt=Math.min(.1,(now-previous)/1000);
   previous=now;
   if(playing){
-    seek(progress+dt*Number($('speed').value)/pace(progress));
+    const seconds=dt*Number($('speed').value);
+    seek(progress<.47?progress+seconds/pace(progress):advance(progress,seconds));
     if(progress===1)play(false);
   }else if(progress!==aim){
     // Slow scroll bursts through the elevations and thresholds. Direct
     // scrubbing, chapter jumps and the timing editor remain frame-exact.
     const limited=Math.max(progress,aim)>.235;
-    if(limited&&Math.abs(aim-progress)>.008){
-      aim=progress+Math.sign(aim-progress)*.008;
+    const limit=Math.min(.008,.65/pace(progress));
+    if(limited&&Math.abs(aim-progress)>limit){
+      aim=progress+Math.sign(aim-progress)*limit;
       scrollTo({top:aim*extent(),behavior:'instant'});
     }
-    const step=limited?dt*2/pace(progress):1;
+    const step=progress>.47?Math.abs(advance(progress,Math.sign(aim-progress)*dt*2)-progress)
+      :limited?dt*2/pace(progress):1;
     const delta=(aim-progress)*(1-Math.exp(-dt*11));
     progress=Math.abs(aim-progress)<.00005?aim:progress+T.MathUtils.clamp(delta,-step,step);
     dirty=true;
