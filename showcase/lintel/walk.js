@@ -7,6 +7,8 @@ import {arrival} from '../../arrival.js';
 import {planRenderer} from './ink.js';
 import {annotate} from './sheet.js';
 
+// Scroll position is the playhead. A restored offset can skip the opening.
+history.scrollRestoration='manual';
 const $=id=>document.getElementById(id);
 const root=resolveBase().root;
 document.querySelector('.venue-index').href=root+'index.html';
@@ -232,9 +234,8 @@ function animate(now){
   requestAnimationFrame(animate);
 }
 const query=new URLSearchParams(location.search),editMode=query.get('edit');
-const streetPreview=query.get('view')==='street'&&!editMode;
 const editor=timingPanel(cues,{
-  previewOriginal:streetPreview,
+  previewOriginal:query.get('view')==='street'&&!editMode,
   now:()=>progress,
   pause:()=>jump(progress),
   seek:jump,
@@ -242,8 +243,9 @@ const editor=timingPanel(cues,{
 });
 T.DefaultLoadingManager.onLoad=()=>dirty=true;
 resize();
-progress=aim=clamp(scrollY/extent());
-if(streetPreview)jump(.245);
+// Both the hub and the earlier shared preview start on the flat drawing.
+// Only explicit editor links open partway through the sequence.
+jump(0);
 if(editMode==='color'||editMode==='layers'){
   jump(editMode==='color' ? .65 : .105);
   editor.open(editMode==='color'?'shell/floor':'overhead');
