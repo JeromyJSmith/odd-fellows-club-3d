@@ -19,8 +19,15 @@
     var q = new URLSearchParams(location.search);
     window.__VIEWER_POPOUT__ = q.get('popout');
     if (window.__VIEWER_POPOUT__) return;               // pop-out windows never boot 3D
-    var mode = q.get('renderer') || (navigator.gpu ? 'webgpu' : 'webgl');
+    // Wave 12B: Auto-select Metal-backed WebGLRenderer on iPhone/iPad/Android touch devices
+    // so mobile runs smoothly at 60 FPS, while desktop Chrome keeps WebGPURenderer default.
+    var isTouchMobile = /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent || '')
+      || (navigator.maxTouchPoints > 1 && /Macintosh/i.test(navigator.userAgent || ''));
+    var perfPref = q.get('perf') || 'auto';
+    var mode = q.get('renderer') || ((isTouchMobile || perfPref === 'mobile') ? 'webgl' : (navigator.gpu ? 'webgpu' : 'webgl'));
     window.__VIEWER_MODE__ = mode;
+    window.__VIEWER_IS_MOBILE__ = isTouchMobile;
+    window.__VIEWER_PERF_PREF__ = perfPref;
     var im = document.createElement('script');
     im.type = 'importmap';
     im.textContent = JSON.stringify({
@@ -207,8 +214,10 @@
   @media (max-width: 767px) {
     .rail { display: none; }
     #hamburger { display: flex; align-items: center; justify-content: center; }
-    #toppill { left: 54px; transform: none; max-width: calc(100vw - 120px); }
+    #toppill { left: 54px; transform: none; max-width: calc(100vw - 64px); overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+    #toppill::-webkit-scrollbar { display: none; }
     #toppill .brand { display: none; }
+    #tour-scrubber { bottom: 48px; width: calc(100vw - 24px); }
     #bottompill { max-width: calc(100vw - 24px); gap: 6px; padding-left: 10px; }
     #bottompill .capx { display: none; }                 /* compact/truncated cleanly at 390px */
     #hintpill { display: none; }
@@ -222,6 +231,7 @@
   body.popout { background: #100e0d; }
   body.popout #app, body.popout .rail, body.popout #toppill, body.popout #bottompill,
   body.popout #hintpill, body.popout #banner, body.popout #pinbar, body.popout #hamburger,
+  body.popout #tour-scrubber,
   body.popout .w5modal, body.popout #pinpop, body.popout #caldrawer { display: none !important; }
   #popout-host { position: fixed; inset: 0; display: none; }
   body.popout #popout-host { display: block; }
@@ -243,6 +253,20 @@
   .w12row .ro { font-size: 11px; color: #f3d9a4; min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
   .w12row button { font-size: 11px; padding: 3px 8px; }
   .w12row button.on { background: #14532d; border-color: #22c55e; color: #dcfce7; }
+  /* ---- Wave 12B · touch-draggable Tour Progress Scrubber + Apple AR Quick Look pills ---- */
+  #tour-scrubber { position: fixed; bottom: 52px; left: 50%; transform: translateX(-50%); z-index: 23;
+    display: flex; align-items: center; gap: 8px; width: min(460px, calc(100vw - 130px));
+    padding: 5px 12px; border-radius: 999px; background: var(--obsidian); border: 1px solid var(--hairline);
+    backdrop-filter: blur(12px); touch-action: none; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+  #tour-scrubber.hidden { display: none; }
+  #tour-scrubber .lbl { font-size: 10px; color: var(--accent-top); letter-spacing: .05em; white-space: nowrap; }
+  #tour-scrub-range { flex: 1; min-width: 80px; accent-color: #e2c997; touch-action: none; cursor: pointer; }
+  #tour-scrub-pct { font-size: 10.5px; color: #f3d9a4; min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+  .ar-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .ar-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px;
+    background: #241c12; border: 1px solid #6b5a3e; color: #f3d9a4; text-decoration: none; font-size: 11px; }
+  .ar-pill:hover { background: #362a1b; border-color: #e2c997; }
+  .ar-pill img { width: 18px; height: 18px; border-radius: 4px; object-fit: cover; flex-shrink: 0; }
 </style>
 </head>
 <body>
@@ -492,12 +516,47 @@
     <div class="row"><label class="t">WALK MODE</label>
       <button id="tg-ghostfly" class="on">Ghost Fly: ON</button>
     </div>
+    <div class="row"><label class="t">PERFORMANCE · MOBILE &amp; DESKTOP</label>
+      <button data-perf="auto" class="on" title="Auto-detect Mobile WebGL vs Desktop WebGPU">Auto</button>
+      <button data-perf="mobile" title="Mobile Fast: WebGL, capped pixelRatio, 2 active lights">Mobile Fast</button>
+      <button data-perf="high" title="Desktop High: full pixelRatio, 4 active lights">Desktop High</button>
+    </div>
+    <div class="row ar-row" id="ar-share-row"><label class="t">IPHONE / IPAD AR QUICK LOOK &amp; 3D DOWNLOADS</label>
+      <a id="ar-walkin-link" class="ar-pill" rel="ar" href="./exports/odd_fellows_1543_pearl_ar.usdz" title="Open 1:1 Walk-In AR in Apple Quick Look on iPhone/iPad">
+        <img src="./textures/ext_pediment_plaque.png" alt="Walk-In AR 1:1" /><span>📱 Walk-In AR (.USDZ)</span>
+      </a>
+      <a id="ar-dollhouse-link" class="ar-pill" rel="ar" href="./exports/odd_fellows_1543_pearl_dollhouse.usdz" title="Open 3-Floor Cutaway Dollhouse in Apple Quick Look on iPhone/iPad">
+        <img src="./textures/ext_pediment_plaque.png" alt="3-Floor Dollhouse AR" /><span>🏠 Dollhouse AR (.USDZ)</span>
+      </a>
+      <a id="glb-download-link" class="ar-pill" href="./exports/odd_fellows_1543_pearl_unified.glb" download title="Download standalone single-file 3D building (.GLB)">
+        <span>📦 Unified 3D (.GLB)</span>
+      </a>
+    </div>
+    <script>
+      (function () {
+        if (location.pathname.indexOf('./') !== -1) {
+          var m = {
+            'ar-walkin-link': '../../models/exports/odd_fellows_1543_pearl_ar.usdz',
+            'ar-dollhouse-link': '../../models/exports/odd_fellows_1543_pearl_dollhouse.usdz',
+            'glb-download-link': '../../models/exports/odd_fellows_1543_pearl_unified.glb'
+          };
+          Object.keys(m).forEach(function (id) { var a = document.getElementById(id); if (a) a.href = m[id]; });
+        }
+      })();
+    </script>
     <div class="row"><label class="t">QUICK LINKS</label>
       <a href="./billiards.html" style="color:#9fd0ff;font-size:11px;text-decoration:none;padding:4px 2px">🎱 Billiards Lounge · 2nd Fl standalone viewer →</a>
       <a id="link-showcase" href="./showcase/" style="color:#e2c997;font-size:11px;text-decoration:none;padding:4px 2px" onclick="if(location.pathname.includes('/scenes/'+'viewer/'))this.href='../showcase/';">✦ 2D→3D Scrollytelling Showcase Hub (6 Styles) →</a>
     </div>
   </div>
 </aside>
+
+<!-- ================= Wave 12B · touch-draggable Tour Progress Scrubber (Scroll Walk) ================= -->
+<div id="tour-scrubber" role="group" aria-label="Tour progress scrubber">
+  <span class="lbl">TOUR</span>
+  <input id="tour-scrub-range" type="range" min="0" max="1000" step="1" value="0" aria-label="Scroll Walk progress" />
+  <span id="tour-scrub-pct">0%</span>
+</div>
 
 <!-- ================= BOTTOM status pill + pull-up · Status & Shortcuts (emerald) ================= -->
 <div id="bottompill" role="status" aria-live="polite">

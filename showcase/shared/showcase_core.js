@@ -125,7 +125,8 @@ const MAT_RULES = [
   { re: /stone_pilaster_|stone_pier_|storefront_curb_|se_bay_curb/i, kind: 'sandstone' },
   { re: /brick|parapet|pier|pilaster|annex_ne_brick|oculus_frame|stone_/i, kind: 'brick' },
   { re: /stained|sg_glass/i, kind: 'stained' },
-  { re: /step_up|checker/i, kind: 'checker' },
+  { re: /^step_up_top_|checker/i, kind: 'checker' },
+  { re: /^step_up_riser_/i, kind: 'stepRiser' },
   { re: /floor_main/i, kind: 'grandHallFloor' },
   { re: /floor|hardwood|oak/i, kind: 'hardwood' },
   { re: /storefront_pane|storefront_return|vestibule_splay_glass|vestibule_splay_transom|entrance_door_glass|entrance_transom|f1e_win_glass|oculus_glass|annex_ne_window/i, kind: 'glassGround' },
@@ -177,7 +178,11 @@ function recipeMaterial(kind, stainedName = null) {
     }
     case 'checker':
       return new THREE.MeshStandardMaterial({
-        map: loadTex(TEX.checker, { repeat: [4, 4] }), roughness: 0.50, metalness: 0.04,
+        map: loadTex(TEX.checker, { repeat: [1, 1] }), roughness: 0.52, metalness: 0.04,
+      });
+    case 'stepRiser':
+      return new THREE.MeshStandardMaterial({
+        color: 0x3e2616, roughness: 0.48, metalness: 0.04,
       });
     case 'grandHallFloor':
       // Jero Addendum #3: warmer honey-amber oak floor matching 81880413
@@ -212,6 +217,7 @@ const NESTED = [
   ['baths', 'models/interiors/floor2_west_bathrooms.glb', [0, 0, 0], 0],
   ['kitchen', 'models/interiors/floor3_west_kitchen_rooms.glb', [0, 0, 0], 0],
   ['westCorridor', 'models/interiors/west_locker_corridor.glb', [0, 0, 0], 0],
+  ['f1Lobby', 'models/interiors/floor1_entry_lobby.glb', [0, 0, 0], 0],
 ];
 
 // Wave 9 P0-8: NEVER hide chamfer_(rear|stage)_glass — those are SOLID plaster corner walls!
@@ -454,7 +460,7 @@ export async function loadImaginariumBuilding(scene, opts = {}) {
             boxProjectUV(n, 2.4, 1.25);
           } else if (rule.kind === 'plaque' || rule.kind === 'crest' || rule.kind === 'bladeSign') {
             autoPlanarUV(n);
-          } else if (rule.kind === 'checker') boxProjectUV(n, 1.76, 1.76);
+          } else if (rule.kind === 'checker') worldXZUV(n, 1.76);
           else if ((rule.kind === 'hardwood' || rule.kind === 'grandHallFloor') && /floor_main|floor_oak|hardwood/i.test(nm)) worldXZUV(n, 2.0);
           const mat = recipeMaterial(rule.kind);
           if (mat) {

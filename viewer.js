@@ -78,7 +78,16 @@ if (MODE === 'webgpu' && THREE.WebGPURenderer) {
 } else {
   renderer = new THREE.WebGLRenderer({ antialias: true });
 }
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+// Wave 12B · Mobile / Desktop Performance Profile ('auto' | 'mobile' | 'high')
+let perfProfile = window.__VIEWER_PERF_PREF__ || 'auto';
+const isMobilePerf = () => perfProfile === 'mobile' || (perfProfile === 'auto' && Boolean(window.__VIEWER_IS_MOBILE__));
+const maxActivePointLights = () => (isMobilePerf() ? 2 : 4);
+const applyPixelRatio = () => {
+  if (!renderer) return;
+  const cap = isMobilePerf() ? 1.35 : 2.0;
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, cap));
+};
+applyPixelRatio();
 renderer.setSize(innerWidth, innerHeight);
 $('#app').appendChild(renderer.domElement);
 
@@ -485,13 +494,15 @@ function applyShellTextures() {
       o.material = texturedMat(TEX.floor, { roughness: 0.48, extra: { color: new THREE.Color(0xd8a26a) } });
       worldXZUV(o, 2.0);
     }
-    if (/^step_up_/i.test(o.name || '') && TEX.tile) {
+    if (/^step_up_top_/i.test(o.name || '') && TEX.tile) {
       TEX.tile.wrapS = TEX.tile.wrapT = THREE.RepeatWrapping;
       TEX.tile.needsUpdate = true;
       o.material = texturedMat(TEX.tile, { roughness: 0.52 });
-      // Clean Machine fix: 8x8 tile sheet @ 1.76 m repeat => razor-sharp 0.22 m x 0.22 m square tiles
-      // on both tops & risers (RepeatWrapping prevents ClampToEdge candy-stripes).
-      boxProjectUV(o, 1.76);
+      // Wave 13: checkered tile STRICTLY on horizontal top surfaces (step_up_top_*);
+      // 8x8 tile sheet @ 1.76 m repeat => crisp 0.22 m x 0.22 m square tiles on XZ tops.
+      worldXZUV(o, 1.76);
+    } else if (/^step_up_riser_/i.test(o.name || '')) {
+      o.material = new THREE.MeshStandardMaterial({ color: 0x3e2616, roughness: 0.48, metalness: 0.04 });
     }
   });
   applyMood(currentMood);
@@ -1109,7 +1120,15 @@ async function loadUnifiedBuilding() {
     // view-angle All-Floor Cutaway ('full' mode NEVER cuts — all four brick walls stay solid).
     viewCut = makeViewAngleCutaway([exteriorRoot, billiardsRoot, skyLoungeRoot].filter(Boolean));
     await applyExteriorPBR(exteriorRoot);
-    exteriorRoot.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
+    // Wave 12B: Re-enable frustum culling on exteriorRoot after UV projection so offscreen
+    // masonry/trim never burns mobile fragment/vertex budget (qaProbeMesh stays unculled).
+    exteriorRoot.traverse((o) => {
+      if (o.isMesh && o.geometry) {
+        o.geometry.computeBoundingSphere();
+        o.geometry.computeBoundingBox();
+        o.frustumCulled = true;
+      }
+    });
     setupEntranceDoorHinges();                       // Wave 10: hinge the front glass double doors
     softenInteriorPlaster();                         // Wave 10: roughness >= 0.90 plaster, zero glare
     unifiedBuildingGroup.updateWorldMatrix(true, true);
@@ -1233,7 +1252,8 @@ const palletMid = (p) => [(p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2];
 
 function buildPalletMat(p) {
   const W = p.x1 - p.x0, D = p.z1 - p.z0;
-  const cw = 1536, ch = Math.round((cw * D) / W);   // high-res crisp canvas (square texels)
+  // Wave 12B: 512px crisp pallet textures on mobile/tablet (~24 MB VRAM saved), 1536px on desktop.
+  const cw = isMobilePerf() ? 512 : 1536, ch = Math.round((cw * D) / W);
   const px = cw / W, py = ch / D;
   const cv = document.createElement('canvas');
   cv.width = cw; cv.height = ch;
@@ -2294,13 +2314,22 @@ pinsRoot.name = 'wave5_pins';
 scene.add(pinsRoot);
 
 // ---------------------------------------------------------------- Giant North Sundance Calendar
+// Wave 12B: Lazy-allocate the 2048x886 CanvasTexture ONLY when the dormant billboard is shown
+// (saves ~7 MB GPU VRAM at boot on iPhone/iPad while keeping __VIEWER_CAL__ 100% live).
 let calCanvas = null, calTex = null, calMesh = null, calGroup = null;
-function buildNorthCalendar() {
+function ensureCalendarTexture() {
+  if (calTex) return;
   calCanvas = document.createElement('canvas');
   calCanvas.width = 2048; calCanvas.height = 886;              // ~22 m : 9.5 m metric ratio
   calTex = new THREE.CanvasTexture(calCanvas);
   calTex.colorSpace = THREE.SRGBColorSpace;
-  calTex.anisotropy = 8;
+  calTex.anisotropy = isMobilePerf() ? 2 : 8;
+  if (calMesh && calMesh.material) {
+    calMesh.material.map = calTex;
+    calMesh.material.needsUpdate = true;
+  }
+}
+function buildNorthCalendar() {
   const grp = new THREE.Group();
   grp.name = 'north_sundance_calendar';
   const backing = new THREE.Mesh(new THREE.BoxGeometry(0.3, 9.9, 22.4),
@@ -2308,7 +2337,7 @@ function buildNorthCalendar() {
   backing.name = 'calendar_backing';
   grp.add(backing);
   calMesh = new THREE.Mesh(new THREE.PlaneGeometry(22, 9.5),
-    new THREE.MeshBasicMaterial({ map: calTex }));
+    new THREE.MeshBasicMaterial({ color: 0x0f172a }));
   calMesh.rotation.y = Math.PI / 2;                              // faces +X toward Pearl St
   calMesh.position.x = 0.17;
   calMesh.name = 'sundance_calendar_face';
@@ -2316,14 +2345,15 @@ function buildNorthCalendar() {
   grp.add(calMesh);
   grp.position.set(-22.5, 9.5, 2.4);                             // NORTH behind & above alley/NW tower
   // Jero steering: keep the 3D billboard DORMANT/OFF — zero floating calendar in the scene.
-  // (Drawer/modal/sign-up code stays live via window.__VIEWER_CAL__ hooks.)
   grp.visible = false;
   calGroup = grp;
   scene.add(grp);
   calReady = true;
 }
 function drawCalendar() {
-  if (!calReady || !calCanvas) return;
+  if (!calReady || !calGroup || !calGroup.visible) return;       // lazy: zero GPU canvas work while dormant
+  ensureCalendarTexture();
+  if (!calCanvas) return;
   const g = calCanvas.getContext('2d');
   const W = calCanvas.width, H = calCanvas.height;
   const grad = g.createLinearGradient(0, 0, 0, H);
@@ -3210,36 +3240,39 @@ const WALK = [
   wp(-5.20, 8.30,  2.85, -5.20, 9.00,  4.80, 82),// 123 climbing Flight 2B (M2 -> F3 8.15)
   wp(-5.20, 9.00,  4.50, -5.20, 9.80,  6.60, 82),// 124 mid Flight 2B
   wp(-5.20, 9.80,  6.20, -5.20, 9.80,  6.95, 82),// 125 Flight 2B arrival onto Floor 3 Landing L3
-  wp(-5.20, 9.80,  6.95, -2.50, 9.80,  6.95, 84),// 126 L3 -> East across F3 Hallway to Kitchen door
-  wp(-2.50, 9.80,  6.95, -2.50, 9.80,  7.75, 84),// 127 Kitchen North Door OUTSIDE anchor X=-2.50
-  wp(-2.50, 9.80,  7.75, -2.50, 9.80,  8.55, 84),// 128 exact doorway centerline Z=7.75
-  wp(-2.50, 9.80,  8.55, -2.50, 9.80,  9.30, 84),// 129 INSIDE F3 Catering Kitchen anchor
-  wp(-2.50, 9.80,  9.30, -4.20, 9.80, 10.20, 84),// 130 kitchen sweep West to Green Room door
-  wp(-4.20, 9.80, 10.20, -5.20, 9.80,  9.95, 84),// 131 SW Green Room West door approach — STRICTLY X=-5.20 (door clear X[-5.65,-4.75])
-  wp(-5.20, 9.80,  9.95, -5.20, 9.80, 11.75, 84),// 132 straight through the doorway centerline (kr_partition_cross Z=10.80..10.85)
-  wp(-5.20, 9.80, 11.75, -4.65, 9.80, 12.70, 84),// 133 INSIDE Green Room West sweep
-  wp(-4.65, 9.80, 12.70, -3.88, 9.80, 12.70, 84),// 134 kr_partition door OUTSIDE anchor (t2g pair)
-  wp(-3.88, 9.80, 12.70, -3.10, 9.80, 12.70, 84),// 135 through the divider doorway centerline X=-3.88
-  wp(-3.10, 9.80, 12.70, -1.60, 9.80, 13.40, 84),// 136 INSIDE SW Green Room East sweep
-  wp(-1.60, 9.80, 13.40, -3.88, 9.80, 12.70, 84),// 137 back East to the divider doorway
-  wp(-3.88, 9.80, 12.70, -4.65, 9.80, 12.70, 84),// 138 back through into Green Room West
-  wp(-4.65, 9.80, 12.70, -5.20, 9.80, 11.60, 84),// 139 Green Room W door approach
-  wp(-5.20, 9.80, 11.60, -5.20, 9.80, 10.82, 84),// 140 back through into the Kitchen (STRICTLY X=-5.20 axis)
-  wp(-5.20, 9.80,  9.95, -3.40, 9.80,  9.40, 84),// 141 kitchen sweep East to the X=0 archway (exit strictly on the X=-5.20 axis)
-  wp(-3.40, 9.80,  9.40, -2.20, 9.80,  9.25, 84),// 142 Kitchen south door X=-2.20 approach
-  wp(-2.20, 9.80,  9.25,  0.00, 9.80,  9.25, 84),// 143 aligned archway centerline X=0.0 Z=9.25
-  wp( 0.00, 9.80,  9.25,  0.90, 9.80,  9.25, 84),// 144 archway centerline X=0.0
-  wp( 0.90, 9.80,  9.25,  3.60, 9.80,  9.50, 84),// 145 archway INSIDE anchor X=+0.90
-  wp( 3.60, 9.80,  9.50,  3.20, 9.60, 14.00, 84),// 146 F3 SKY LOUNGE & Pearl St arches!
-  wp( 4.20, 9.80,  6.50,  2.50, 9.60, 13.50, 82),// 147 Sky Lounge panoramic sweep (mode='full'!)
-  wp( 3.00, 9.80,  8.00,  4.50, 9.70, 12.00, 82),// 148 Sky Lounge second angle
-  // ---- F · REAL ground-floor exit to the 6 West Pallets (mode='full' throughout!) ----
-  wp( 4.50, 9.80, 12.00,  0.90, 9.80,  9.25, 82),// 149 leave Sky Lounge back through the archway
-  wp( 0.90, 9.80,  9.25, -2.20, 9.80,  9.25, 82),// 150 archway centerline westbound
-  wp(-2.20, 9.80,  9.25, -2.50, 9.80,  8.55, 82),// 151 Kitchen anchor
-  wp(-2.50, 9.80,  8.55, -2.50, 9.80,  7.75, 82),// 152 Kitchen North Door centerline
-  wp(-2.50, 9.80,  7.75, -2.50, 9.80,  6.95, 82),// 153 back onto the F3 Landing
-  wp(-2.50, 9.80,  6.95, -5.20, 9.80,  6.95, 82),// 154 L3 westbound to Flight 2B top
+  // ---- Wave 13B Floor 3: Consolidated SW Workshop/Board Room -> 3rd-Floor Bathroom -> Relocated North Kitchen -> NW Sky Lounge Archway! ----
+  wp(-5.20, 9.80,  6.95, -3.40, 9.80,  6.95, 84),// 126 L3 -> East across F3 Hallway to Workshop Room double door
+  wp(-3.40, 9.80,  6.95, -3.40, 9.80,  7.74, 84),// 127 Workshop Room North double door OUTSIDE anchor X=-3.40
+  wp(-3.40, 9.80,  7.74, -3.40, 9.80,  8.95, 84),// 128 straight through 1.60m Workshop double doorway centerline Z=7.74
+  wp(-3.40, 9.80,  8.95, -1.60, 9.80,  9.20, 84),// 129 INSIDE 25-30 person SW Workshop / Board Room (North aisle)
+  wp(-1.60, 9.80,  9.20, -5.20, 9.45, 13.60, 84),// 130 pan SW across 12-chair Board Table & Pearl St Arches #1/#2
+  wp(-5.40, 9.80,  9.20, -1.40, 9.45, 13.40, 84),// 131 sweep across unified open Workshop Room (ZERO middle divider!)
+  wp(-3.40, 9.80,  8.95, -3.40, 9.80,  7.74, 84),// 132 return to Workshop double doorway
+  wp(-3.40, 9.80,  7.74, -3.40, 9.80,  6.625,84),// 133 exit onto F3 Hallway aligned to 3rd-Floor Bathroom door
+  wp(-3.40, 9.80,  6.625,-2.15, 9.80,  6.625,84),// 134 3rd-Floor Bathroom West doorway approach Z=+6.625
+  wp(-2.15, 9.80,  6.625,-1.30, 9.80,  6.625,84),// 135 through 0.95m Bathroom doorway centerline X=-2.15
+  wp(-1.30, 9.80,  6.625,-0.35, 9.40,  6.625,84),// 136 INSIDE compact 3rd-Floor Bathroom (WC + vanity + mirror)
+  wp(-2.15, 9.80,  6.625,-3.05, 9.80,  6.625,84),// 137 exit 3rd-Floor Bathroom back into F3 Hallway
+  wp(-3.05, 9.80,  6.625,-3.05, 9.80,  5.25, 84),// 138 turn North toward Relocated Catering Kitchen South door X=-3.05
+  wp(-3.05, 9.80,  5.25, -3.05, 9.80,  4.55, 84),// 139 Kitchen South doorway OUTSIDE anchor X=-3.05
+  wp(-3.05, 9.80,  4.55, -3.05, 9.80,  3.485,84),// 140 straight through 1.20m Kitchen doorway into Relocated North Kitchen
+  wp(-3.05, 9.80,  3.485,-2.20, 9.50,  1.45, 84),// 141 INSIDE Relocated North Kitchen (range, hood, fridge, island against Great Hall South wall!)
+  wp(-1.20, 9.80,  3.485, 0.00, 9.80,  3.485,84),// 142 turn East along aligned NW Sky Lounge Archway axis Z=+3.485
+  wp( 0.00, 9.80,  3.485, 0.95, 9.80,  3.485,84),// 143 straight through NW Kitchen->Sky Lounge Archway (X=0, Z=+3.485, clear of piano!)
+  wp( 0.95, 9.80,  3.485, 2.20, 9.60,  6.00, 84),// 144 NW Sky Lounge arrival — piano North, banquet hall South!
+  wp( 1.35, 9.80,  4.65,  3.75, 9.60,  9.50, 84),// 145 clear diagonal aisle into Sky Lounge center
+  wp( 3.75, 9.80,  6.80,  3.50, 9.55, 13.80, 84),// 146 F3 SKY LOUNGE & Pearl St Arches #3/#4!
+  wp( 3.75, 9.80,  9.50,  5.20, 9.60, 14.00, 82),// 147 Sky Lounge panoramic sweep (mode='full'!)
+  // ---- F · REAL ground-floor exit via NW Archway -> Kitchen -> F3 Hallway -> Stairs -> Pearl St -> West Pallets ----
+  wp( 3.75, 9.80,  6.80,  1.35, 9.80,  4.65, 82),// 148 leave Sky Lounge northbound
+  wp( 1.35, 9.80,  4.65,  0.95, 9.80,  3.485,82),// 149 line up with NW Archway Z=+3.485
+  wp( 0.95, 9.80,  3.485, 0.00, 9.80,  3.485,82),// 150 westbound through NW Archway centerline X=0
+  wp( 0.00, 9.80,  3.485,-1.20, 9.80,  3.485,82),// 151 back into North Catering Kitchen
+  wp(-1.20, 9.80,  3.485,-3.05, 9.80,  3.485,82),// 152 across Kitchen to South doorway X=-3.05
+  wp(-3.05, 9.80,  3.485,-3.05, 9.80,  4.55, 82),// 153 straight through Kitchen South doorway
+  wp(-3.05, 9.80,  4.55, -3.05, 9.80,  5.45, 82),// 154 back into F3 Hallway
+  wp(-3.05, 9.80,  5.45, -3.40, 9.80,  6.95, 82),// 155 F3 Hallway South to L3 alignment
+  wp(-3.40, 9.80,  6.95, -5.20, 9.80,  6.95, 82),// 156 L3 westbound to Flight 2B top
   wp(-5.20, 9.80,  6.95, -5.20, 9.00,  4.80, 82),// 155 DOWN Flight 2B (F3 -> M2)
   wp(-5.20, 9.00,  4.80, -5.20, 8.30,  2.85, 82),// 156 mid Flight 2B descent
   wp(-5.20, 8.30,  2.85, -5.20, 7.83,  2.05, 82),// 157 Flight 2B bottom -> M2
@@ -3355,6 +3388,11 @@ function applyRailPose() {
   // per-waypoint tour FOV (82–85° rooms / 58° hero) drives it.
   if (!fovManual && Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); }
   controls.target.copy(_rt);                      // seamless Free-Explore handover target
+  // Wave 12B: keep touch Tour Progress Scrubber synced live with railTau
+  const scrub = $('#tour-scrub-range');
+  if (scrub && document.activeElement !== scrub) scrub.value = String(Math.round(railTau * 1000));
+  const pct = $('#tour-scrub-pct');
+  if (pct) pct.textContent = Math.round(railTau * 100) + '%';
 }
 function railUpdate(dt) {
   if (navMode !== 'rail' || camAnim || !(dt > 0)) { railPrevPosValid = false; return; }
@@ -3421,6 +3459,7 @@ function setNavMode(m) {
     controls.update();
   }
   updateResumePill();
+  $('#tour-scrubber')?.classList.toggle('hidden', free);
   applyFurnitureModeVisibility();
   broadcastState();
 }
@@ -3464,6 +3503,111 @@ addEventListener('pointermove', (ev) => {
   lookDrag = { x: ev.clientX, y: ev.clientY };
 });
 addEventListener('pointerup', () => { lookDrag = null; });
+
+// ---- Wave 12B · Touch-Draggable Tour Progress Scrubber + 2-Finger Touch Walk/Pinch ----
+{
+  const scrub = $('#tour-scrub-range');
+  if (scrub) {
+    scrub.addEventListener('input', () => {
+      if (navMode !== 'rail') setNavMode('rail');
+      railPlaying = false;
+      updatePlayBtn();
+      const v = THREE.MathUtils.clamp((+scrub.value || 0) / 1000, 0, 1);
+      railTauTarget = v;
+      railTau = v;
+      applyRailPose();
+    });
+  }
+  let twoFingerLastY = null, twoFingerLastDist = null;
+  renderer.domElement.addEventListener('touchstart', (ev) => {
+    if (ev.touches.length === 2) {
+      lookDrag = null;
+      const a = ev.touches[0], b = ev.touches[1];
+      twoFingerLastY = (a.clientY + b.clientY) * 0.5;
+      twoFingerLastDist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    }
+  }, { passive: true });
+  renderer.domElement.addEventListener('touchmove', (ev) => {
+    if (ev.touches.length !== 2 || twoFingerLastY === null) return;
+    ev.preventDefault();
+    const a = ev.touches[0], b = ev.touches[1];
+    const cy = (a.clientY + b.clientY) * 0.5;
+    const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    const dy = cy - twoFingerLastY;
+    const dd = dist - twoFingerLastDist;
+    twoFingerLastY = cy;
+    twoFingerLastDist = dist;
+    if (navMode === 'rail') {
+      // 2-finger vertical swipe scrubs smoothly along the Scroll Walk rail
+      railTauTarget = THREE.MathUtils.clamp(railTauTarget - (dy * 0.0012 * tourSpeed), 0, 1);
+    } else {
+      // 2-finger pinch/swipe glides along 3D camera gaze through wall collision
+      const g = new THREE.Vector3();
+      camera.getWorldDirection(g);
+      const step = (dd * 0.015 - dy * 0.012) * (freeSpeed / 7);
+      const d = g.multiplyScalar(step);
+      const horiz = wallCol && wallCol.enabled ? wallCol.resolveMove(new THREE.Vector3(d.x, 0, d.z), 0.016) : new THREE.Vector3(d.x, 0, d.z);
+      const vert = wallCol ? wallCol.tryVertical(d.y, 0.016) : new THREE.Vector3(0, d.y, 0);
+      camera.position.add(horiz).add(vert);
+      controls.target.add(horiz).add(vert);
+    }
+  }, { passive: false });
+  renderer.domElement.addEventListener('touchend', (ev) => {
+    if (ev.touches.length < 2) { twoFingerLastY = null; twoFingerLastDist = null; }
+  }, { passive: true });
+}
+
+// ---- Wave 12B · Room-Culled Interior PointLight Manager + Performance Profile API ----
+const _plWorldPos = new THREE.Vector3();
+let _lastActivePointLights = 0, _lastTotalPointLights = 0;
+function cullInteriorPointLights() {
+  const candidates = [];
+  scene.traverse((o) => {
+    if (!o.isPointLight) return;
+    // Skip lights whose ancestor group is explicitly hidden
+    let p = o.parent;
+    while (p) { if (p.visible === false) { o.visible = false; return; } p = p.parent; }
+    if (o.intensity <= 0.001) { o.visible = false; return; }
+    o.getWorldPosition(_plWorldPos);
+    candidates.push({ light: o, d2: _plWorldPos.distanceToSquared(camera.position) });
+  });
+  _lastTotalPointLights = candidates.length;
+  candidates.sort((a, b) => a.d2 - b.d2);
+  const limit = maxActivePointLights();
+  let active = 0;
+  for (let i = 0; i < candidates.length; i++) {
+    const keep = i < limit;
+    candidates[i].light.visible = keep;
+    if (keep) active++;
+  }
+  _lastActivePointLights = active;
+}
+function setPerfProfile(p) {
+  perfProfile = (p === 'mobile' || p === 'high') ? p : 'auto';
+  applyPixelRatio();
+  cullInteriorPointLights();
+  document.querySelectorAll('[data-perf]').forEach((b) => b.classList.toggle('on', b.dataset.perf === perfProfile));
+}
+document.querySelectorAll('[data-perf]').forEach((b) => b.addEventListener('click', () => setPerfProfile(b.dataset.perf)));
+setPerfProfile(perfProfile);
+window.__VIEWER_PERF__ = {
+  getProfile: () => perfProfile,
+  setProfile: (p) => setPerfProfile(p),
+  getRendererMode: () => MODE,
+  isMobile: () => isMobilePerf(),
+  getPixelRatio: () => +(renderer.getPixelRatio ? renderer.getPixelRatio() : devicePixelRatio).toFixed(3),
+  getMaxActiveLights: () => maxActivePointLights(),
+  getActiveLightCount: () => _lastActivePointLights,
+  getTotalPointLights: () => _lastTotalPointLights,
+  getDrawCalls: () => renderer.info?.render?.calls ?? 0,
+  getTriangles: () => renderer.info?.render?.triangles ?? 0,
+  getExteriorUnculledCount: () => {
+    let n = 0;
+    exteriorRoot?.traverse((o) => { if (o.isMesh && o.frustumCulled === false) n++; });
+    return n;
+  },
+  calendarTextureAllocated: () => Boolean(calTex),
+};
 
 // Quick jumps: cleanly switch to Free Explore & fly (or jump) — keys 1-6 too.
 const JUMPS = {
@@ -4652,7 +4796,8 @@ renderer.setAnimationLoop(() => {
   // Wave 12 Lane B: dynamic camera-angle cutaway + throttled UI sync.
   window.__QA_CAM__ = camera;   // t2h CAM_HOOK_JS probe fallback (WebGPU path skips onBeforeRender)
   if (viewCut) viewCut.update(camera, currentMode);
-  if (++uiTick % 20 === 0) { syncFovUI(); updateResumePill(); syncTopSpeedUI(); }
+  if (++uiTick % 6 === 0) cullInteriorPointLights();
+  if (uiTick % 20 === 0) { syncFovUI(); updateResumePill(); syncTopSpeedUI(); }
   updateTransportRing(t, dt);
   updateCamFly(dt);
   if (pinGroup.visible) {
