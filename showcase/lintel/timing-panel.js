@@ -59,6 +59,8 @@ export function timingPanel(model,walk){
       if(model.groups.has(key)&&valid(cue))cues[key]=cue;
     }
   }catch{persist=false}
+  // A shared preview opens on the default track without replacing local edits.
+  original=walk.previewOriginal && Object.keys(cues).length>0;
 
   function save(){
     try{

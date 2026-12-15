@@ -99,15 +99,17 @@ export function buildCues(root,camera,canvas){
     }
   }
 
-  // Draw a separate selection mask only for custom color tracks. A neutral
-  // depth-writing surface protects unselected furniture in front of a wall.
+  // RG encodes custom overrides. B distinguishes the exterior from rooms
+  // seen through it. Each pane carries its own lighting cue in A.
   const masks=new Map(),black=new T.Color(0);
   function maskFor(r,key){
-    const id=r.layer+'|'+key;
+    const pane=r.o.userData.streetLamp;
+    const zone=pane ? .5 : ({exterior:.25,shell:.75,westCorridor:1}[r.room]??0);
+    const id=[r.layer,key,zone,pane?r.id:''].join('|');
     if(masks.has(id))return masks.get(id);
     const mat=new T.ShaderMaterial({
       side:T.DoubleSide,clipping:true,clippingPlanes:[r.wall.plane],
-      uniforms:{axis:{value:new T.Vector3()},front:{value:0},edge:{value:1},activeCue:{value:key?1:0}},
+      uniforms:{zone:{value:zone},light:pane||{value:0},axis:{value:new T.Vector3()},front:{value:0},edge:{value:1},activeCue:{value:key?1:0}},
       vertexShader:`
         #include <clipping_planes_pars_vertex>
         varying vec3 world;
@@ -121,11 +123,11 @@ export function buildCues(root,camera,canvas){
         #include <clipping_planes_pars_fragment>
         varying vec3 world;
         uniform vec3 axis;
-        uniform float front,edge,activeCue;
+        uniform float front,edge,activeCue,zone,light;
         void main(){
           #include <clipping_planes_fragment>
           float color=smoothstep(-edge,edge,front-dot(axis,world));
-          gl_FragColor=vec4(color,activeCue,0.,1.);
+          gl_FragColor=vec4(color,activeCue,zone,light);
         }`
     });
     masks.set(id,mat);
@@ -138,7 +140,7 @@ export function buildCues(root,camera,canvas){
     hasLayers=Object.keys(cues).some(k=>!k.includes('/'));
     for(const r of records){
       r.track=r.keys.find(key=>active[key]);
-      if(hasColors)r.mask=maskFor(r,r.track);
+      r.mask=maskFor(r,r.track);
     }
   }
   function apply(p,height){
