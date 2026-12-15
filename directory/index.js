@@ -1,3 +1,4 @@
+import {studies} from '../showcase/flat-to-3d/studies.js';
 const $ = selector => document.querySelector(selector);
 const {designer,showcase,exports:files} = document.body.dataset;
 const viewer = new URL('./',new URL(designer,location.href));
@@ -29,8 +30,9 @@ for (const [id,title,label] of [
   const url = edit(id==='staging_yard'?'west_pallets':'stage_diag')+'&yard=1&preset='+id;
   entries.push({id,title,label:label || 'Review conflicts',url,category:'layouts',image:asset(id),conflict:!label});
 }
+for(const study of studies) entries.push({...study, category:'showcases',label:'Flat to 3D · '+study.number,editor:designer});
 for (const [id,title,label] of [
-  ['','Showcase Collection','All six styles'],['flat-to-3d','Flat to 3D','Reconstruction'],
+  ['','Showcase Collection','All 12 experiences'],
   ['ferrow','Ferrow','Drafting'],['aerix','Aerix','Aerial'],
   ['kelingking','Kelingking','Descent'],['veloce','Veloce','Motion'],['lintel','Lintel','Details']
 ]) {
@@ -52,6 +54,7 @@ try {
   const previous=JSON.parse(sessionStorage.getItem(stateKey));
   if(previous && filters.some(b=>b.dataset.filter===previous.filter)) state=previous;
 } catch { /* Storage can be disabled. Browsing still works. */ }
+if(location.hash==='#studies') state={filter:'studies',query:'',list:false};
 input.value=state.query;
 function remember() {
   try {sessionStorage.setItem(stateKey,JSON.stringify(state))} catch {}
@@ -59,11 +62,13 @@ function remember() {
 let filtered=[];
 function render(){
   state.query=input.value;
-  filtered=entries.filter(entry=>(state.filter==='all'||state.filter===entry.category) &&
+  filtered=entries.filter(entry=>(state.filter==='all'||state.filter===entry.category||(state.filter==='studies'&&entry.number)) &&
     [entry.title,entry.label,entry.category].join(' ').toLowerCase().includes(state.query.trim().toLowerCase()));
   for(const b of filters)b.setAttribute('aria-pressed',String(state.filter===b.dataset.filter));
   toggles.forEach((b,i)=>b.setAttribute('aria-pressed',String(state.list===Boolean(i))));
   views.classList.toggle('list',state.list);
+  views.classList.toggle('studies',state.filter==='studies');
+  document.body.classList.toggle('study-index',state.filter==='studies');
   views.replaceChildren();
   $('#empty').hidden=filtered.length>0;
   filtered.forEach((entry,i)=>{
@@ -82,15 +87,21 @@ function render(){
     button.ariaLabel=button.title;
     button.onclick=()=>preview(filtered,i);
     card.querySelector('h3').textContent=entry.title;
-    card.querySelector('.meta').textContent=categoryName[entry.category]+'  ·  '+entry.label;
+    card.querySelector('.meta').textContent=entry.number ? 'Study '+entry.number+'  /  07   ·   Flat to 3D' : categoryName[entry.category]+'  ·  '+entry.label;
     views.append(card);
   });
   remember();
 }
-filters.forEach(b=>b.onclick=()=>{state.filter=b.dataset.filter;render()});
+filters.forEach(b=>b.onclick=()=>{
+  state.filter=b.dataset.filter;
+  if(state.filter==='studies'){ input.value=''; window.scrollTo(0,0); }
+  if(location.hash==='#studies' || state.filter==='studies')
+    history.replaceState(null,'',location.pathname+location.search+(state.filter==='studies'?'#studies':''));
+  render();
+});
 toggles.forEach((b,i)=>b.onclick=()=>{state.list=Boolean(i);render()});
 input.oninput=render;
-$('#clear').onclick=()=>{state.filter='all';input.value='';render();input.focus()};
+$('#clear').onclick=()=>{input.value='';filters[0].click();input.focus()};
 render();
 
 // Returning from any room restores the part of the collection being sampled.
@@ -99,6 +110,11 @@ document.addEventListener('click',event=>{
 });
 if(document.referrer.startsWith(new URL('./',location.href).href) && state.top)
   requestAnimationFrame(()=>scrollTo(0,state.top));
+window.addEventListener('hashchange',()=>{
+  if(location.hash!=='#studies')return;
+  state.filter='studies';state.list=false;input.value='';render();
+  window.scrollTo(0,0);
+});
 state.top=0;
 remember();
 
@@ -158,6 +174,7 @@ function preview(items,i){
     editor.className='button';editor.textContent=item.category==='showcases'?'Design a layout':'Open in designer';
     editor.href=item.editor;$('.buttons').append(editor);
   }
+  if(item.description)note(item.description);
   if(item.conflict)note('This original layout has model conflicts. Open the issue list in the designer and edit a copy.');
   if(item.plan)note('Provisional model drawing. Verify dimensions at the venue.');
   advance=delta=>{

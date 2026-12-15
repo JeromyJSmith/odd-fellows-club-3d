@@ -16,7 +16,7 @@ The Grand Hall occupies F2 with a west F3 gallery. Laser measurements, route tri
 
 ## IMAGINARIUM Showcase (`showcase/`)
 
-Six faithful 2D-to-3D scrollytelling adaptations of 1543 Pearl St plus a hub: `flat-to-3d/`, `ferrow/`, `aerix/`, `kelingking/` (continuous tau scroll descent), `veloce/` (dark luxury screening rooms), `lintel/` (clean-room 1:200 drafting desk rise). Shared engine: `showcase/shared/showcase_core.js`; vendored three/gsap/lenis under `showcase/vendor/`.
+Seven [architectural studies](index.html#studies) and five other showcases of 1543 Pearl St. Use `flat-to-3d/?study=01` through `?study=07`, `ferrow/`, `aerix/`, `kelingking/` (continuous tau scroll descent), `veloce/` (dark luxury screening rooms), `lintel/` (clean-room 1:200 drafting desk rise). Shared engine: `showcase/shared/showcase_core.js`; vendored three/gsap/lenis under `showcase/vendor/`.
 
 ## Georeferenced 3D Map View (`map.html`)
 
