@@ -13,7 +13,9 @@ export function identify(root, url) {
   root.traverse(node => {
     if (!node.name) return;
     node.userData.stableId = key + '/' + node.name;
-    node.userData.evidenceTier = 'provisional';
+    const elevator = node.name.startsWith('tower_elev_');
+    node.userData.evidenceTier = elevator ? registration.evidence.lift.source : 'provisional';
+    if (elevator) node.userData.dimensionTier = 'model';
     if (node.name === 'door_casing_west_unassigned') node.userData.destination = 'unassigned';
     if (!node.isMesh) return;
     let layer = 'architecture';

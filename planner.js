@@ -1,4 +1,8 @@
 // Designer frame, Y-up metres. Geometry below is a model preview, never a clearance certificate.
+import { buildingToDesigner, registration } from './registration.js';
+
+const landing = registration.evidence.pearl_landing;
+const [landingX,landingY,landingZ] = buildingToDesigner(...landing.portal_center_world_m);
 const cross = (a,b,c) => (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0]);
 const next = (p,i) => p[(i+1)%p.length];
 const inside = (poly,p) => poly.every((a,i) => cross(a,next(poly,i),p) >= -1e-7);
@@ -56,12 +60,13 @@ const names = {
   floor3_west_kitchen_rooms: /^kr_floor_oak$/,
   west_locker_corridor: /^wc_(floor_slab|stair_flight)$/,
   floor2_west_bathrooms: /^mc_(anteroom_oak_floor|floor_slab)$/,
-  floor1_entry_lobby: /^f1_(front_stair_entry_pad|stair_flight_grand.*)$/,
+  floor1_entry_lobby: /^(f1_(front_stair_entry_pad|stair_flight_grand.*)|f2_landing_west_joint_floor_oak_[we])$/,
   wrap_staircase: /^stair_(landing|flight|riser)_/,
   exterior: /^(floor1_ground_slab|f[23]_.*(floor_oak(_[12])?|floor_slab)|f2_landing_.*oak|tower_.*threshold_floor)$/
 };
 function room(component,name) {
   if (component==='shell') return name.startsWith('balc') ? 'west_gallery':'grand_hall';
+  if (component==='floor1_entry_lobby' && name.startsWith('f2_landing_')) return 'transition';
   if (component==='exterior') return name==='floor1_ground_slab' ? 'floor1' : name.startsWith('f3') ? 'f3_corridor':'transition';
   return component;
 }
@@ -73,6 +78,7 @@ const obstacles = {
   sky_lounge:/^(chair_sky_|round_table_|piano_|beer_keg_|keg_bar_|bench_|oak_display_|ceiling_(pendant|beam))/,
   floor3_west_kitchen_rooms:/^(workshop_|kitchen_|f3_bath_|kr_wall_)/,
   floor2_west_bathrooms:/^mc_(wall|wc|vanity|partition|dresser|fountain|door)_/,
+  floor1_entry_lobby:/^f2_landing_(plaster_|door_cap|door_casing|dado_|crown_)/,
   west_locker_corridor:/^wc_locker/
 };
 function addObstacle(out,mesh,component) {
@@ -86,6 +92,17 @@ function addObstacle(out,mesh,component) {
   }
   let poly=hull(points);
   if (poly.length<3) return;
+  if (mesh.name==='f2_landing_door_casing') {
+    // Keep the clear opening out of the convex obstacle. The plaster
+    // header is a separate mesh and the moving leaf has a swept zone.
+    const [x0,x1,z0,z1]=box(poly);
+    const a=landingZ-landing.width_m/2, b=landingZ+landing.width_m/2;
+    for (const [low,high] of [[z0,a],[b,z1]]) {
+      const jamb=rect(x0,low,x1-x0,high-low);
+      out.push({id:component+'/'+mesh.name,poly:jamb,bottom,top,box:box(jamb)});
+    }
+    return;
+  }
   if (mesh.name.startsWith('fixture_fan')) {
     // Enclose the rotating blades for all angles, including the gaps between blades.
     const [x,z]=poly.reduce(([a,b],[u,v])=>[a+u/poly.length,b+v/poly.length],[0,0]);
@@ -176,6 +193,7 @@ export const DOORS=[
   {id:'door_west_unassigned',x:1.24,y:.28,z:6.30,normal:[0,-1]},
   {id:'gallery_north',x:-5.39,z:7.45,normal:[1,0],width:1.05,y:3.85,room:'west_gallery'},
   {id:'gallery_landing',x:5.39,z:7.08,normal:[-1,0],width:.76,y:3.85,room:'west_gallery',arch:true},
+  {id:'f2_landing_door',x:landingX,y:landingY,z:landingZ,normal:[1,0],width:landing.width_m,room:'transition'},
   {id:'billiards_north',x:14.88,z:3.188,normal:[1,0],width:1.10,room:'billiards'},
   {id:'billiards_ne',x:14.88,z:-5.492,normal:[1,0],width:.95,room:'billiards'},
   {id:'sky_west_arch',x:10.485,z:.788,normal:[0,-1],width:1.80,room:'sky_lounge',y:3.85,arch:true},

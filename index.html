@@ -9,7 +9,7 @@
   // Before the directory launched, the site root opened the designer.
   const params = new URLSearchParams(location.search);
   if (/^#(layout|draft)=/.test(location.hash) ||
-      ['renderer','camera','preset','mode','popout','perf','select','model','yard','tour'].some(k=>params.has(k))) {
+      ['renderer','camera','preset','mode','popout','perf','select','model','yard','tour','props'].some(k=>params.has(k))) {
     location.replace('./designer.html'+location.search+location.hash);
   }
 </script>
@@ -45,7 +45,7 @@
  <div class="intro">
   <div class="location">1543 Pearl Street <i></i> Boulder, CO</div>
   <h1>Odd Fellows <em>Club</em></h1>
-  <p>Step inside Lodge No. 9, explore the rooms and design your event in 3D.</p>
+  <p>Explore Lodge No. 9, <a class="prop-library" href="./designer.html?camera=stage_diagonal&amp;props=1">browse 36 props</a> and design your event in 3D.</p>
   <div class="actions">
    <a class="button gold" href="./designer.html">Open designer <svg><use href="#arrow"/></svg></a>
    <a class="button tour" href="./designer.html?tour=1"><svg><use href="#play"/></svg>Take a tour</a>

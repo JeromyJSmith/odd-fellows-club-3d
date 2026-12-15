@@ -5,6 +5,8 @@
 // Job 503 Wave 5: 6 distinct labeled WEST GROUND staging pallets at Y=-4.30 (ground level),
 // X[-10.5,+22.3] Z[14.50,34.70] — 4.15 m clear WEST of the west masonry & NW tower (Z=+10.35).
 import * as THREE from 'three';
+import { createPropStudio } from './prop-preview.js';
+import { setupPropDrawer } from './prop-drawer.js';
 import { buildingToDesigner, SHELL_POS, registration, identify } from './registration.js';
 import './field-review.js';
 import { DOORS, RADIUS as ADA_R, hull, area, indexSupports, resolveSupport, addDeck, validatePlacement, placementObject as measureObject } from './planner.js';
@@ -129,7 +131,7 @@ let navMode = 'rail';                      // 'rail' (default) | 'free'
 let walkPref = true;                       // WASD walk-through-walls gate (only honored in free mode)
 // Edge-drawer + pop-out sync state (declared early: select() during boot may open a drawer)
 const DRAWER_SIDES = ['left', 'right', 'top', 'bottom'];
-const poppedSides = new Set();
+const poppedSides = new Map();
 let uiSync = null;
 
 // ---------------------------------------------------------------- light rig
@@ -279,6 +281,7 @@ const PRESETS = [
   { name:'Third floor · provisional', key:'third_approach', pos:[13.31,5.46,5.08], tgt:[13.58,4.99,2.21], fov:70, mode:'full', ceil:false },
   { name:'West Switchback', key:'west_switchback', pos:bldgToViewer(-12.4,7.52,2.1), tgt:bldgToViewer(-6.6,6.22,4.1), fov:58, mode:'floor3', ceil:true },
   { name:'Lift Landing', key:'lift_landing', pos:bldgToViewer(-5.03,5.78,-17.85), tgt:bldgToViewer(-3.765,5.52,-20.4), fov:68, mode:'full', ceil:false },
+  { name:'Pearl Stair Landing', key:'pearl_landing', pos:bldgToViewer(2.21,6.72,1.64), tgt:bldgToViewer(-2.105,5.21,4.168), fov:50, mode:'full', ceil:false },
 ];
 function applyPreset(i) {
   const p = PRESETS[i];
@@ -954,7 +957,9 @@ async function applyExteriorPBR(root) {
 // are reparented into hinge pivots on the OUTER jambs (bldg X=∓0.88, Z=13.22 — verified from
 // the odd_fellows_exterior.glb leaf bboxes: leaf_l X[-0.88,-0.02], leaf_r X[0.02,0.88]) and
 // The central entrance opens inward on approach, independently of tour duration.
-const entranceDoors = { left: null, right: null };
+const entranceDoors = { left: null, right: null, landing: null };
+const landingDoor = registration.evidence.pearl_landing;
+const landingCentre = new THREE.Vector3(...buildingToDesigner(...landingDoor.portal_center_world_m));
 function setupEntranceDoorHinges() {
   if (!exteriorRoot || entranceDoors.left) return;
   const HINGE_L = new THREE.Vector3(-0.88, 0, 13.22);
@@ -977,6 +982,14 @@ function setupEntranceDoorHinges() {
   entranceDoors.left = makePivot('entrance_door_hinge_l', HINGE_L, partsFor('l'));
   entranceDoors.right = makePivot('entrance_door_hinge_r', HINGE_R, partsFor('r'));
   BUILDING_STATS.front_doors_hinged = Boolean(entranceDoors.left && entranceDoors.right);
+  if (f1LobbyRoot) {
+    const parts = ['leaf','knob_hall','knob_room'].map(part =>
+      f1LobbyRoot.getObjectByName('f2_landing_door_' + part));
+    if (parts.every(Boolean)) {
+      entranceDoors.landing = makePivot('f2_landing_door_hinge',
+        new THREE.Vector3(...landingDoor.hinge_world_m), parts);
+    } else BUILDING_STATS.errors.push('Incomplete F2 landing door assembly');
+  }
 }
 const DOOR_SMOOTH = (a, b, x) => { const k = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 const DOOR_WORLD_POS = new THREE.Vector3(...bldgToViewer(0.0, 1.85, 13.22));
@@ -986,6 +999,14 @@ function updateEntranceDoors() {
   const angle = open * THREE.MathUtils.degToRad(82);
   if (entranceDoors.left) entranceDoors.left.rotation.y = angle;    // +82° swings the left leaf inward (-Z)
   if (entranceDoors.right) entranceDoors.right.rotation.y = -angle; // mirrored — right leaf inward too
+  if (entranceDoors.landing) {
+    // Measure plan distance on both approaches. Passing below or above this
+    // landing must leave the door shut. The fitted leaf swings into the room.
+    const eye = camera.position.y - landingCentre.y;
+    const distance = Math.hypot(camera.position.x - landingCentre.x, camera.position.z - landingCentre.z);
+    const fraction = eye > 0 && eye < 2.6 ? 1 - DOOR_SMOOTH(1.1, 1.9, distance) : 0;
+    entranceDoors.landing.rotation.y = -Math.PI / 2 * fraction;
+  }
 }
 
 // Wave 10 Lane B: kill blown-out white specular glare on interior plaster — every interior
@@ -1115,6 +1136,13 @@ async function loadUnifiedBuilding() {
     f1LobbyRoot = await mountWave5(FLOOR1_LOBBY_REL, 'floor1_entry_lobby_nested', 'f1_lobby_nested', []);
     if (f1LobbyRoot) {
       f1LobbyRoot.traverse(o => {
+        if (o.isMesh && TEX.wainscot && /^f2_landing_(dado_|door_leaf$)/.test(o.name)) {
+          // Long grain follows the stiles, with a lighter finish on the recessed leaf.
+          const gain = o.name.endsWith('leaf') ? 2.1 : 1.55;
+          o.material = texturedMat(TEX.wainscot, {roughness:0.44,
+            extra:{color:new THREE.Color(gain,gain,gain)}});
+          boxProjectUV(o, .50, 3.4);
+        }
         if (o.isMesh && TEX.floor && /^f1_(front_stair_entry_pad|stair_(flight|balustrade))/.test(o.name)) {
           o.material = texturedMat(TEX.floor, {roughness:0.54, extra:{color:new THREE.Color(0x885e4b)}});
           boxProjectUV(o, 2.2);
@@ -1373,7 +1401,7 @@ const CATALOG_FALLBACK = {
   bar_8ft:     { label: '8ft Bar',       group: 'Furniture', seated: 0, standing: 3, radius: 1.22, scale_mode: 'locked' },
   lounge_vip:  { label: 'VIP Lounge',    group: 'Furniture', seated: 4, standing: 2, radius: 1.10, scale_mode: 'locked' },
 };
-let CATALOG = { ...CATALOG_FALLBACK };
+const CATALOG = structuredClone(CATALOG_FALLBACK);
 // t2g SKU id -> GLB filename stem (two naming schemes coexist until catalog.json lands)
 const SKU_FILE = {
   round_60: 'round_60_8chairs', table_8ft: 'rect_8ft', table_6ft: 'rect_6ft',
@@ -1402,6 +1430,9 @@ async function loadCatalog() {
     for (const [sku, c] of entries) {
       if (!c || typeof c !== 'object') continue;
       const base = CATALOG[sku] || (CATALOG[sku] = { ...CATALOG_FALLBACK[sku] || {} });
+      if (c.width_m && c.depth_m && c.height_m) {
+        Object.assign(base,{d_m:c.width_m, w_m:c.depth_m, h_m:c.height_m});
+      }
       const seated = [c.seated, c.seats, c.seated_capacity].find((v) => typeof v === 'number');
       const standing = [c.standing, c.standing_capacity].find((v) => typeof v === 'number');
       if (seated !== undefined) base.seated = seated;
@@ -4441,9 +4472,11 @@ document.querySelectorAll('.railtab[data-drawer]').forEach((b) => b.addEventList
 document.querySelectorAll('[data-col]').forEach((b) => b.addEventListener('click', () => closeDrawer(b.dataset.col)));
 document.querySelectorAll('[data-pop]').forEach((b) => b.addEventListener('click', () => {
   const side = b.dataset.pop;
-  poppedSides.add(side);
+  const child = window.open(location.pathname + '?popout=' + side, 'imaginarium_' + side, 'width=' + (side === 'right' ? 675 : 340) + ',height=780');
+  if (!child) return;
+  poppedSides.set(side, child);
   drawerEl(side)?.classList.add('popped');         // lives in the pop-out window now
-  window.open(location.pathname + '?popout=' + side, 'imaginarium_' + side, 'width=340,height=720');
+
 }));
 $('#hamburger')?.addEventListener('click', () => {
   const on = document.body.classList.toggle('mnav');
@@ -4525,7 +4558,7 @@ if (uiSync) {
     const m = ev.data;
     if (!m) return;
     if (m.type === 'action') runRemoteAction(m.action, m.value);
-    else if (m.type === 'popout_closed') {
+    else if (m.type === 'popout_closed' && poppedSides.has(m.side)) {
       poppedSides.delete(m.side);                   // re-dock cleanly in the main canvas
       drawerEl(m.side)?.classList.remove('popped');
     }
@@ -4716,25 +4749,15 @@ async function dbLoadAllAssets() {
   });
 }
 
-function makePropBadgeThumb(icon, title, accent = '#d4a353', sub = '') {
-  const cv = document.createElement('canvas');
-  cv.width = 240; cv.height = 120;
-  const g = cv.getContext('2d');
-  const grad = g.createLinearGradient(0, 0, 240, 120);
-  grad.addColorStop(0, '#1e1913'); grad.addColorStop(1, '#120f0c');
-  g.fillStyle = grad; g.fillRect(0, 0, 240, 120);
-  g.strokeStyle = accent; g.globalAlpha = 0.45; g.lineWidth = 3;
-  g.strokeRect(4, 4, 232, 112); g.globalAlpha = 1;
-  g.font = '34px system-ui, Apple Color Emoji, sans-serif';
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(icon, 120, 48);
-  g.fillStyle = '#ece5d8'; g.font = 'bold 14px ui-monospace, Menlo, monospace';
-  g.fillText(String(title || '').slice(0, 20), 120, 86);
-  if (sub) {
-    g.fillStyle = accent; g.font = '11px ui-monospace, Menlo, monospace';
-    g.fillText(sub, 120, 105);
+let uploadStudio;
+async function previewUpload(group) {
+  try {
+    uploadStudio ??= createPropStudio();
+    return (await uploadStudio).render(group);
+  } catch (error) {
+    console.warn('Could not render uploaded model',error);
+    return '';
   }
-  return cv.toDataURL('image/png');
 }
 
 function normalizeUploadedGlb(gltfScene) {
@@ -4785,8 +4808,8 @@ async function registerUploadedAsset(opts) {
     const w_m = opts.w_m || norm.w_m;
     const d_m = opts.d_m || norm.d_m;
     const h_m = opts.h_m || norm.h_m;
-    const thumb = opts.thumb || makePropBadgeThumb('🧊', cleanName, '#38bdf8', `${(w_m / FT).toFixed(1)}×${(d_m / FT).toFixed(1)} ft · GLB`);
-    const rec = { id, kind: 'glb', name: cleanName, w_m, d_m, h_m, thumb, data: buf };
+    const thumb = opts.thumbVersion === 2 && opts.thumb || await previewUpload(norm.group);
+    const rec = { id, kind: 'glb', name: cleanName, w_m, d_m, h_m, thumb, thumbVersion:2, data: buf };
     uploadedAssets.set(id, rec);
     if (!opts.skipPersist) await dbPutAsset(rec);
     renderPropsSidebar();
@@ -4835,95 +4858,57 @@ async function handleUploadedFiles(fileList) {
   }
 }
 
-const PROP_GROUP_META = {
-  Resizable:   { cat: 'Stage',       icon: '🎭', accent: '#fbbf24' },
-  Sound:       { cat: 'Sound',       icon: '🔊', accent: '#38bdf8' },
-  Lights:      { cat: 'Lights',      icon: '💡', accent: '#7dd3fc' },
-  Instruments: { cat: 'Instruments', icon: '🎸', accent: '#34d399' },
-  Furniture:   { cat: 'Furniture',   icon: '🪑', accent: '#d4a353' },
-  Booths:      { cat: 'Booths',      icon: '🎪', accent: '#fb7185' },
-  Props:       { cat: 'Booths',      icon: '🎬', accent: '#a78bfa' },
-  People:      { cat: 'People',      icon: '🧍', accent: '#2dd4bf' },
+const resetPropGrid = setupPropDrawer($('#drawer-right'));
+const shortLabels = {
+  camera_360_rig:'360° Camera', volumetric_cam_ring:'Camera Arc', mixing_board:'Live Mixer',
+  story_booth_compact:'Story Booth', exit_story_kiosk:'Exit Booth', keyboard_on_stand:'Keyboard',
+  projection_screen:'Screen', guitar_on_stand:'Guitar', percussion_table:'Percussion',
+  big_stage_deck:'Stage Deck', stage_truss_rig:'Stage Truss'
 };
-const _skuThumbCache = new Map();
-function thumbForSku(sku, meta) {
-  if (_skuThumbCache.has(sku)) return _skuThumbCache.get(sku);
-  const gm = PROP_GROUP_META[meta.group] || PROP_GROUP_META.Furniture;
-  const wft = ((meta.w_m || (meta.r_m ? meta.r_m * 2 : 1.0)) / FT).toFixed(1);
-  const dft = ((meta.d_m || (meta.r_m ? meta.r_m * 2 : 1.0)) / FT).toFixed(1);
-  const url = makePropBadgeThumb(gm.icon, meta.label || sku, gm.accent, `${wft}×${dft} ft`);
-  _skuThumbCache.set(sku, url);
-  return url;
-}
-
 let propSearchQuery = '';
 let propCategory = 'all';
 
 function renderPropsSidebar() {
   const host = $('#prop-cards');
-  if (!host) return;
-  const qStr = propSearchQuery.trim().toLowerCase();
-  const sections = [];
-
-  // 1) My Uploaded Assets section at top when non-empty
-  const ups = [...uploadedAssets.values()].filter((u) => {
-    if (propCategory !== 'all' && propCategory !== 'uploaded') return false;
-    return !qStr || u.name.toLowerCase().includes(qStr) || u.kind.includes(qStr);
-  });
-  if (ups.length) {
-    sections.push({
-      title: `My Uploaded Assets (${ups.length})`,
-      cards: ups.map((u) => ({
-        kind: 'upload', id: u.id, label: u.name, thumb: u.thumb,
-        dims: `${(u.w_m / FT).toFixed(1)}×${(u.d_m / FT).toFixed(1)} ft`,
-        badge: u.kind === 'glb' ? '3D GLB' : 'Photo',
-      })),
+  const search = propSearchQuery.trim().toLowerCase();
+  const cards = [...uploadedAssets.values()].map(u => ({
+    ...u, kind:'upload', category:'uploaded', label:u.name, detail:u.kind
+  }));
+  for (const [sku, meta] of Object.entries(CATALOG)) {
+    if (sku === 'custom_prop_standee' || canonSku(sku) !== sku) continue;
+    const group = CATALOG_FALLBACK[sku]?.group || meta.group || 'Stage';
+    const category = ({Resizable:'Stage', Props:'Booths'})[group] || group;
+    const file = SKU_FILE[sku] || sku;
+    cards.push({
+      ...meta, category, sku, kind:'sku', detail:meta.label,
+      label:shortLabels[sku] || CATALOG_FALLBACK[sku]?.label || meta.label || sku,
+      thumb:new URL('./textures/props/' + file + '.webp',import.meta.url).href,
     });
   }
-
-  // 2) Built-in catalog SKUs grouped by category
-  if (propCategory !== 'uploaded') {
-    const byCat = new Map();
-    for (const [sku, meta] of Object.entries(CATALOG)) {
-      if (sku === 'custom_prop_standee') continue;
-      const gm = PROP_GROUP_META[meta.group] || PROP_GROUP_META.Furniture;
-      if (propCategory !== 'all' && gm.cat !== propCategory) continue;
-      const lbl = meta.label || sku;
-      if (qStr && !lbl.toLowerCase().includes(qStr) && !sku.toLowerCase().includes(qStr) && !gm.cat.toLowerCase().includes(qStr)) continue;
-      if (!byCat.has(gm.cat)) byCat.set(gm.cat, []);
-      const w_m = meta.w_m || (meta.r_m ? meta.r_m * 2 : 0.8);
-      const d_m = meta.d_m || (meta.r_m ? meta.r_m * 2 : 0.8);
-      const badge = meta.resizable ? 'Resizable' : (meta.seated ? `${meta.seated} seat` : (meta.standing ? `${meta.standing} stnd` : '1:1'));
-      byCat.get(gm.cat).push({
-        kind: 'sku', sku, label: lbl, thumb: thumbForSku(sku, meta),
-        dims: `${(w_m / FT).toFixed(1)}×${(d_m / FT).toFixed(1)} ft`,
-        badge,
-      });
-    }
-    for (const [cat, cards] of byCat.entries()) sections.push({ title: cat, cards });
-  }
-
-  host.innerHTML = '';
-  if (!sections.length) {
-    host.innerHTML = '<div style="color:var(--ink-dim);font-size:11px;padding:12px 2px">No matching props. Try clearing search or upload a .GLB / image above.</div>';
-    return;
-  }
-  for (const sec of sections) {
-    const h = document.createElement('div');
-    h.className = 'prop-sec';
-    h.textContent = sec.title;
-    host.appendChild(h);
-    const grid = document.createElement('div');
-    grid.className = 'prop-grid';
-    for (const c of sec.cards) {
+  const grid = document.createElement('div');
+  grid.className = 'prop-grid';
+  for (const c of cards) {
+      if (propCategory !== 'all' && propCategory !== c.category) continue;
+      if (![c.label,c.detail,c.sku,c.sku?.replaceAll('_',' '),c.category,CATALOG_FALLBACK[c.sku]?.label].join(' ').toLowerCase().includes(search)) continue;
       const card = document.createElement('div');
       card.className = 'prop-card';
       if (c.kind === 'sku') card.dataset.propSku = c.sku;
       else card.dataset.uploadId = c.id;
-      card.title = `Drag "${c.label}" onto any 3D floor/stage target and release to place`;
-      card.innerHTML = `<div class="thumb"><img src="${c.thumb}" alt="${esc(c.label)}" draggable="false" /></div>`
-        + `<div class="ptitle">${esc(c.label)}</div>`
-        + `<div class="pmeta"><span>${esc(c.dims)}</span><span class="pbadge">${esc(c.badge)}</span></div>`;
+      const dims = c.w_m && c.d_m ? ' · ' + c.w_m.toFixed(2) + ' × ' + c.d_m.toFixed(2) + ' m' : '';
+      card.title = (c.detail || c.label) + dims + ' · Drag onto the floor to place';
+      const thumb = document.createElement('div');
+      thumb.className = 'thumb';
+      if (c.thumb) {
+        const img = new Image();
+        img.alt = c.label;
+        img.draggable = false;
+        img.src = c.thumb;
+        thumb.append(img);
+      } else thumb.textContent = 'Preview unavailable';
+      const label = document.createElement('div');
+      label.className = 'ptitle';
+      label.textContent = c.label;
+      card.append(thumb,label);
       if (c.kind === 'upload') {
         const del = document.createElement('button');
         del.className = 'pdel';
@@ -4946,9 +4931,10 @@ function renderPropsSidebar() {
         armPropDrag(c.kind === 'sku' ? { kind: 'sku', sku: c.sku, label: c.label } : { kind: 'upload', id: c.id, label: c.label }, ev.clientX, ev.clientY);
       });
       grid.appendChild(card);
-    }
-    host.appendChild(grid);
   }
+  host.replaceChildren(grid);
+  if (!grid.childElementCount) host.textContent = 'No matching props. Try another category or search.';
+  resetPropGrid();
 }
 
 // Wire search, category tabs, and upload input / file drop zone
@@ -4996,6 +4982,7 @@ dragCrossZ.rotation.x = -Math.PI / 2; dragCrossZ.position.y = 0.035;
 const dragFootprintMat = new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
 const dragFootprint = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), dragFootprintMat);
 dragFootprint.rotation.x = -Math.PI / 2; dragFootprint.position.y = 0.025;
+const propGhostMaterial = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.36, depthWrite: false });
 const dragGhostSlot = new THREE.Group();
 dragTargetGroup.add(dragReticleRing, dragCrossX, dragCrossZ, dragFootprint, dragGhostSlot);
 scene.add(dragTargetGroup);
@@ -5018,7 +5005,17 @@ function dimsForDragPayload(payload) {
 
 function buildDragGhost(payload, dims) {
   while (dragGhostSlot.children.length) dragGhostSlot.remove(dragGhostSlot.children[0]);
-  const ghostMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.36, depthWrite: false });
+  const ghostMat = propGhostMaterial;
+  if (payload.kind === 'sku') {
+    const drag = propDrag;
+    getTemplate(payload.sku).then(template => {
+      if (propDrag !== drag) return;
+      const model = template.clone(true);
+      model.traverse(o => { if (o.isMesh) o.material = ghostMat; });
+      dragGhostSlot.add(model);
+    }).catch(error => console.warn('Prop preview unavailable',error));
+    return;
+  }
   if (payload.kind === 'upload' && uploadedTemplates.has(payload.id)) {
     const clone = uploadedTemplates.get(payload.id).clone(true);
     clone.traverse((o) => { if (o.isMesh) o.material = ghostMat; });
@@ -5036,7 +5033,7 @@ function buildDragGhost(payload, dims) {
 function raycastWalkableTarget(clientX, clientY) {
   // Reject drops directly over the open right sidebar drawer
   const rd = $('#drawer-right');
-  if (rd && rd.classList.contains('open')) {
+  if (rd && !rd.classList.contains('popped') && getComputedStyle(rd).visibility !== 'hidden' && (rd.classList.contains('open') || rd.classList.contains('mactive'))) {
     const rr = rd.getBoundingClientRect();
     if (clientX >= rr.left && clientX <= rr.right && clientY >= rr.top && clientY <= rr.bottom) return null;
   }
@@ -5071,12 +5068,13 @@ function activatePropDrag(clientX, clientY) {
     controls.target.copy(savedTgt);
     controls.update();
   }
+  document.body.classList.add('prop-dragging');
   buildDragGhost(propDrag.payload, propDrag);
   dragFootprint.scale.set(propDrag.d_m, propDrag.w_m, 1);
   const rad = Math.max(0.45, Math.max(propDrag.w_m, propDrag.d_m) * 0.55);
   dragReticleRing.scale.setScalar(rad / 0.50);
   if (dragBadge) {
-    dragBadge.textContent = `📦 ${propDrag.payload.label} · Release on 3D target to place · Esc to cancel`;
+    dragBadge.textContent = `${propDrag.payload.label} · Release on 3D target to place · Esc to cancel`;
     dragBadge.style.display = 'block';
     dragBadge.style.left = clientX + 'px';
     dragBadge.style.top = clientY + 'px';
@@ -5110,6 +5108,7 @@ function updatePropDragPointer(clientX, clientY) {
 }
 
 function cancelPropDrag() {
+  document.body.classList.remove('prop-dragging');
   propDrag = null;
   dragTargetGroup.visible = false;
   if (dragBadge) dragBadge.style.display = 'none';
@@ -5180,6 +5179,20 @@ addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' && propDrag) { ev.preventDefault(); cancelPropDrag(); }
 });
 
+addEventListener('pointercancel', cancelPropDrag);
+canvas.addEventListener('dragover', ev => {
+  if (ev.dataTransfer.types.includes('application/x-lodge-prop')) ev.preventDefault();
+});
+canvas.addEventListener('drop', ev => {
+  const id = ev.dataTransfer.getData('application/x-lodge-prop');
+  const upload = uploadedAssets.get(id);
+  if (!upload && !Object.hasOwn(CATALOG,id)) return;
+  ev.preventDefault();
+  const payload = upload ? {kind:'upload',id,label:upload.name} : {kind:'sku',sku:id,label:metaOf(id).label};
+  armPropDrag(payload,ev.clientX,ev.clientY,true);
+  finishPropDrag(ev.clientX,ev.clientY);
+});
+
 // Boot sidebar prop cards + hydrate persisted IndexedDB uploads cleanly
 renderPropsSidebar();
 await dbLoadAllAssets().then(async (recs) => {
@@ -5239,6 +5252,7 @@ $('.venue-index').addEventListener('click', event => {
 });
 if (q.get('tour')==='1' && !savedId && !draft && !railPlaying) railTogglePlay();
 
+if (q.get('props') === '1') { openDrawer('right'); setRightTab('props'); }
 window.__VIEWER_PROPS_DND__ = {
   openPropsTab: () => { openDrawer('right'); setRightTab('props'); },
   listSidebarProps: () => ({
@@ -5304,7 +5318,15 @@ renderer.setAnimationLoop(() => {
   window.__QA_CAM__ = camera;   // t2h CAM_HOOK_JS probe fallback (WebGPU path skips onBeforeRender)
   if (viewCut) viewCut.update(camera, currentMode);
   if (++uiTick % 6 === 0) cullInteriorPointLights();
-  if (uiTick % 20 === 0) { syncFovUI(); updateResumePill(); syncTopSpeedUI(); }
+  if (uiTick % 20 === 0) {
+    syncFovUI(); updateResumePill(); syncTopSpeedUI();
+    // Browser or OS window closure may skip beforeunload entirely.
+    for (const [side, child] of poppedSides) {
+      if (!child.closed) continue;
+      poppedSides.delete(side);
+      drawerEl(side)?.classList.remove('popped');
+    }
+  }
   updateTransportRing(t, dt);
   updateCamFly(dt);
   if (pinGroup.visible) {

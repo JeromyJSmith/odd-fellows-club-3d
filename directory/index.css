@@ -33,6 +33,8 @@ nav button:hover {color:var(--gold)}
 h1 {font:400 clamp(58px,6.15vw,95px)/1.1 var(--serif);letter-spacing:-.054em;margin:15px 0}
 h1 em {font-weight:400;color:var(--gold)}
 .intro p {font-size:clamp(16px,1.3vw,19px);line-height:1.55;color:#d2dcd7;max-width:24em;text-wrap:pretty}
+.prop-library {color:#f3d5a1;text-decoration:underline;text-underline-offset:4px;white-space:nowrap}
+.prop-library:hover {color:white}
 .actions {margin-top:28px;gap:15px}
 .button {min-height:46px;padding:10px 21px;font-size:14px;font-weight:600;border-radius:7px;transition:background .18s,transform .18s;gap:11px;white-space:nowrap}
 .gold {background:var(--gold);color:var(--ink)}

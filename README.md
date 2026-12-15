@@ -2,7 +2,7 @@
 
 Three static, subpath-safe spaces of the historic 1899 Odd Fellows Hall (IOOF Boulder Lodge #9, 1543 Pearl St, Boulder, CO 80302):
 
-## Planning preview · lodge-20261215.3
+## Planning preview · lodge-20261215.4
 
 The Grand Hall occupies F2 with a west F3 gallery. Laser measurements, route trials, rigging, circuits and dated venue clearance remain outstanding. The sample layouts are local planning examples. Import [evening](scenes/planning/evening.json) or [changeover](scenes/planning/changeover.json) using the designer. Previous layouts may show conflicts. See [export fingerprints](exports/export_report.json).
 
@@ -31,10 +31,11 @@ Sculta-built billiards room (4510c9be photo reference · dimensions provisional)
 Interactive Three.js WebGPU / WebGL2 event room and stage designer for the Main Lodge Hall.
 
 ## Features
-- The designer opens with an empty hall. Choose the staging yard from the venue index to see available props.
+- The designer opens with an empty hall. Open the [prop library](designer.html?camera=stage_diagonal&props=1) and drag a model into the room. Drag the gold edge to resize the sidebar. Double-click the edge to fit the collection.
 - **Standard Gear (Locked Preview Dimensions):** PA stacks, monitors, FOH console, LED towers, floor uplights, drum kit, synth/guitar rig, tables, bar, lounge.
 - **Resizable Experimental Rigs:** Big Stage Deck, Overhead Lighting Truss + LED Bars, Projection Screen with `W± / D± / H±` controls (`ft` & `m`) and quick stage size presets.
 - Drag to move sideways and forward or back. Middle-drag or Shift-drag pans parallel to the screen. Right-drag looks around. Option/Alt-drag orbits. The wheel travels along the view.
 - Click a prop to select it. Double-click a prop to move it or a surface to fly there. Use R to rotate the selected prop and Q/E to descend or ascend.
-- [West switchback](designer.html?camera=west_switchback) and [elevator landing](designer.html?camera=lift_landing) are provisional. Confirm the stair, the kitchen-side passage, the cab and permitted stops with the venue.
+- [One elevator](designer.html?camera=lift_landing) serves ground, middle and top. For load-in, check the road case against clear dimensions and rated load.
+- [Pearl landing](designer.html?camera=pearl_landing) and [west switchback](designer.html?camera=west_switchback) follow the marked views. Door swing, widths and the kitchen-side passage are provisional.
 - Check placement conflicts in the designer. Export JSON to keep your changes. All capacities require dated venue approval.
