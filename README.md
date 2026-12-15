@@ -2,7 +2,7 @@
 
 Three static, subpath-safe spaces of the historic 1899 Odd Fellows Hall (IOOF Boulder Lodge #9, 1543 Pearl St, Boulder, CO 80302):
 
-## Planning preview · lodge-20261215.2
+## Planning preview · lodge-20261215.3
 
 The Grand Hall occupies F2 with a west F3 gallery. Laser measurements, route trials, rigging, circuits and dated venue clearance remain outstanding. The sample layouts are local planning examples. Import [evening](scenes/planning/evening.json) or [changeover](scenes/planning/changeover.json) using the designer. Previous layouts may show conflicts. See [export fingerprints](exports/export_report.json).
 
@@ -20,18 +20,21 @@ Six faithful 2D-to-3D scrollytelling adaptations of 1543 Pearl St plus a hub: `f
 
 ## Georeferenced 3D Map View (`map.html`)
 
-MapLibre GL JS + OpenFreeMap Liberty 3D buildings of downtown Boulder with the Odd Fellows Hall georeferenced at `[-105.2750747, 40.0191658]` (OSM Way 242146685, street-grid tilt +13.4° CCW). Includes a **Peek Inside** mode (roof cutaway revealing the nested Main Lodge Hall shell) and 5 camera presets. Exterior massing loads `./models/exterior/odd_fellows_exterior.glb`.
+MapLibre GL JS + OpenFreeMap Liberty 3D buildings of downtown Boulder with the Odd Fellows Hall georeferenced at `[-105.2750747, 40.0191658]` (OSM Way 242146685, street-grid tilt +13.4° CCW). Includes a **Peek Inside** mode (roof cutaway revealing the nested Main Lodge Hall shell) and camera presets. Exterior massing loads `./models/exterior/odd_fellows_exterior.glb`.
 
 ## 2nd-Floor Billiards / Pool Lounge (`billiards.html`)
 
 Sculta-built billiards room (4510c9be photo reference · dimensions provisional): 15.10 x 7.20 x 3.55 m interior, 4 tripartite Pearl St windows (IOOF Rebekahs seal decal on #2 via `./textures/billiards_ioof_seal.png`), 3 covered 9-ft tables, 12 bowl pendants.
 
-## Interactive Event Room Designer (`index.html`)
+## Interactive Event Room Designer (`designer.html`)
 
 Interactive Three.js WebGPU / WebGL2 event room and stage designer for the Main Lodge Hall.
 
 ## Features
-- **Empty Hall + Exterior Staging Yard (Default):** Clean hall interior with all 21 items organized in 3 labeled rows outside the walls.
+- The designer opens with an empty hall. Choose the staging yard from the venue index to see available props.
 - **Standard Gear (Locked Preview Dimensions):** PA stacks, monitors, FOH console, LED towers, floor uplights, drum kit, synth/guitar rig, tables, bar, lounge.
 - **Resizable Experimental Rigs:** Big Stage Deck, Overhead Lighting Truss + LED Bars, Projection Screen with `W± / D± / H±` controls (`ft` & `m`) and quick stage size presets.
-- **Effortless Controls:** Click-drag placement, 1 ft snap, `-90° / -15° / +15° / +90°` rotate buttons + slider + `R/Q/E` keys, Duplicate, Return to Yard, model conflict previews (`G5`) with field verification required, 4 lighting moods, 5 camera presets, and Export/Import Layout JSON.
+- Drag to move sideways and forward or back. Middle-drag or Shift-drag pans parallel to the screen. Right-drag looks around. Option/Alt-drag orbits. The wheel travels along the view.
+- Click a prop to select it. Double-click a prop to move it or a surface to fly there. Use R to rotate the selected prop and Q/E to descend or ascend.
+- [West switchback](designer.html?camera=west_switchback) and [elevator landing](designer.html?camera=lift_landing) are provisional. Confirm the stair, the kitchen-side passage, the cab and permitted stops with the venue.
+- Check placement conflicts in the designer. Export JSON to keep your changes. All capacities require dated venue approval.

@@ -141,7 +141,9 @@ function surfaceAt(surfaces,x,z,y,excludeId) {
   let found=null;
   for (const s of surfaces) {
     if ((excludeId && s.deck===excludeId) || !inside(s.poly,[x,z])) continue;
-    if (s.flight) {
+    // The south turn is suspended over the F2 slab. Match its elevation
+    // explicitly, like a tread, so a ground pick cannot jump up 1.925 m.
+    if (s.flight || s.support_id==='wrap_staircase/stair_landing_m2') {
       if (Math.abs(s.y-y)<.01) return s;
       continue;
     }

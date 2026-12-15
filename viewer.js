@@ -18,7 +18,7 @@ import {
   exteriorVis, roomsVis, setExteriorGroups, makeXRayController, makeShellCeilingToggle,
   applyBilliardsFinishes, applySkyLoungeFinishes, attachGhostFly, applyCalmControls, loadGLB, loadTex as loadTexShared, texURL,
   // Wave 12 Lane B shared systems
-  LOOK_PITCH_LIM, attachLookInput, rotateFreeGaze, createWallCollision, makeViewAngleCutaway,
+  LOOK_PITCH_LIM, attachCameraMouse, attachLookInput, rotateFreeGaze, createWallCollision, makeViewAngleCutaway,
 } from './building_shared.js';
 
 const $ = (s) => document.querySelector(s);
@@ -111,8 +111,7 @@ const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.05, 4
 // Job 503B P0: opens STILL on the SE Pearl & 16th Hero Shot of the FULL 1899 Building.
 camera.position.set(37.8, 5.4, -15.5);
 const controls = new OrbitControls(camera, renderer.domElement);
-// Wave 12 Addendum 3: MIDDLE drag = custom look rig, RIGHT drag = vertical elevation —
-// null both OrbitControls slots so our handlers own them cleanly (LEFT stays orbit/rotate).
+controls.mouseButtons.LEFT = null;
 controls.mouseButtons.MIDDLE = null;
 controls.enableZoom = false;   // Wave 12 Addendum 10a: wheel owns dolly-along-gaze (no 1.5 m wall!)
 controls.mouseButtons.RIGHT = null;
@@ -278,6 +277,8 @@ const PRESETS = [
   { name:'Gallery from Hall', key:'gallery_hall', pos:[3.72,1.62,-4.9], tgt:[-1.30,3.52,6.2], fov:56, mode:'full', ceil:false },
   { name:'Upper floor · provisional', key:'upper_approach', pos:[8.18,1.54,-1.1], tgt:[9.6,1.32,-3.5], fov:77, mode:'full', ceil:false },
   { name:'Third floor · provisional', key:'third_approach', pos:[13.31,5.46,5.08], tgt:[13.58,4.99,2.21], fov:70, mode:'full', ceil:false },
+  { name:'West Switchback', key:'west_switchback', pos:bldgToViewer(-12.4,7.52,2.1), tgt:bldgToViewer(-6.6,6.22,4.1), fov:58, mode:'floor3', ceil:true },
+  { name:'Lift Landing', key:'lift_landing', pos:bldgToViewer(-5.03,5.78,-17.85), tgt:bldgToViewer(-3.765,5.52,-20.4), fov:68, mode:'full', ceil:false },
 ];
 function applyPreset(i) {
   const p = PRESETS[i];
@@ -1669,7 +1670,7 @@ async function loadLayoutById(id) {
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 
-let dragItem = null, dragMoved = false, downXY = null;
+let dragMoved = false, downXY = null;
 let resizeStepFt = 1;
 
 function pickItem(ev) {
@@ -1830,40 +1831,9 @@ function deleteSelected() {
   refreshStats();
 }
 
-// ---------------------------------------------------------------- pointer drag / keys + Right-Click Pin-to-Yard
-renderer.domElement.addEventListener('pointerdown', (ev) => {
-  if (ev.button !== 0) return;
-  downXY = [ev.clientX, ev.clientY];
-  dragMoved = false;
-  if (toolMode === 'tape_measure') return;              // Addendum 8: tape flow owns the click
-  const hit = pickItem(ev);
-  // If a placement pin is active and user clicks ANY Staging Yard asset -> place a fresh copy at the pin!
-  if (hit && activePin && isYard(hit)) {
-    placeFromYardItem(hit);
-    return;
-  }
-  // Wave 12 Addendum 7a: SINGLE-CLICK ONLY SELECTS (updates Inspector) — moving requires dblclick.
-  if (hit) select(hit);
-});
-renderer.domElement.addEventListener('pointermove', (ev) => {
-  if (!dragItem) return;
-  if (downXY && Math.hypot(ev.clientX - downXY[0], ev.clientY - downXY[1]) > 3) dragMoved = true;
-  if (!dragMoved) return;
-  const pt=raycastPlacementPoint(ev);
-  if (pt) {
-    const {x,y,z}=pt;
-    dragItem.position.set(x,y,z);
-    if (selRing) selRing.position.set(x, dragItem.position.y + 0.03, z);
-    updateInspector();
-  }
-});
-addEventListener('pointerup', () => {
-  if (dragItem && dragMoved) { pushHistory('move ' + dragItem.name); refreshStats(); }   // legacy drag safety net
-  dragItem = null;
-  controls.enabled = navMode === 'free';        // never leave OrbitControls enabled during Scroll Walk
-});
+// Selection and placement commit only on release.
 renderer.domElement.addEventListener('click', (ev) => {
-  if (dragMoved) return;
+  if (dragMoved || ev.button !== 0) return;
   // Wave 12 Addendum 7: a single LEFT-CLICK while Active Move Mode glides an item COMMITS the move.
   if (movingItem) { commitMove(); return; }
   // Job 503B: left-click tool flow ('+ Place Asset' / '+ Pin Role / Task' / Tape Measure) takes priority
@@ -1885,7 +1855,9 @@ renderer.domElement.addEventListener('click', (ev) => {
       return;
     }
   }
-  if (!pickItem(ev)) { select(null); tryClickToFly(ev); }   // Wave 12 P7: clean click on architecture = fly-to
+  const item = pickItem(ev);
+  if (item && activePin && isYard(item)) placeFromYardItem(item);
+  else select(item || null);
 });
 addEventListener('keydown', (ev) => {
   if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLSelectElement || ev.target instanceof HTMLTextAreaElement) return;
@@ -3343,8 +3315,7 @@ function setNavMode(m) {
   ghostFly.setEnabled(free && walkPref);          // WASD walk ONLY in Free Explore
   $('#nav-rail')?.classList.toggle('on', !free);
   $('#nav-free')?.classList.toggle('on', free);
-  const hint = $('#hintpill');
-  if (hint) hint.textContent = 'Middle-drag or Arrows: Look · Right-drag or ▲/▼: Up & Down · Click or WASD: Fly';
+
   if (!free) { lookYaw = 0; lookPitch = 0; applyRailPose(); }
   else {
     // Wave 12 Addendum 2: FIRST-PERSON handover — park controls.target ~1.5 m along the current
@@ -3386,10 +3357,10 @@ renderer.domElement.addEventListener('wheel',ev=>{
   ev.preventDefault();
   requestScroll(ev.deltaY*(ev.deltaMode===1 ? 16 : ev.deltaMode===2 ? innerHeight : 1));
 },{passive:false});
-// Left-drag glance cone while in rail mode (zero wild spinning/flipping)
+// Touch-drag glance cone while in rail mode (zero wild spinning/flipping)
 let lookDrag = null;
 renderer.domElement.addEventListener('pointerdown', (ev) => {
-  if (navMode !== 'rail' || toolMode || ev.button !== 0) return;
+  if (ev.pointerType !== 'touch' || navMode !== 'rail' || toolMode || ev.button !== 0) return;
   if (pickItem(ev)) return;                        // item interactions win over glancing
   lookDrag = { x: ev.clientX, y: ev.clientY };
 });
@@ -3546,20 +3517,17 @@ function getLiveColliders() {
 wallCol = createWallCollision(camera, controls, { getColliders: getLiveColliders, capsuleRadius: 0.28 });
 
 // ---------------------------------------------------------------- P2/P3 · look rig + elevation input
-const lookInput = attachLookInput(renderer.domElement, { getSpeedScale: () => tourSpeed / 3 });
+const lookInput = attachLookInput();
 function gazePitchDeg() {
   const g = new THREE.Vector3();
   camera.getWorldDirection(g);
   return +THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(g.y, -1, 1))).toFixed(2);
 }
-// Per-frame look/elevation pump: middle-drag + arrow deltas -> rail glance offsets (unlimited
+// Per-frame look/elevation pump: arrow deltas -> rail glance offsets (unlimited
 // 360° yaw, ±82° pitch) or Free-Explore gaze rotation; vertical deltas move BOTH camera & target
 // through collision, seamlessly interrupting Scroll Walk (saving savedRailTau) when triggered.
 function applyWave12Look(dt) {
-  const ptr = lookInput.consume();
-  const arw = lookInput.arrowDelta(dt);
-  const dYaw = ptr.yaw + arw.yaw;
-  const dPitch = ptr.pitch + arw.pitch;
+  const {yaw:dYaw, pitch:dPitch} = lookInput.arrowDelta(dt);
   if (dYaw || dPitch) {
     if (navMode === 'rail') {
       lookYaw += dYaw;                                   // UNLIMITED 360° yaw
@@ -3568,7 +3536,6 @@ function applyWave12Look(dt) {
       rotateFreeGaze(camera, controls, dYaw, dPitch);
     }
   }
-  riseMetres=THREE.MathUtils.clamp(riseMetres+ptr.vert,-freeSpeed*.25,freeSpeed*.25);
   if (elevHold) riseMetres=0;
   const vert=elevHold*freeSpeed*dt+THREE.MathUtils.clamp(riseMetres,-freeSpeed*dt,freeSpeed*dt);
   if (!elevHold) riseMetres-=vert;
@@ -3591,7 +3558,7 @@ function applyWave12Look(dt) {
     if (k >= 1) lookEase = null;
   }
   // ▲▼ HUD buttons interrupt the tour the instant they are held/clicked.
-  if ((elevHold || ptr.vert) && navMode === 'rail') updateResumePill();
+  if (elevHold && navMode === 'rail') updateResumePill();
 }
 function resetLook() {
   // Wave 12 QA contract: resetLook() zeroes the glance offsets SYNCHRONOUSLY (no ease lag).
@@ -3601,10 +3568,10 @@ function resetLook() {
 }
 // Double-click EMPTY SKY resets the look; double-click an ITEM enters Active Move Mode (Addendum 7).
 renderer.domElement.addEventListener('dblclick', (ev) => {
-  if (toolMode || activePin) return;
+  if (toolMode || activePin || dragMoved || ev.altKey || ev.shiftKey || ev.button !== 0) return;
   const hit = pickItem(ev);
   if (hit) { beginMove(hit); return; }
-  resetLook();
+  if (!tryClickToFly(ev)) resetLook();
 });
 // Pointer taps and keyboard activation advance by 0.15 s at the chosen
 // speed. Holding the button never adds a second jump on release.
@@ -3648,16 +3615,27 @@ function archFlyTargets() {
   return t;
 }
 // Wave 12 Addendum 10d · glowing 3D transport ring marker on the exact clicked point.
-// Addendum 17b · cumulative drag-distance guard: a 360° spin that ends near the start pixel
-// must NEVER trigger click-to-fly on release.
-let maxDragDist = 0;
-renderer.domElement.addEventListener('pointerdown', (ev) => {
-  if (ev.button === 0) maxDragDist = 0;
+const canvas = renderer.domElement;
+canvas.addEventListener('pointerdown', ev => {
+  if (ev.button !== 0) return;
+  downXY = [ev.clientX, ev.clientY];
+  dragMoved = false;
 }, true);
-addEventListener('pointermove', (ev) => {
-  if (!downXY) return;
-  maxDragDist = Math.max(maxDragDist, Math.hypot(ev.clientX - downXY[0], ev.clientY - downXY[1]));
+canvas.addEventListener('pointermove', ev => {
+  if (ev.buttons & 1 && downXY && Math.hypot(ev.clientX-downXY[0], ev.clientY-downXY[1]) > 3) dragMoved = true;
 });
+attachCameraMouse(canvas, camera, controls, {
+  targets: () => [...archFlyTargets(), furnitureRoot],
+  acceptHit: obj => chainVisible(obj) && !FLY_GLASS_RE.test(obj.name),
+  canStart: () => !movingItem && !toolMode,
+  onStart() {
+    dragMoved = true;
+    if (navMode === 'rail') interruptToFree(null);
+    camAnim = lookEase = null;
+    scrollMetres = riseMetres = 0;
+  }
+});
+
 const transportRing = (() => {
   const grp = new THREE.Group();
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.035, 10, 40),
@@ -3751,7 +3729,7 @@ function chainVisible(o) { let c = o; while (c) { if (c.visible === false) retur
 function tryClickToFly(ev) {
   if (!downXY || toolMode || activePin || movingItem) return;
   if (Math.hypot(ev.clientX - downXY[0], ev.clientY - downXY[1]) > 5) return;   // drag ≠ clean click
-  if (maxDragDist > 5) return;                                    // Addendum 17b: spun back to start ≠ click
+  if (dragMoved) return;
   const r = renderer.domElement.getBoundingClientRect();
   pointer.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
@@ -3770,6 +3748,7 @@ function tryClickToFly(ev) {
   const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld).toArray() : null;
   if (navMode === 'rail') interruptToFree(null);
   clickToFly(h.point.toArray(), n);
+  return true;
 }
 function railPoseAt(tau) {
   const u = THREE.MathUtils.clamp(tau, 0, 1);
@@ -5315,7 +5294,7 @@ renderer.setAnimationLoop(() => {
   const t = clock.getElapsedTime();
   const dt = Math.min(0.1, t - lastT);
   lastT = t;
-  // Addendum 17b: look rig pumps BEFORE railUpdate so left/middle-drag & arrows re-pose the
+  // Addendum 17b: look rig pumps BEFORE railUpdate so touch & arrows re-pose the
   // rail INSTANTLY (even paused at tau=0), then the rail advances & applies the pose.
   applyWave12Look(dt);
   railUpdate(dt);

@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { attachGhostFly, applyCalmControls, attachLookInput, rotateFreeGaze, createWallCollision } from './building_shared.js';
+import { attachGhostFly, applyCalmControls, attachCameraMouse, attachLookInput, rotateFreeGaze, createWallCollision } from './building_shared.js';
 
 const q = new URLSearchParams(location.search);
 const MODE = window.__VIEWER_MODE__ || 'webgl';
@@ -64,12 +64,15 @@ camera.up.set(0, 1, 0);
 applyCalmControls(controls, camera);
 // Wave 12 Addendum 10a: wheel owns smooth dolly-along-gaze through collision (no dolly wall).
 controls.enableZoom = false;
-let billSpeed = 7;
+let billSpeed = 1.2, cameraMove = 0;
+window.__QA_CAM__ = camera;
 renderer.domElement.addEventListener('wheel', (ev) => {
   ev.preventDefault();
   const g = new THREE.Vector3();
   camera.getWorldDirection(g);
-  const step = (-THREE.MathUtils.clamp(ev.deltaY, -120, 120)) * (1.8 / 100) * (billSpeed / 7);
+  cameraMove++;
+  const pixels = ev.deltaY*(ev.deltaMode===1 ? 16 : ev.deltaMode===2 ? innerHeight : 1);
+  const step = -THREE.MathUtils.clamp(pixels,-100,100)*billSpeed/400;
   const d = g.multiplyScalar(step);
   const horiz = billCol && billCol.enabled
     ? billCol.resolveMove(new THREE.Vector3(d.x, 0, d.z), 0.016)
@@ -94,17 +97,15 @@ billCol = createWallCollision(camera, controls, {
   },
   capsuleRadius: 0.28,
 });
-const billLook = attachLookInput(renderer.domElement, {});
+ghostFly.setSpeed(billSpeed);
+attachCameraMouse(renderer.domElement, camera, controls, {
+  targets: () => roomRoot ? [roomRoot] : [],
+  onStart: () => { cameraMove++; },
+});
+const billLook = attachLookInput();
 function billLookPump(dt) {
-  const ptr = billLook.consume();
-  const arw = billLook.arrowDelta(dt);
-  const dYaw = ptr.yaw + arw.yaw, dPitch = ptr.pitch + arw.pitch;
-  if (dYaw || dPitch) rotateFreeGaze(camera, controls, dYaw, dPitch);
-  let vert = ptr.vert;
-  if (vert) {
-    const mv = billCol ? billCol.tryVertical(vert, dt) : new THREE.Vector3(0, vert, 0);
-    if (mv.y) { camera.position.y += mv.y; controls.target.y += mv.y; }
-  }
+  const {yaw, pitch} = billLook.arrowDelta(dt);
+  if (yaw || pitch) rotateFreeGaze(camera, controls, yaw, pitch);
 }
 $('#tg-ghostfly')?.addEventListener('click', () => {
   const on = !ghostFly.enabled;
@@ -395,6 +396,7 @@ function setCeilingHidden(hide) {
 function applyPreset(i, animate) {
   const p = PRESETS[i];
   if (!p) return;
+  const move = ++cameraMove;
   currentPreset = i;
   document.querySelectorAll('[data-preset]').forEach((b) => b.classList.toggle('on', +b.dataset.preset === i));
   setCeilingHidden(p.ceil);
@@ -403,6 +405,7 @@ function applyPreset(i, animate) {
     const p1 = new THREE.Vector3(...p.pos), t1 = new THREE.Vector3(...p.tgt);
     const t = { v: 0 };
     const step = () => {
+      if (move !== cameraMove) return;
       t.v = Math.min(1, t.v + 0.045);
       const e = t.v * t.v * (3 - 2 * t.v);              // smoothstep ease
       camera.position.lerpVectors(p0, p1, e);

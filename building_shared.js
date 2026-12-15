@@ -206,14 +206,85 @@ export function attachGhostFly(camera, controls, domElement, opts = {}) {
 }
 
 // ---------------------------------------------------------------- Wave 12 Lane B · Look rig
-// FULL unlimited 360° horizontal yaw + ±82° vertical pitch look shared by Scroll Walk and
-// Free Explore. Middle-mouse drag OR held Arrow keys emit smooth look deltas; right-mouse
-// drag emits vertical-elevation deltas (scaled by the caller's current Speed). OrbitControls
-// MIDDLE/RIGHT buttons are nulled by the callers so these handlers own the input cleanly.
+// Latch the button, axes and depth once. Crossing the building silhouette mid-drag
+// must never change the scale, switch tools or spin the camera.
+export function attachCameraMouse(canvas, camera, controls, {targets, acceptHit, canStart, onStart}) {
+  let gesture = null;
+  canvas.addEventListener('auxclick', ev => { if (ev.button === 1) ev.preventDefault(); });
+  canvas.addEventListener('pointerdown', ev => {
+    if (ev.pointerType !== 'mouse' || ev.button > 2 || gesture || (canStart && !canStart())) return;
+    ev.stopImmediatePropagation(); // OrbitControls still handles touch and pen.
+    if (ev.button !== 0) ev.preventDefault();
+    const mode = ev.button === 2 ? 'look' : ev.button === 1 || ev.shiftKey ? 'screen'
+      : ev.altKey ? 'orbit' : 'ground';
+    gesture = {id:ev.pointerId, mode, x:ev.clientX, y:ev.clientY, started:false};
+    canvas.setPointerCapture(ev.pointerId);
+  }, true);
+
+  function beginGesture(g) {
+    onStart();
+    g.started = true;
+    g.cursor = canvas.style.cursor;
+    canvas.style.cursor = g.mode === 'look' ? 'crosshair' : 'grabbing';
+    if (g.mode === 'look') return;
+    const rect = canvas.getBoundingClientRect();
+    const pick = new THREE.Raycaster();
+    pick.setFromCamera(new THREE.Vector2(2*(g.x-rect.left)/rect.width-1, 1-2*(g.y-rect.top)/rect.height), camera);
+    const hit = pick.intersectObjects(targets(), true)
+      .find(h => h.object.visible && (!acceptHit || acceptHit(h.object)));
+    const gaze = camera.getWorldDirection(new THREE.Vector3());
+    const depth = hit ? hit.point.clone().sub(camera.position).dot(gaze) : camera.position.distanceTo(controls.target);
+    const range = THREE.MathUtils.clamp(depth, .35, 80);
+    if (g.mode === 'orbit') {
+      controls.target.copy(camera.position).addScaledVector(gaze, range);
+      return;
+    }
+    g.scale = 2 * range * Math.tan(THREE.MathUtils.degToRad(camera.fov/2)) / rect.height;
+    g.right = new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion);
+    g.up = g.mode === 'screen' ? new THREE.Vector3(0,1,0).applyQuaternion(camera.quaternion)
+      : gaze.setY(0).normalize();
+  }
+
+  canvas.addEventListener('pointermove', ev => {
+    const g = gesture;
+    if (g?.id !== ev.pointerId) return;
+    const dx = ev.clientX-g.x, dy = ev.clientY-g.y;
+    if (!g.started) {
+      if (Math.hypot(dx,dy) <= 3) return;
+      beginGesture(g);
+    }
+    g.x = ev.clientX;
+    g.y = ev.clientY;
+    if (g.mode === 'look') {
+      rotateFreeGaze(camera, controls, -dx*.0032, -dy*.0026);
+    } else if (g.mode === 'orbit') {
+      const offset = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+      offset.theta -= dx*.006;
+      offset.phi = THREE.MathUtils.clamp(offset.phi-dy*.006, controls.minPolarAngle, controls.maxPolarAngle);
+      camera.position.setFromSpherical(offset).add(controls.target);
+      controls.update();
+    } else {
+      const delta = g.right.clone().multiplyScalar(-dx*g.scale).addScaledVector(g.up, dy*g.scale);
+      camera.position.add(delta);
+      controls.target.add(delta);
+      controls.update();
+    }
+  });
+  function endGesture(ev) {
+    if (!gesture || (ev.pointerId != null && gesture.id !== ev.pointerId)) return;
+    const {id, cursor} = gesture;
+    gesture = null;
+    if (cursor != null) canvas.style.cursor = cursor;
+    if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+  }
+  for (const event of ['pointercancel','pointerup','lostpointercapture']) canvas.addEventListener(event,endGesture);
+  addEventListener('blur',endGesture);
+}
+
 export const LOOK_PITCH_LIM = THREE.MathUtils.degToRad(82);   // safely below gimbal flip
-const _lrDir = new THREE.Vector3(), _lrRight = new THREE.Vector3(), _lrAxis = new THREE.Vector3();
-export function attachLookInput(domElement, opts = {}) {
-  const st = { mid: null, rgt: null, keys: new Set(), pendYaw: 0, pendPitch: 0, pendVert: 0 };
+const _lrDir = new THREE.Vector3(), _lrAxis = new THREE.Vector3();
+export function attachLookInput() {
+  const st = { keys: new Set() };
   const isTyping = () => {
     const a = document.activeElement;
     return !!a && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName);
@@ -230,43 +301,8 @@ export function attachLookInput(domElement, opts = {}) {
     st.keys.add(mapped);
   });
   addEventListener('keyup', (e) => { const m = lookCode(e.code); if (m) st.keys.delete(m); });
-  addEventListener('blur', () => { st.keys.clear(); st.mid = null; st.rgt = null; });
-  domElement.addEventListener('pointerdown', (e) => {
-    if (e.button === 1) {           // MIDDLE drag = look around (kill browser auto-scroll)
-      e.preventDefault();
-      st.mid = { x: e.clientX, y: e.clientY };
-      try { domElement.setPointerCapture(e.pointerId); } catch {}
-    } else if (e.button === 2) {    // RIGHT drag = vertical elevation up/down
-      e.preventDefault();
-      st.rgt = { y: e.clientY };
-      try { domElement.setPointerCapture(e.pointerId); } catch {}
-    }
-  });
-  domElement.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
-  addEventListener('pointermove', (e) => {
-    if (st.mid) {
-      st.pendYaw -= (e.clientX - st.mid.x) * 0.0032;
-      st.pendPitch -= (e.clientY - st.mid.y) * 0.0026;
-      st.mid = { x: e.clientX, y: e.clientY };
-    }
-    if (st.rgt) {
-      const dyPix = e.clientY - st.rgt.y;
-      st.rgt.y = e.clientY;
-      st.pendVert += -dyPix * 0.012 * (opts.getSpeedScale ? opts.getSpeedScale() : 1);
-    }
-  });
-  addEventListener('pointerup', (e) => {
-    if (e.button === 1) st.mid = null;
-    if (e.button === 2) st.rgt = null;
-  });
+  addEventListener('blur', () => st.keys.clear());
   return {
-    get dragging() { return Boolean(st.mid || st.rgt); },
-    // Consume accumulated pointer deltas (call once per frame from the render loop).
-    consume() {
-      const out = { yaw: st.pendYaw, pitch: st.pendPitch, vert: st.pendVert };
-      st.pendYaw = 0; st.pendPitch = 0; st.pendVert = 0;
-      return out;
-    },
     // Held-arrow continuous look: ~2.0 rad/s yaw, ~1.4 rad/s pitch.
     arrowDelta(dt) {
       let yaw = 0, pitch = 0;
@@ -276,7 +312,7 @@ export function attachLookInput(domElement, opts = {}) {
       if (st.keys.has('ArrowDown')) pitch -= 1.4 * dt;
       return { yaw, pitch };
     },
-    clear() { st.keys.clear(); st.mid = null; st.rgt = null; st.pendYaw = st.pendPitch = st.pendVert = 0; },
+    clear() { st.keys.clear(); },
   };
 }
 // Rotate the Free-Explore gaze (controls.target orbits camera.position) by dYaw/dPitch with
@@ -453,11 +489,12 @@ export function createWallCollision(camera, controls, opts = {}) {
 // GLBs load (name regex + building-frame bbox face check); only the 4-bit cut mask mutates
 // .visible (zero GC, <0.05 ms/frame). 'full' mode NEVER cuts anything.
 const CUT_EXCLUDE_RE = /^(window_pane_glass_[1-4]|window_pane_stage_[1-2]|arch_pane_(pearl|east)_\d+|window_pane_(pearl|east)_\d+)$/;
+// Keep the outboard lift tower intact. Its brick nodes include the decks supporting the landings.
 const CUT_BUCKETS = {
   west: [/^wall_brick_f\d_west$/, /^kr_wall_west/, /^wall_west/, /^stairwell_lining_west/, /^wc_wall_west/, /^parapet_w/, /^cornice_w/, /^sl_wall_west/, /^mc_wall_west/],
   east: [/^wall_brick_f\d_east$/, /^sg_/, /^fe_/, /^f3_arch_east_/, /^ea_arch_/, /^wall_glass/, /^wall_east/, /^sl_wall_east/, /^mc_wall_east/],
   south: [/^wall_brick_f\d_south$/, /^storefront_/, /^f2_win_/, /^f3_arch_pearl_/, /^wall_south/, /^kr_wall_south/, /^sl_wall_south/, /^se_bay_curb$/],
-  north: [/^wall_brick_f\d_north$/, /^na_/, /^wall_stage/, /^wall_north_outer/, /^rear_tower_f\d$/, /^annex_ne_brick$/],
+  north: [/^wall_brick_f\d_north$/, /^na_/, /^wall_stage/, /^wall_north_outer/, /^annex_ne_brick$/],
 };
 export function makeViewAngleCutaway(roots) {
   const buckets = { west: [], east: [], south: [], north: [] };
@@ -735,13 +772,14 @@ export function setExteriorGroups(exteriorScene, vis) {
   set('floor2_exterior', vis.f2);
   set('floor3_exterior', vis.f3);
   set('roof', vis.roof);
+  set('chimney_north', vis.roof);
   // Wave 12 A5: NEVER rip off wall_brick_f*_west / parapet — every facade stays solid.
   set('wall_brick_f3_west', true);
   set('wall_brick_f2_west', true);
   set('brick_parapet_pediment', true);
   // Hide double-height F2+F3 spanning elements cleanly when Floor 3 is sliced off (Floor 2 Cutaway)
   exteriorScene.traverse((o) => {
-    if (/^(sg_|na_arch_|brick_divider_pier$|ne_corner_trim$|tower_bridge_f2$)/.test(o.name || '')) {
+    if (/^(sg_|na_arch_|brick_divider_pier$|ne_corner_trim$)/.test(o.name || '')) {
       o.visible = vis.f3;
     }
   });

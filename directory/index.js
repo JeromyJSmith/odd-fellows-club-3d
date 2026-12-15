@@ -9,6 +9,8 @@ const entries = [
   ['gallery_hall','Gallery from Below','Floor 2',edit('gallery_hall')],
   ['billiards','Billiards Lounge','Floor 2',viewer+'billiards.html',edit('billiards_photo')],
   ['sky_lounge_photo','Sky Lounge','Floor 3',edit('sky_lounge_photo')],
+  ['west_switchback','West Switchback','F2 to F3 · Provisional',edit('west_switchback')],
+  ['lift_landing','Alley Elevator Landing','F2 · Provisional',edit('lift_landing')],
   ['upper_approach','Upper Floor Restrooms','F2 · Provisional',edit('upper_approach')],
   ['third_approach','Third Floor Restroom Area','F3 · Provisional',edit('third_approach')],
   ['map','Venue Map','Pearl & 16th',viewer+'map.html?view=hall',edit('se_corner')]
