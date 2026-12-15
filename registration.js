@@ -17,7 +17,7 @@ export function identify(root, url) {
     if (node.name === 'door_casing_west_unassigned') node.userData.destination = 'unassigned';
     if (!node.isMesh) return;
     let layer = 'architecture';
-    if (/^(fixture_|pendant_|lamp_)/.test(node.name)) layer = 'fixedFixtures';
+    if (/^(fixture_|pendant_|lamp_|balc_lamp_)/.test(node.name)) layer = 'fixedFixtures';
     if (/chair|cushion|sofa|table|ottoman|stool|piano|bench|pew|settee/.test(node.name) ||
         /^(stage_ceremonial|perimeter_seating)$/.test(node.parent?.name)) layer = 'looseFurniture';
     if (['storefront_fascia','blade_sign_panel'].includes(node.name)) layer = 'proposedEventSignage';

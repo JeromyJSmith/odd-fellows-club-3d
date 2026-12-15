@@ -5,8 +5,12 @@ const asset = name => new URL('previews/'+name+'.webp',import.meta.url).href;
 const edit = camera => designer+'?camera='+camera;
 const entries = [
   ['hall','Grand Hall','Floor 2',edit('great_hall_cove_interior')],
+  ['gallery_seat','West Gallery','Floor 3 · Seated',edit('gallery_seat')],
+  ['gallery_hall','Gallery from Below','Floor 2',edit('gallery_hall')],
   ['billiards','Billiards Lounge','Floor 2',viewer+'billiards.html',edit('billiards_photo')],
   ['sky_lounge_photo','Sky Lounge','Floor 3',edit('sky_lounge_photo')],
+  ['upper_approach','Upper Floor Restrooms','F2 · Provisional',edit('upper_approach')],
+  ['third_approach','Third Floor Restroom Area','F3 · Provisional',edit('third_approach')],
   ['map','Venue Map','Pearl & 16th',viewer+'map.html?view=hall',edit('se_corner')]
 ].map(([id,title,label,url,editor])=>({id,title,label,url,editor,category:'spaces',image:asset(id)}));
 

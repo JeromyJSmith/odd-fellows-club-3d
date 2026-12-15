@@ -218,6 +218,8 @@
     #toppill { left: 54px; transform: none; max-width: calc(100vw - 64px); overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
     #toppill::-webkit-scrollbar { display: none; }
     #toppill .brand { display: none; }
+    #rail-play, #top-speed-slider, #top-speed-readout { order:-1; }
+    #top-speed-slider { flex-shrink:0; }
     #tour-scrubber { bottom: 48px; width: calc(100vw - 24px); }
     #bottompill { max-width: calc(100vw - 24px); gap: 6px; padding-left: 10px; }
     #bottompill .capx { display: none; }                 /* compact/truncated cleanly at 390px */
@@ -259,6 +261,7 @@
     display: flex; align-items: center; gap: 8px; width: min(460px, calc(100vw - 130px));
     padding: 5px 12px; border-radius: 999px; background: var(--obsidian); border: 1px solid var(--hairline);
     backdrop-filter: blur(12px); touch-action: none; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+  #tour-scrubber:not(.hidden) ~ #hintpill { display:none; }
   #tour-scrubber.hidden { display: none; }
   #tour-scrubber .lbl { font-size: 10px; color: var(--accent-top); letter-spacing: .05em; white-space: nowrap; }
   #tour-scrub-range { flex: 1; min-width: 80px; accent-color: #e2c997; touch-action: none; cursor: pointer; }
@@ -332,22 +335,27 @@
       <button data-preset="2">Stage Diagonal</button>
       <button data-preset="3">Rear Reverse</button>
       <button data-preset="4">Top-Down Plan</button>
+      <button data-preset="5">Floor 2 Core Plan</button>
+      <button data-preset="24">Gallery Seat</button>
+      <button data-preset="25">Gallery from Hall</button>
+      <button data-preset="26">F2 Restrooms · provisional</button>
+      <button data-preset="27">F3 Restroom area · provisional</button>
     </div>
     <div class="row"><label class="t">BUILDING VIEWS</label>
-      <button data-preset="5">Pearl St Facade</button>
-      <button data-preset="6">Pearl &amp; 16th Corner</button>
-      <button data-preset="7">Floor 2 Billiards</button>
-      <button data-preset="8">Billiards Photo Angle</button>
-      <button data-preset="9">Dollhouse Iso</button>
-      <button data-preset="10">16th St Facade</button>
-      <button data-preset="11">North Alley</button>
-      <button data-preset="12">16th St Stained Glass</button>
-      <button data-preset="13">NE Corner &amp; Alley Tower</button>
-      <button data-preset="14">Sky Lounge Interior</button>
-      <button data-preset="15">Pearl St Storefront</button>
-      <button data-preset="16">Pediment &amp; IO 1899 OF</button>
-      <button data-preset="17">F3 Kitchen &amp; West Nooks</button>
-      <button data-preset="18">Wrap Staircase &amp; F2 Baths</button>
+      <button data-preset="6">Pearl St Facade</button>
+      <button data-preset="7">Pearl &amp; 16th Corner</button>
+      <button data-preset="8">Floor 2 Billiards</button>
+      <button data-preset="9">Billiards Photo Angle</button>
+      <button data-preset="10">Dollhouse Iso</button>
+      <button data-preset="11">16th St Facade</button>
+      <button data-preset="12">North Alley</button>
+      <button data-preset="13">16th St Stained Glass</button>
+      <button data-preset="14">NE Corner &amp; Alley Tower</button>
+      <button data-preset="15">Sky Lounge Interior</button>
+      <button data-preset="16">Pearl St Storefront</button>
+      <button data-preset="17">Pediment &amp; IO 1899 OF</button>
+      <button data-preset="18">F3 Kitchen &amp; West Nooks</button>
+      <button data-preset="19">Wrap Staircase &amp; F2 Baths</button>
     </div>
     <div class="row"><label class="t">DISPLAY TOGGLES</label>
       <button id="tg-ceiling">Hide Ceiling</button>
@@ -480,14 +488,14 @@
   <a class="venue-index" href="./index.html" aria-label="Return to index">Index</a>
   <span class="brand">IMAGINARIUM</span>
   <button id="nav-rail" class="on" title="Guided scroll-along-path walkthrough (default)">Scroll Walk</button>
-  <button id="nav-free" title="Orbit / pan / zoom + WASD walk-through-walls">Free Explore</button>
+  <button id="nav-free" title="Look around, pan or walk with WASD">Free Explore</button>
   <button id="rail-play" title="Auto-advance the walkthrough">▶ Play</button>
   <button id="rail-reset" title="Reset walkthrough to start">↻</button>
   <button id="btn-undo" title="Undo (Cmd/Ctrl+Z)" disabled>↶</button>
   <button id="btn-redo" title="Redo (Cmd/Ctrl+Shift+Z)" disabled>↷</button>
-  <!-- Wave 12 Addendum 10c · always-visible compact Speed multiplier (0.25×..10×) -->
+  <!-- Wave 12 Addendum 10c · always-visible compact Speed multiplier (0.25×..3×) -->
   <span class="brand" style="letter-spacing:.04em">SPEED</span>
-  <input id="top-speed-slider" type="range" min="0.25" max="10" step="0.25" value="1"
+  <input id="top-speed-slider" aria-label="Walking speed" type="range" min="0.25" max="3" step="0.25" value="1"
     style="width:96px;accent-color:#e2c997;vertical-align:middle" title="Scroll Walk & Free Explore speed multiplier" />
   <span id="top-speed-readout" style="font-size:11px;color:#f3d9a4;min-width:38px;text-align:right;font-variant-numeric:tabular-nums">1.0×</span>
   <!-- Wave 15 · prominent Props pill button opening Sidebar Props Tab -->
@@ -527,22 +535,21 @@
       <span class="ro" id="fov-readout">58°</span>
       <button id="fov-reset" title="Back to per-waypoint tour FOV / 76° Free Explore">Reset</button>
     </div>
-    <div class="w12row"><label class="t" style="width:100%">TOUR SPEED (Scroll Walk · 0.25×–10×)</label>
-      <input id="tour-speed-slider" type="range" min="0.25" max="10" step="0.25" value="1" />
+    <div class="w12row"><label class="t" style="width:100%">WALKING SPEED · TOUR + FREE EXPLORE</label>
+      <input id="tour-speed-slider" aria-label="Walking speed multiplier" type="range" min="0.25" max="3" step="0.25" value="1" />
       <span class="ro" id="tour-speed-readout">1×</span>
       <button data-tourspeed="0.5">0.5×</button>
       <button data-tourspeed="1" class="on">1×</button>
       <button data-tourspeed="2">2×</button>
-      <button data-tourspeed="4">4×</button>
-      <button data-tourspeed="8">8×</button>
+      <button data-tourspeed="3">3×</button>
     </div>
-    <div class="w12row"><label class="t" style="width:100%">FREE-EXPLORE SPEED</label>
-      <input id="free-speed-slider" type="range" min="0.5" max="20" step="0.5" value="7" />
-      <span class="ro" id="free-speed-readout">7.0 m/s</span>
-      <button data-freespeed="1.5">Creep</button>
-      <button data-freespeed="3.5">Walk</button>
-      <button data-freespeed="7" class="on">Brisk</button>
-      <button data-freespeed="14">Fast</button>
+    <div class="w12row"><label class="t" style="width:100%">SAME SPEED IN METRES PER SECOND</label>
+      <input id="free-speed-slider" aria-label="Walking speed in metres per second" type="range" min="0.3" max="3.6" step="0.3" value="1.2" />
+      <span class="ro" id="free-speed-readout">1.2 m/s</span>
+      <button data-freespeed="0.3">Creep</button>
+      <button data-freespeed="1.2" class="on">Walk</button>
+      <button data-freespeed="2.4">Brisk</button>
+      <button data-freespeed="3.6">Fast</button>
     </div>
     <div class="row"><label class="t">LIGHTING MOODS</label>
       <button data-mood="0" class="on">Daylight Glass</button>
@@ -745,6 +752,8 @@
       if (t.dataset.preset !== undefined) return send('preset', t.dataset.preset);
       if (t.dataset.mood !== undefined) return send('mood', t.dataset.mood);
       if (t.dataset.sku) return send('sku', t.dataset.sku);
+      if (t.dataset.freespeed) return send('freespeed', t.dataset.freespeed);
+      if (t.dataset.tourspeed) return send('tourspeed', t.dataset.tourspeed);
       if (t.dataset.jump) return send('jump', t.dataset.jump);
       if (t.dataset.tool) return send(t.dataset.tool === 'prop' ? 'prop' : 'tool', t.dataset.tool);
       if (t.dataset.stage) return send('stage', t.dataset.stage);
@@ -759,6 +768,10 @@
       };
       if (idMap[t.id]) send(idMap[t.id][0], idMap[t.id][1]);
     });
+    clone.addEventListener('input', function(ev) {
+      if (ev.target.id==='tour-speed-slider') send('tourspeed',ev.target.value);
+      if (ev.target.id==='free-speed-slider') send('freespeed',ev.target.value);
+    });
     clone.addEventListener('change', function (ev) {
       if (ev.target.id === 'layout-select') send('layout', ev.target.value);
     });
@@ -768,6 +781,14 @@
       var s = m.state;
       clone.querySelectorAll('[data-mode]').forEach(function (b) { b.classList.toggle('on', b.dataset.mode === s.mode); });
       clone.querySelectorAll('[data-mood]').forEach(function (b) { b.classList.toggle('on', +b.dataset.mood === s.mood); });
+      for (const key of ['tour','free']) {
+        const slider=clone.querySelector('#'+key+'-speed-slider');
+        if (!slider) continue;
+        const value=s[key+'Speed'];
+        if (document.activeElement!==slider) slider.value=value;
+        clone.querySelector('#'+key+'-speed-readout').textContent=key==='tour'?value+'×':value.toFixed(1)+' m/s';
+        clone.querySelectorAll('[data-'+key+'speed]').forEach(b=>b.classList.toggle('on',Math.abs(value-Number(b.dataset[key+'speed']))<.01));
+      }
       var nm = clone.querySelector('#insp-name');
       if (nm) nm.textContent = s.selected || '— nothing selected —';
     });

@@ -130,6 +130,7 @@ const MAT_RULES = [
   { re: /^step_up_gold_trim_/i, kind: 'goldTrim' },
   { re: /^step_up_top_|checker/i, kind: 'checker' },
   { re: /^step_up_riser_/i, kind: 'stepRiser' },
+  { re: /^(balcony_gallery|balc_south_landing_floor)$/, kind: 'galleryWood' },
   { re: /^wainscot_/i, kind: 'wainscot' },
   { re: /floor_main/i, kind: 'grandHallFloor' },
   { re: /floor|hardwood|oak/i, kind: 'hardwood' },
@@ -191,6 +192,10 @@ function recipeMaterial(kind, stainedName = null) {
     case 'stepRiser':
       return new THREE.MeshStandardMaterial({
         color: 0x3b2313, roughness: 0.42, metalness: 0.04,
+      });
+    case 'galleryWood':
+      return new THREE.MeshStandardMaterial({
+        map: loadTex(TEX.hardwood, { repeat: [1, 1] }), color: 0x795342, roughness: 0.49,
       });
     case 'wainscot':
       return new THREE.MeshStandardMaterial({
@@ -473,6 +478,7 @@ export async function loadImaginariumBuilding(scene, opts = {}) {
           } else if (rule.kind === 'plaque' || rule.kind === 'crest' || rule.kind === 'bladeSign') {
             autoPlanarUV(n);
           } else if (rule.kind === 'checker') worldXZUV(n, 1.76);
+          else if (rule.kind === 'galleryWood') boxProjectUV(n, 2.2, 2.2);
           else if (rule.kind === 'wainscot') boxProjectUV(n, 1.2, 1.0);
           else if ((rule.kind === 'hardwood' || rule.kind === 'grandHallFloor') && /floor_main|floor_oak|hardwood/i.test(nm)) worldXZUV(n, 2.0);
           const mat = recipeMaterial(rule.kind);

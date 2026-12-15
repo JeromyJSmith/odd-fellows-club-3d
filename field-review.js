@@ -25,7 +25,9 @@ if (panel) {
   review.innerHTML = `<summary style="cursor:pointer;font-weight:bold">${pending} · routes &amp; utilities</summary>
     <p>Provisional model · ${registration.model_revision}. F2 Grand Hall includes Fellowship banquet views. F3 includes the west gallery and southern rooms.</p>
     <p>12.60 m clear width and 9.15 m ceiling need laser ties. Verify every tier, stage return, radiator, pendant, door and swing. Rear-west EXIT is provisional. The lower west opening has no assigned destination.</p>
-    <p>Room boundaries, furnishings, upper links, retail, basement, exterior staging, signs and access are unverified. The roof monitor is opaque in this model. Confirm glazing, daylight and blackout on site.</p>
+    <p>Enter on Pearl between the shops and take the center stair. The shops are outside the venue plan. The open gallery is a photo fit. Measure its rail, stair and sightlines before seating anyone.</p>
+    <p data-restrooms>Restrooms · Field Verification Required. The F2 pair and F3 area are reserved. Door locations, clearances, fixtures and interior layouts need an on-site check.</p>
+    <p>Room boundaries, furnishings, upper links, exterior staging, signs and access are unverified. The roof monitor is opaque in this model. Confirm glazing, daylight and blackout on site.</p>
     ${routes.map(r => `<p data-route="${r.id}"><b>${r.name}</b><br>${r.checkpoints.map(c=>c.label).join(' → ')}<br>Check ${r.measure.toLowerCase()}.</p>`).join('')}
     <p>Each route requires a measured case and handler trial. No room booking or route clearance is implied.</p>
     ${infrastructure.map(s=>`<p data-service="${s.id}">${s.label}<br><b>${s.status}</b></p>`).join('')}

@@ -45,6 +45,7 @@ function distance(polygon,[x,z]) {
 const X=7.9335-.28, Z=6.58-.28, C=1.706-.28*(2-Math.SQRT2);
 const bounds = {
   grand_hall: [[-X+C,-Z],[X-C,-Z],[X,-Z+C],[X,Z-C],[X-C,Z],[-X+C,Z],[-X,Z-C],[-X,-Z+C]],
+  west_gallery: rect(-5.39,6.30,10.78,1.89),
   sky_lounge: rect(8.535,-6.472,13.30,7.26),
   billiards: rect(14.875,-6.472,6.96,14.72),
   floor3_west_kitchen_rooms: rect(14.84,.998,7.003,7.24)
@@ -71,7 +72,7 @@ const obstacles = {
   billiards:/^(pool_|armchair_|radiator_|cue_rack_|ball_cabinet_|side_table_|pendant_|beam_soffit)/,
   sky_lounge:/^(chair_sky_|round_table_|piano_|beer_keg_|keg_bar_|bench_|oak_display_|ceiling_(pendant|beam))/,
   floor3_west_kitchen_rooms:/^(workshop_|kitchen_|f3_bath_|kr_wall_)/,
-  floor2_west_bathrooms:/^mc_(wall|wc|vanity|partition|dresser|fountain)_/,
+  floor2_west_bathrooms:/^mc_(wall|wc|vanity|partition|dresser|fountain|door)_/,
   west_locker_corridor:/^wc_locker/
 };
 function addObstacle(out,mesh,component) {
@@ -152,6 +153,9 @@ function surfaceAt(surfaces,x,z,y,excludeId) {
 export function resolveSupport(surfaces,x,z,y=0,excludeId=null) {
   const s=surfaceAt(surfaces,x,z,y,excludeId);
   if (!s || s.room_id==='floor1') return null;
+  // A continuous slab underneath a closed survey reservation is not usable space.
+  if (surfaces.obstacles?.some(o => /restrooms_unverified$|f3_bath_unverified$/.test(o.id)
+      && s.y >= o.bottom-.002 && s.y < o.top && inside(o.poly,[x,z]))) return null;
   const {room_id,support_id}=s;
   if (bounds[room_id] && !inside(bounds[room_id],[x,z])) return null;
   return {room_id,support_id,y:s.y};
@@ -167,7 +171,9 @@ export const DOORS=[
   {id:'door_sw_exit',x:6.88,z:5.54,normal:[-1,-1]},
   {id:'door_nw_exit',x:-6.88,z:5.54,normal:[1,-1]},
   {id:'door_ne_closet',x:-6.88,z:-5.54,normal:[1,1]},
-  {id:'door_west_unassigned',x:5.50,z:6.30,normal:[0,-1]},
+  {id:'door_west_unassigned',x:1.24,y:.28,z:6.30,normal:[0,-1]},
+  {id:'gallery_north',x:-5.39,z:7.45,normal:[1,0],width:1.05,y:3.85,room:'west_gallery'},
+  {id:'gallery_landing',x:5.39,z:7.08,normal:[-1,0],width:.76,y:3.85,room:'west_gallery',arch:true},
   {id:'billiards_north',x:14.88,z:3.188,normal:[1,0],width:1.10,room:'billiards'},
   {id:'billiards_ne',x:14.88,z:-5.492,normal:[1,0],width:.95,room:'billiards'},
   {id:'sky_west_arch',x:10.485,z:.788,normal:[0,-1],width:1.80,room:'sky_lounge',y:3.85,arch:true},

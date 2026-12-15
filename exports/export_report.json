@@ -1,24 +1,24 @@
 {
   "files": {
     "odd_fellows_1543_pearl_ar.usdz": {
-      "bytes": 9813355,
-      "sha256": "b3beac22da5531817326421032798cce09dcb0dc137ba0f79728a1986f66ef95"
+      "bytes": 10093247,
+      "sha256": "b14f43031c5c9d62daf3c145c9a78691da6d954e695b0d4f40d4ce0a59f20a45"
     },
     "odd_fellows_1543_pearl_dollhouse.usdz": {
-      "bytes": 8958451,
-      "sha256": "e62c862e4a9ec172a595945e80039bc995f1dc94615d27fd81be529a36a1b118"
+      "bytes": 9207874,
+      "sha256": "66d834996bb57601beeb81b28b769c492e0738e2b605b4696fd4e5ca7f133c6a"
     },
     "odd_fellows_1543_pearl_unified.glb": {
-      "bytes": 17403624,
-      "sha256": "72ec1fc2bbe24a5edc9d2fed13a3678fb6e5829f34e4ce0961572a09a212a9e7"
+      "bytes": 17687004,
+      "sha256": "8f50b53c5ace3384f20784ae0863fa4f2e1fbe79c5302e24a8d88f9bdf7fcad7"
     },
     "odd_fellows_1543_pearl_unified.gltf": {
-      "bytes": 962368,
-      "sha256": "8fbfd2e3c3b2bc4db5fc74d42484e0fd995fd8063d192711a8e425c0ca522880"
+      "bytes": 949689,
+      "sha256": "22ededa6c9a7168c5cdc896fbad123ac2ff3d0f755283184fe17d196e4d1183a"
     },
     "odd_fellows_1543_pearl_unified.bin": {
-      "bytes": 16441268,
-      "sha256": "6ce6fe5263dbaf6923deb93fc95802e11540f8f6c627069c940af544945882ba"
+      "bytes": 16737328,
+      "sha256": "9b94a9fb887ad4973a67f93b0fd990af61fda136a0d0006b3550f82bf9f5e0ce"
     }
   },
   "usdz": {
@@ -29,10 +29,10 @@
       "resolved_textures": 21,
       "metersPerUnit": 1.0,
       "upAxis": "Y",
-      "mesh_prims": 1071,
-      "material_prims": 133,
+      "mesh_prims": 1057,
+      "material_prims": 131,
       "embedded_textures": 21,
-      "st_prims_checked": 1071,
+      "st_prims_checked": 1057,
       "st_bad": [],
       "st_bad_count": 0
     },
@@ -43,16 +43,16 @@
       "resolved_textures": 19,
       "metersPerUnit": 1.0,
       "upAxis": "Y",
-      "mesh_prims": 944,
-      "material_prims": 121,
+      "mesh_prims": 918,
+      "material_prims": 117,
       "embedded_textures": 19,
-      "st_prims_checked": 944,
+      "st_prims_checked": 918,
       "st_bad": [],
       "st_bad_count": 0
     }
   },
   "glb": {
-    "geometries": 1071,
+    "geometries": 1057,
     "y_min": -0.0,
     "doors_open": true,
     "bounds": [
@@ -68,16 +68,16 @@
       ]
     ]
   },
-  "revision": "lodge-20261215.1",
+  "revision": "lodge-20261215.2",
   "inputs": {
-    "exterior": "595394d2f01693fb2d08f2e2d4591b4b3e351162abcbb7d7e2fdc90edbbe086d",
-    "shell": "9bff7475cc731fcb5be1625ef255f2c776e1bfa733251ea0b7bde24d12f19ed1",
+    "exterior": "d8d33b1ae78b0284b3b5429f0ca3ec7522492f9f31e18c8d35e9ff776c51ddcc",
+    "shell": "c18ac1395bd1c6cc5a88a2d46ed689d85d9e049259d1776a6a54733497c2f868",
     "billiards": "59cd9042a0605e5d5652ff3f93033a6b379f48a0bb9da52375030d06159e5c32",
     "sky_lounge": "b6907b35c43111f9536d5a59a3844aaa457918a09194689f5788e1c7a9694149",
-    "floor1_entry_lobby": "825f7c349c24c25d489f98c3bdc954b3e903a9713e3c7758c5c895989a39d113",
-    "floor2_west_bathrooms": "274c0d501019194324c00f3e3ccae92b7296f6ac3ab1fb0da533fa8e1a4d4c36",
+    "floor1_entry_lobby": "ba37abd9beb567c1214310d0bb9eb535e7774d5a8b6a5eca57106311e8f92210",
+    "floor2_west_bathrooms": "0d51f24e20aeb7fd2978973d66dd131eba93348e981fd5db052f50bc83645610",
     "west_locker_corridor": "9e7c38d6a136c8cf3d64141f18e052be8df7d8c10a1c4925f7e2f615f128df84",
     "wrap_staircase": "13c5fa2897070c977467b7dbd269115b3ac55a5d93b803da338125a5dd0001a8",
-    "floor3_west_kitchen_rooms": "dbf2c6b91d09d83cf4cf3cbef9e8aca45d0ab671b52a43680ac7e56170a18226"
+    "floor3_west_kitchen_rooms": "0e5d67043cde48bbf992391ee5389b858dfee94e295ad6150efe29de8bc04c8e"
   }
 }
