@@ -2,7 +2,7 @@ import * as T from 'three';
 
 // One lit pass. The real clip exposes the back of closed walls, marked in the
 // half-float colour buffer so the ink pass can fill them like a section drawing.
-export function planRenderer(renderer,scene,building,camera){
+export function planRenderer(renderer,scene,building,camera,cues){
   const cut = new T.Plane(new T.Vector3(0,-1,0),5.5);
   renderer.clippingPlanes=[cut];
   const seen=new Set();
@@ -28,8 +28,10 @@ export function planRenderer(renderer,scene,building,camera){
     }
   });
   const target=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1)});
+  const mask=new T.WebGLRenderTarget(1,1,{minFilter:T.NearestFilter,magFilter:T.NearestFilter});
   const screen=new T.Scene(), quad=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const uniforms={
+    cueMask:{value:mask.texture},hasMask:{value:false},
     imageMap:{value:target.texture},depthMap:{value:target.depthTexture},
     inv:{value:new T.Matrix4()},pixel:{value:new T.Vector2()},time:{value:0}
   };
@@ -40,7 +42,8 @@ export function planRenderer(renderer,scene,building,camera){
     `,
     fragmentShader:`
       varying vec2 st;
-      uniform sampler2D imageMap,depthMap;
+      uniform sampler2D imageMap,depthMap,cueMask;
+      uniform bool hasMask;
       uniform mat4 inv;
       uniform vec2 pixel;
       uniform float time;
@@ -82,10 +85,11 @@ export function planRenderer(renderer,scene,building,camera){
         if(w.z<1.) reveal=.53+(.9-w.z)*.0095+.002*(7.-w.x);
         if(w.x< -4.6 && w.z<1.) reveal=.74+.007*(w.y-4.3)-.004*w.z;
         float d=time-reveal;
+        vec2 cue=hasMask?texture2D(cueMask,st).rg:vec2(0.);
         // Short contact shadows from nearby surfaces in the same depth pass.
         float occlusion=0.;
         vec3 normal=normalize(cross(dFdx(w),dFdy(w)));
-        if(time>.264 && d>-.014){
+        if(cue.g>.5?cue.r>0.:(time>.264 && d>-.014)){
           vec2 v=vec2(1.,0.);
           for(int i=0;i<12;i++){
             vec3 delta=point(st+v*pixel*(2.+float(i)*1.17))-w;
@@ -98,13 +102,18 @@ export function planRenderer(renderer,scene,building,camera){
         vec3 lit=pow(radiance/(.98+.42*radiance),vec3(.45455));
         vec3 col=mix(plate,lit,smoothstep(-.012,.012,d));
         col=mix(col,vec3(.91,.35,.11),.86*(1.-smoothstep(.00045,.0018,abs(d))));
+        // Negative red marks a cut face, not a cyan material.
+        if(cue.g>.5) col=c.r<0.?plate:mix(plate,lit,cue.r);
         gl_FragColor=vec4(col,1.);
       }
     `
   });
   screen.add(new T.Mesh(new T.PlaneGeometry(2,2),shader));
-  return (progress,height)=>{
+  return (progress,height,state)=>{
     cut.constant=height;
+    renderer.localClippingEnabled=state.hasLayers;
+    renderer.clippingPlanes=state.hasLayers?[]:[cut];
+    uniforms.hasMask.value=state.hasColors;
     marker.value=progress<.25?1:0;
     const {width,height:h}=renderer.domElement;
     target.setSize(width,h);
@@ -113,6 +122,10 @@ export function planRenderer(renderer,scene,building,camera){
     uniforms.time.value=progress;
     renderer.setRenderTarget(target);
     renderer.render(scene,camera);
+    if(state.hasColors){
+      mask.setSize(width,h);
+      cues.drawMask(renderer,scene,mask);
+    }
     renderer.setRenderTarget(null);
     renderer.render(screen,quad);
   };

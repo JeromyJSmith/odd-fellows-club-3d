@@ -1,3 +1,5 @@
+import {buildCues} from './cues.js';
+import {timingPanel} from './timing-panel.js';
 import * as T from 'three';
 import {loadImaginariumBuilding,resolveBase,designerUrl} from '../shared/showcase_core.js';
 import {arrival} from '../../arrival.js';
@@ -58,7 +60,8 @@ ground.rotation.x=-Math.PI/2;
 ground.position.y=-.045;
 ground.receiveShadow=true;
 scene.add(ground);
-const render=planRenderer(renderer,scene,b,camera);
+const cues=buildCues(b.root,camera,renderer.domElement);
+const render=planRenderer(renderer,scene,b,camera,cues);
 const curve=offset=>new T.CatmullRomCurve3(arrival.slice(2).map(p=>new T.Vector3(...p.slice(offset,offset+3))));
 const path=curve(0), gaze=curve(3);
 path.arcLengthDivisions=4096;
@@ -82,7 +85,8 @@ for(const [p,label] of chapters){
   button.onclick=()=>jump(p);
   $('chapters').append(button);
 }
-function draw(p){
+function draw(t){
+  const p=editor.cameraTime(t);
   const wide=camera.aspect>1.08;
   const height=lerp(5.5,16.6,ramp(.052,.239,p));
   const flat=ramp(.014,.254,p);
@@ -109,7 +113,9 @@ function draw(p){
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
   doors.forEach((g,i)=>g.rotation.y=(i?-1:1)*1.52*ramp(.355,.421,p));
-  render(p,height);
+  const state=cues.apply(t,height);
+  render(p,height,state);
+  editor.update(t);
   annotate($('keys'),camera,1-ramp(.024,.074,p),wide,path);
   const current=[0,.063,.249,.439,.606,.683,.839,.956].findLastIndex(v=>v<=p);
   for(const [i,button] of [...$('chapters').children].entries()){
@@ -119,10 +125,10 @@ function draw(p){
   $('sheet').textContent=chapters[current][3];
   $('readout').textContent=p<.24 ? 'Cut +'+(height-4.3).toFixed(2)+' m above F2   ·   Model estimate' :
     '1543 Pearl Street    /    Boulder, CO';
-  $('percent').textContent=Math.round(p*100)+'%';
-  $('progress').value=Math.round(p*10000);
-  $('progress').style.setProperty('--filled',100*p+'%');
-  window.__SHOWCASE_STATE__={ready:true,tau:p,height,eye:eye.toArray(),aim:look.toArray(),chapter:current,
+  $('percent').textContent=Math.round(t*100)+'%';
+  $('progress').value=Math.round(t*10000);
+  $('progress').style.setProperty('--filled',100*t+'%');
+  window.__SHOWCASE_STATE__={ready:true,tau:t,cameraTime:p,cues:state.values,height,eye:eye.toArray(),aim:look.toArray(),chapter:current,
     components:b.root.children.filter(o=>o.isGroup).map(o=>o.name)};
 }
 
@@ -158,7 +164,7 @@ addEventListener('scroll',()=>{
 },{passive:true});
 addEventListener('resize',resize);
 addEventListener('keydown',e=>{
-  if(e.target.matches('input,button,select,a'))return;
+  if(e.target.closest('#editor')||e.target.matches('input,button,select,a'))return;
   if(e.key===' '){e.preventDefault();toggle()}
   else if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){
     e.preventDefault();
@@ -178,9 +184,20 @@ function animate(now){
   if(dirty){draw(progress);dirty=false}
   requestAnimationFrame(animate);
 }
+const editor=timingPanel(cues,{
+  now:()=>progress,
+  pause:()=>jump(progress),
+  seek:jump,
+  resize
+});
 T.DefaultLoadingManager.onLoad=()=>dirty=true;
 resize();
 progress=aim=clamp(scrollY/extent());
+const editMode=new URLSearchParams(location.search).get('edit');
+if(editMode==='color'||editMode==='layers'){
+  jump(editMode==='color' ? .65 : .105);
+  editor.open(editMode==='color'?'shell/floor':'overhead');
+}
 animate(performance.now());
 $('loading').remove();
 window.__SHOWCASE_VARIANT__='lintel';

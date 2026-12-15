@@ -12,6 +12,7 @@
 <body>
 <main>
   <nav aria-label="Lodge"><a class="venue-index">Index</a><a class="studies">7 studies</a><b>ODD FELLOWS <i>№ 9</i></b><a href="desk.html" class="desk">Drafting desk</a><a class="designer">Designer ↗</a></nav>
+  <div id="workbench">
   <div id="scene">
     <canvas id="gl" aria-label="Middle-floor cut of the lodge, rising into a guided walk"></canvas>
     <canvas id="keys" aria-hidden="true"></canvas>
@@ -19,15 +20,18 @@
     <div id="readout"></div>
     <div id="loading" role="status">Loading the lodge…</div>
   </div>
+  <aside id="editor" hidden aria-label="Walk timing"></aside>
+  </div>
   <footer>
     <div id="chapters" aria-label="Jump to a scene"></div>
     <div id="controls">
       <button id="play">▶ Play</button>
       <button id="rewind" aria-label="Return to plan">↺</button>
+      <button id="timing" aria-expanded="false" aria-controls="editor">Timing</button>
       <label for="progress">Scroll or drag</label>
       <input id="progress" type="range" min="0" max="10000" value="0" aria-label="Walk position">
       <output id="percent">0%</output>
-      <select aria-label="Playback speed" id="speed"><option value=".5">0.5×</option><option selected value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+      <select aria-label="Playback speed" id="speed"><option value=".25">0.25×</option><option value=".5">0.5×</option><option selected value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
     </div>
   </footer>
 </main>
