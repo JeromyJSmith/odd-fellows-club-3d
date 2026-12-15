@@ -23,7 +23,7 @@ MapLibre GL JS + OpenFreeMap Liberty 3D buildings of downtown Boulder with the O
 
 ## 2nd-Floor Billiards / Pool Lounge (`billiards.html`)
 
-Sculta-built billiards room (4510c9be ground truth): 15.10 x 7.20 x 3.55 m interior, 4 tripartite Pearl St windows (IOOF Rebekahs seal decal on #2 via `./textures/billiards_ioof_seal.png`), 3 covered 9-ft tables, 12 bowl pendants.
+Sculta-built billiards room (4510c9be photo reference · dimensions provisional): 15.10 x 7.20 x 3.55 m interior, 4 tripartite Pearl St windows (IOOF Rebekahs seal decal on #2 via `./textures/billiards_ioof_seal.png`), 3 covered 9-ft tables, 12 bowl pendants.
 
 ## Interactive Event Room Designer (`index.html`)
 
@@ -31,6 +31,6 @@ Interactive Three.js WebGPU / WebGL2 event room and stage designer for the Main 
 
 ## Features
 - **Empty Hall + Exterior Staging Yard (Default):** Clean hall interior with all 21 items organized in 3 labeled rows outside the walls.
-- **True-Scale Standard Gear (1:1 Locked):** PA stacks, monitors, FOH console, LED towers, floor uplights, drum kit, synth/guitar rig, tables, bar, lounge.
+- **Standard Gear (Locked Preview Dimensions):** PA stacks, monitors, FOH console, LED towers, floor uplights, drum kit, synth/guitar rig, tables, bar, lounge.
 - **Resizable Experimental Rigs:** Big Stage Deck, Overhead Lighting Truss + LED Bars, Projection Screen with `W± / D± / H±` controls (`ft` & `m`) and quick stage size presets.
-- **Effortless Controls:** Click-drag placement, 1 ft snap, `-90° / -15° / +15° / +90°` rotate buttons + slider + `R/Q/E` keys, Duplicate, Return to Yard, live ADA/Egress (`G5`) checks, 4 lighting moods, 5 camera presets, and Export/Import Layout JSON.
+- **Effortless Controls:** Click-drag placement, 1 ft snap, `-90° / -15° / +15° / +90°` rotate buttons + slider + `R/Q/E` keys, Duplicate, Return to Yard, model conflict previews (`G5`) with field verification required, 4 lighting moods, 5 camera presets, and Export/Import Layout JSON.
