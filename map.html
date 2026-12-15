@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link rel="icon" href="data:," />
 <title>Odd Fellows Club — 1543 Pearl St · Georeferenced 3D Map</title>
-<!-- MapLibre GL JS v4.7.1 (BSD-2-Clause) from unpkg — zero API keys -->
-<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<!-- MapLibre GL JS v4.7.1 (BSD-2-Clause) local copy — zero API keys -->
+<link rel="stylesheet" href="./vendor/maplibre/maplibre-gl.css" />
+<script src="./vendor/maplibre/maplibre-gl.js"></script>
 <!-- Vendored Three.js r170 ES modules (MIT) — single core instance via import map -->
 <script type="importmap">
 {
@@ -62,11 +62,16 @@
     <button data-preset="0" class="on">Pearl &amp; 16th Corner</button>
     <button data-preset="1">Pearl St Facade</button>
     <button data-preset="2">16th St Stained Glass</button>
-    <button data-preset="3">Downtown Aerial</button>
-    <button data-preset="4">3rd-Floor Cutaway</button>
+    <button data-preset="3">F2 Grand Hall</button>
+    <button data-preset="4">F2 Billiards</button>
+    <button data-preset="5">Dollhouse</button>
+    <button data-preset="6">Downtown Aerial</button>
   </div>
-  <div class="row"><label class="t">LODGE HALL</label>
-    <button id="btn-peek" class="peek">Peek Inside (Roof Cutaway)</button>
+  <div class="row"><label class="t">PROVISIONAL MODEL · VERIFY ON SITE</label>
+    <button data-mode="full">Full</button>
+    <button data-mode="floor2">F2 cutaway</button>
+    <button data-mode="floor3" id="btn-peek" class="peek">All floors · roof off</button>
+    <button data-mode="xray">X-ray</button>
   </div>
   <div id="status">booting map…</div>
 </div>

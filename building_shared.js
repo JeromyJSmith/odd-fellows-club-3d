@@ -2,29 +2,16 @@
 // BOTH scenes/viewer/map.js (MapLibre custom layer) and scenes/viewer/viewer.js
 // (interactive designer). ZERO Blender, subpath-safe relative URLs, GitHub Pages safe.
 //
-// Real-world floor stack (Building Frame = odd_fellows_exterior.glb at origin, glTF Y-up m):
-//   F1 Y 0..4.20   group "floor1_exterior"  (storefront + lodge entry + slate ground slab)
-//   F2 Y 4.20..8.05 group "floor2_exterior" + nested billiards_room.glb @ [0,4.25,11.355] s[1,1,1] (TRUE 1:1)
-//   F3 Y 8.05..13.95 group "floor3_exterior" + nested main_lodge_hall/shell.glb @ [2.42,8.05,-7.00] rotY -π/2
-// Single source of truth: research/calibration/unified_building_1to1.json (Wave 4 Recovery Step 4).
-//   Roof Y>=13.70  group "roof"             (hipped north + flat skylight south)
-
+// Finished levels are provisional. F2 contains the double-height hall.
+import { registration, identify } from './registration.js';
+export { UNIFIED_INVERSE } from './registration.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export const EXTERIOR_REL = 'models/exterior/odd_fellows_exterior.glb';
 export const SHELL_REL = 'models/main_lodge_hall/shell.glb';
 export const BILLIARDS_REL = 'models/billiards/billiards_room.glb';
-export const BILLIARDS_NEST = { pos: [0.0, 4.30, 11.355], scale: [1.0, 1.0, 1.0], rotY: 0 };
-// Floor 3 South Upper Pool/Dining Room slot (GLB pending t2g per unified_building_1to1.json
-// "dining_south": null — recorded here + in calibration for future alignment runs).
-export const BILLIARDS_UPPER_NEST = { pos: [0.0, 8.15, 11.355], scale: [1.0, 1.0, 1.0], rotY: 0 };
-// Designer-frame inverse transform: maps Building-frame SHELL_POS (0.888, 4.30, -7.00) → Shell (0,0,0)
-// with 0.000 m error (exact inverse of SHELL_POS=[0.888,4.30,-7.00], SHELL_ROT_Y=-π/2).
-// Job 806 Wave 8B: W=13.18 m widened Grand Hall + West locker corridor re-seated the shell;
-// SHELL_POS.x 2.435 -> 0.888 keeps the East stained-glass wall flush-mating the brick inner face.
-export const UNIFIED_INVERSE = { pos: [7.0, -4.3, 0.888], rotY: Math.PI / 2 };
-
+export const BILLIARDS_NEST = registration.models.billiards;
 // ---------------------------------------------------------------- Wave 5 interiors (Job 503)
 // Nested inside exteriorRoot at [0,0,0] rotY=0 scale=[1,1,1]; skipped gracefully while t2g builds.
 export const WRAP_STAIRCASE_REL = 'models/interiors/wrap_staircase.glb';
@@ -80,7 +67,7 @@ export function hideDuplicateGlazing(root, re = DUP_GLAZING_ROOM_RE) {
 
 // ---------------------------------------------------------------- Sky Lounge (F3 South)
 export const SKY_LOUNGE_REL = 'models/sky_lounge/sky_lounge.glb';
-export const SKY_LOUNGE_NEST = { pos: [0.0, 8.15, 8.185], scale: [1.0, 1.0, 1.0], rotY: 0 };
+export const SKY_LOUNGE_NEST = registration.models.sky_lounge;
 
 // Warm sunlit finishes for the real Floor-3 South Sky Lounge (honey-oak floor, clear arch
 // glass, flush wall art, warm interior glow, ceiling-cutaway helper).
@@ -579,7 +566,11 @@ export async function resolveAsset(rootRelPath, manifest) {
 export async function loadGLB(rel, manifest) {
   const hit = await resolveAsset(rel, manifest);
   if (!hit) return null;
-  try { return await new GLTFLoader().parseAsync(hit.buf, ''); } catch { return null; }
+  try {
+    const gltf = await new GLTFLoader().parseAsync(hit.buf, '');
+    identify(gltf.scene, rel);
+    return gltf;
+  } catch { return null; }
 }
 
 // ---------------------------------------------------------------- textures + UV helpers

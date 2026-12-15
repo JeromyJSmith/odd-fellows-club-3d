@@ -1,6 +1,6 @@
 // map.js — Wave 3 Job 302: Georeferenced MapLibre GL JS 3D map of the Odd Fellows Club,
 // 1543 Pearl St, Boulder CO (IOOF Boulder Lodge #9, 1899).
-// Pure Three.js r170 (vendored) + MapLibre GL JS v4.7.1 (unpkg, BSD-2). ZERO Blender,
+// Pure Three.js r170 (vendored) + MapLibre GL JS v4.7.1 (vendored, BSD-2). ZERO Blender,
 // ZERO API keys, 100% permissive runtime, GitHub Pages subpath-safe (relative resolvers).
 //
 // Coordinate contract (verified against research/calibration/georeference_1543_pearl.json):
@@ -11,15 +11,16 @@
 //     GLB axes as: +X_glb → East-North-E 13.4° CCW from East (Pearl St bearing 76.6°),
 //     +Z_glb → South (Pearl St facade), +Y_glb → UP. See derivation in job brief.
 
+import { SHELL_POS, SHELL_ROT_Y, registration } from './registration.js';
 import * as THREE from 'three';
 import {
-  MODES, BILLIARDS_REL, BILLIARDS_NEST, exteriorVis, roomsVis,
+  MODES, applySkyLoungeFinishes, hideDuplicateGlazing, BILLIARDS_REL, BILLIARDS_NEST, exteriorVis, roomsVis,
   loadManifest as loadManifestShared, loadGLB, applyBilliardsFinishes, makeShellCeilingToggle,
   setExteriorGroups, makeXRayController,
 } from './building_shared.js';
 
 const ML = window.maplibregl;
-if (!ML) throw new Error('maplibre-gl global missing — check unpkg script tag');
+if (!ML) throw new Error('maplibre-gl global missing — check vendor script tag');
 
 // ---------------------------------------------------------------- constants
 const CENTER_LNG_LAT = [-105.2750747, 40.0191658];       // georeference centroid
@@ -28,8 +29,6 @@ const GRID_TILT_DEG = 13.4;                              // street grid CCW from
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 const EXTERIOR_REL = 'models/exterior/odd_fellows_exterior.glb';   // Job 301 output
 const SHELL_REL = 'models/main_lodge_hall/shell.glb';              // Wave 1 lodge hall
-const SHELL_POS = [2.435, 4.30, -7.00];                  // real-world local coords inside exterior GLB (double-height Grand Hall on Floor 2; Job 503 P0: x 2.42->2.435 flush-mates East wall to brick inner face 7.480)
-const SHELL_ROT_Y = -Math.PI / 2;
 // Asymmetric halo (Job 304C): +3.5 m North/East/South, +0.3 m West — stays clear of
 // neighboring Backcountry / 1537 Pearl St while erasing EVERY grey OSM extrusion sliver,
 // including the thin edge strip along 16th St.
@@ -46,7 +45,7 @@ const PRESETS = [
   { key: 'corner',   label: 'Pearl & 16th Corner',     center: [-105.27503, 40.01912], zoom: 18.4, pitch: 60, bearing: -28 },
   { key: 'facade',   label: 'Pearl St Facade',         center: [-105.27507, 40.01908], zoom: 18.6, pitch: 64, bearing: -13.4 },
   { key: 'side',     label: '16th St Stained Glass',   center: [-105.27500, 40.01920], zoom: 18.5, pitch: 58, bearing: -103.4 },
-  { key: 'hall',     label: 'Floor 3 · Grand Hall',    center: [-105.27505, 40.01918], zoom: 18.6, pitch: 55, bearing: -45 },
+  { key: 'hall',     label: 'Floor 2 · Grand Hall',    center: [-105.27505, 40.01918], zoom: 19.78, pitch: 49, bearing: -45 },
   { key: 'billiards', label: 'Floor 2 · Billiards',    center: [-105.27504, 40.01913], zoom: 18.7, pitch: 58, bearing: -35 },
   { key: 'dollhouse', label: 'X-Ray Dollhouse',        center: [-105.27507, 40.01917], zoom: 17.8, pitch: 50, bearing: -30 },
   { key: 'aerial',   label: 'Downtown Boulder Aerial', center: [-105.27507, 40.01917], zoom: 16.9, pitch: 52, bearing: -20 },
@@ -211,7 +210,7 @@ function expandFootprint(poly) {
 }
 async function loadFootprint() {
   try {
-    const r = await fetch(new URL('../../research/calibration/georeference_1543_pearl.json', import.meta.url).href, { cache: 'no-cache' });
+    const r = await fetch(new URL('./georeference_1543_pearl.json', import.meta.url).href, { cache: 'no-cache' });
     if (r.ok) {
       const j = await r.json();
       if (Array.isArray(j.footprint_polygon_latlon) && j.footprint_polygon_latlon.length >= 4) return j.footprint_polygon_latlon;
@@ -296,7 +295,9 @@ class LodgeLayer {
 // ---------------------------------------------------------------- map bootstrap
 const map = new ML.Map({
   container: 'map',
-  style: STYLE_URL,
+  style: new URLSearchParams(location.search).has('offline') ? {
+    version: 8, sources: {}, layers: [{id:'ground',type:'background',paint:{'background-color':'#cdd4d7'}}]
+  } : STYLE_URL,
   center: CENTER_LNG_LAT,
   zoom: 18.2,
   pitch: 58,
@@ -408,6 +409,14 @@ async function buildExterior() {
   }
   const scene = gltf.scene;
   scene.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; } });
+  // Exterior sg_glass nodes run south to north. Photo crops run north to south.
+  scene.traverse(o => {
+    const pane = /^sg_glass_([1-4])$/.exec(o.name);
+    const tex = pane && TEX.pane[4 - Number(pane[1])];
+    if (!o.isMesh || !tex) return;
+    planarUVBox(o.geometry, 2, 1);
+    o.material = texturedMat(tex, { side: THREE.DoubleSide, roughness: .28 });
+  });
   layer.group.add(scene);
   layer.exteriorScene = scene;
   layer.xray = makeXRayController(scene);
@@ -427,6 +436,24 @@ async function buildExterior() {
       billiardsNested = true;
     } else { errors.push('billiards_room.glb not found'); }
   } catch (e) { errors.push('billiards parse: ' + e); }
+  layer.rooms = {};
+  for (const [key, mount] of Object.entries(registration.models)) {
+    if (['shell','exterior','billiards'].includes(key)) continue;
+    const gltf = await loadGLB(mount.glb, MANIFEST);
+    if (!gltf) { errors.push('Missing component ' + key); continue; }
+    const room = gltf.scene;
+    room.userData.nestedRoom = true;
+    room.position.fromArray(mount.pos);
+    room.rotation.y = mount.rotY;
+    room.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
+    layer.rooms[key] = room;
+    scene.add(room);
+    if (key === 'sky_lounge') {
+      hideDuplicateGlazing(room);
+      layer.skyFin = await applySkyLoungeFinishes(room, MANIFEST);
+    }
+  }
+  hideDuplicateGlazing(layer.billiardsRoot);
   exteriorLoaded = true;
   scene.updateWorldMatrix(true, true);
   const bb = new THREE.Box3().setFromObject(scene);
@@ -434,7 +461,7 @@ async function buildExterior() {
     bbox_metres: { min: bb.min.toArray().map((v) => +v.toFixed(2)), max: bb.max.toArray().map((v) => +v.toFixed(2)) },
     draw_calls: layer.renderer?.info?.render?.calls ?? null,
   };
-  setStatus('✓ 1899 exterior + F2 Billiards + F3 Grand Hall loaded\n(1543 Pearl St · georeferenced to OSM way 242146685).', 'ok');
+  setStatus('✓ 1899 exterior + F2 Billiards + F2 Grand Hall loaded\n(1543 Pearl St · georeferenced to OSM way 242146685).', 'ok');
   publishStats();
 }
 
@@ -443,8 +470,9 @@ async function buildShell() {
   try { gltf = await loadGLB(SHELL_REL, MANIFEST); } catch (e) { errors.push('shell parse: ' + e); }
   if (!gltf) { errors.push('shell.glb not found'); return; }
   const shell = gltf.scene;
-  shell.name = 'main_lodge_hall_3f';
+  shell.name = 'grand_hall';
   shell.userData.nestedRoom = true;              // x-ray skips nested rooms
+  shell.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
   applyShellTextures(shell);
   shell.position.set(...SHELL_POS);
   shell.rotation.y = SHELL_ROT_Y;
@@ -460,9 +488,9 @@ async function buildShell() {
 // ---------------------------------------------------------------- 1-click floor cutaway modes
 const MODE_LABEL = {
   full:   '✓ Full 1899 exterior intact — IOOF Boulder Lodge #9.',
-  floor3: '✓ Floor 3 cutaway — Grand Hall exposed under open sky.',
-  floor2: '✓ Floor 2 cutaway — sun-drenched Billiards Lounge exposed.',
-  xray:   '✓ X-Ray Dollhouse — both rooms stacked in ghost brick.',
+  floor3: '✓ All levels · roof removed · F3 gallery and south rooms.',
+  floor2: '✓ F2 · Grand Hall and Billiards.',
+  xray:   '✓ X-Ray Dollhouse — all floors.',
 };
 function applyMode(m) {
   currentMode = MODES.includes(m) ? m : 'full';
@@ -471,6 +499,15 @@ function applyMode(m) {
   setExteriorGroups(layer.exteriorScene, ev, true);
   if (layer.shellGroup) layer.shellGroup.visible = rv.shell;
   layer.shellCeil?.(rv.hideCeilings);
+  layer.shellGroup?.traverse(o => {
+    if (/^(balcony_gallery|balc_|gallery_)/.test(o.name)) o.visible = ev.f3;
+  });
+  layer.skyFin?.setCeilingHidden(rv.hideCeilings);
+  for (const [key, room] of Object.entries(layer.rooms || {})) {
+    if (key === 'sky_lounge' || key.startsWith('floor3')) room.visible = ev.f3;
+    room.traverse(o => { if (/ceiling/i.test(o.name)) o.visible = !rv.hideCeilings; });
+  }
+  map.triggerRepaint();
   layer.billiardsFin?.setCeilingHidden(rv.hideCeilings);
   layer.billiardsFin?.glow(rv.hideCeilings ? 0.9 : 0.7);
   layer.xray?.set(rv.xray);
@@ -483,6 +520,7 @@ function applyPreset(i, animate) {
   const p = PRESETS[i];
   if (!p) return;
   currentPreset = i;
+  if (animate && ['hall','billiards','dollhouse'].includes(p.key)) applyMode(p.key === 'dollhouse' ? 'xray' : 'floor2');
   document.querySelectorAll('[data-preset]').forEach((b) => b.classList.toggle('on', +b.dataset.preset === i));
   map.flyTo({ center: p.center, zoom: p.zoom, pitch: p.pitch, bearing: p.bearing, duration: animate ? 1600 : 0, essential: true });
   publishStats();
@@ -507,7 +545,7 @@ document.querySelectorAll('[data-mode]').forEach((b) => {
   const ringLL = ring.map(([la, lo]) => [lo, la]);
   const excludePoly = { type: 'Polygon', coordinates: [[...ringLL, ringLL[0]]] };
 
-  map.on('load', async () => {
+  const mount = async () => {
     const style = map.getStyle();
     wrapBuildingFilters(map, style, excludePoly);
     map.addLayer({
@@ -520,7 +558,8 @@ document.querySelectorAll('[data-mode]').forEach((b) => {
     map.on('idle', refreshExclusions);         // re-probe as late tiles arrive
 
     // models settle asynchronously; ready-gate waits for them (graceful if absent)
-    await Promise.all([buildExterior(), buildShell()]);
+    await buildExterior();
+    await buildShell();
     modelsSettled = true;
     applyMode(q0.get('mode') || (q0.get('peek') === '1' ? 'floor3' : 'full'));
 
@@ -532,7 +571,9 @@ document.querySelectorAll('[data-mode]').forEach((b) => {
       if (i >= 0) applyPreset(i, false);          // instant jump → deterministic captures
     }
     maybeReady();
-  });
+  };
+  if (map.isStyleLoaded()) await mount();
+  else map.once('load', mount);
 
   map.on('error', (e) => {
     // tile/network hiccups shouldn't nuke the page; record but stay alive

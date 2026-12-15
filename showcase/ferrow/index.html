@@ -116,7 +116,7 @@
     margin-top: 10px; font-family: var(--mono); font-size: 10px; letter-spacing: .14em;
     text-transform: uppercase; color: var(--ink2); display: flex; justify-content: space-between;
   }
-  .paper.big { width: min(56vw, 760px); transform: rotate(-1.2deg); }
+  .paper.big { width: min(50vw, 73vh, 760px); right: 5vw; margin:0; transform: rotate(-1.2deg); }
   .paper.small { width: min(30vw, 400px); right: calc(var(--pad) + 2vw); bottom: calc(var(--pad) + 6vh); transform: rotate(2deg); }
   .anno {
     position: absolute; font-family: var(--mono); font-size: 10px; letter-spacing: .1em;
@@ -174,6 +174,7 @@
     .top nav { display: none; }
     .hero { width: min(86vw, 560px); }
     .paper.small { display: none; }
+    .paper.big { right: -12vw; opacity: .13; width: 100vw; }
   }
 </style>
 <script type="importmap">
@@ -230,15 +231,15 @@
 <div id="sheet" aria-hidden="true">
   <figure class="paper big" id="paper-big">
     <img id="bp-ext" alt="Exterior elevation blueprint — Pearl Street">
-    <figcaption><span>EXTERIOR — PEARL ST ELEVATION · 1:200</span><span>SHEET A-101</span></figcaption>
+    <figcaption><span>PEARL ST · PROVISIONAL</span><span>SHEET A-101</span></figcaption>
     <span class="anno a1">15.86 m / 52′-1″ FRONTAGE</span>
-    <span class="anno a2">H CORNICE 4.97 M · RIDGE 15.65 M</span>
-    <span class="anno a3">RECESSED ARCADE DOORS ±2.53 M</span>
+    <span class="anno a2">MODEL · CORNICE 13.65 M</span>
+    <span class="anno a3">VERIFY DOOR OFFSETS ON SITE</span>
     <span class="stamp">IO<br>1899<br>OF</span>
   </figure>
   <figure class="paper small" id="paper-small">
-    <img id="bp-hall" alt="Grand hall section blueprint">
-    <figcaption><span>GRAND HALL — F2+F3 SECTION</span><span>A-204</span></figcaption>
+    <img id="bp-hall" alt="Grand Hall model drawing">
+    <figcaption><span>GRAND HALL — F2 DOUBLE HEIGHT</span><span>A-204</span></figcaption>
   </figure>
 </div>
 
@@ -336,7 +337,7 @@ const chipEl = document.getElementById('chip');
 const railEl = document.getElementById('rail');
 const heroEl = document.getElementById('hero');
 const CAPTIONS = [
-  { at: 0.00, k: 'Sheet', h: 'The 1899 drawing', n: 'Two sculta-drawn sheets: the Pearl St elevation and the double-height Grand Hall section, annotated in metric.' },
+  { at: 0.00, k: 'Sheet', h: 'The model drawing', n: 'Two sculta-drawn sheets: the Pearl St elevation and the double-height Grand Hall section, annotated in metric.' },
   { at: 0.18, k: 'Fold', h: 'The sheet folds upward', n: 'Paper becomes mass — the building rises out of the drafting table on its own footprint.' },
   { at: 0.40, k: 'Projection', h: 'Ink finds its planes', n: 'A vertical sweep lifts flat ink into real geometry: piers, dentils, arches and the IO 1899 OF pediment.' },
   { at: 0.62, k: 'Material', h: 'Photo-forensic colour', n: 'Boulder pressed brick, Lyons sandstone and glossy glazing fade in as the sweep passes each course.' },
@@ -369,7 +370,7 @@ function updateCaptions(p) {
 const ROOMS = [
   { n: '01', name: 'Storefront & Arcade', meta: 'F1 · recessed doors, IOOF seal window', bp: 'exterior_blueprint.svg', view: 'arcade' },
   { n: '02', name: 'Billiards Lounge', meta: 'F2 South · 3× Brunswick tables, 4.30–7.85 m', bp: 'billiards_blueprint.svg', view: 'billiards' },
-  { n: '03', name: 'Double-Height Grand Hall', meta: 'F2+F3 North · stage dais, coved ceiling', bp: 'grand_hall_blueprint.svg', view: 'hall' },
+  { n: '03', name: 'Double-Height Grand Hall', meta: 'F2 North · stage dais, coved ceiling', bp: 'grand_hall_blueprint.svg', view: 'hall' },
   { n: '04', name: 'Floor 3 Sky Lounge', meta: 'F3 South-East · arches, piano, keg bars', bp: 'sky_lounge_blueprint.svg', view: 'sky' },
   { n: '05', name: 'Catering Kitchen & Wrap Staircase', meta: 'F3 West · green rooms, stair core', bp: 'exterior_blueprint.svg', view: 'kitchen' },
 ];

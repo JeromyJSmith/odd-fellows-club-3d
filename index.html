@@ -134,6 +134,7 @@
   #bottompill b { color: #9fd0ff; }
   #bottompill .caps { display: flex; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #g5badge.clear { color: #7dffb0; }
+  #g5badge { border:0; padding:2px; background:transparent; font-size:inherit; }
   #g5badge.warn { color: #ff8fa3; }
   #bottom-toggle { border-radius: 999px; width: 24px; height: 24px; padding: 0; flex-shrink: 0; }
 
@@ -319,10 +320,11 @@
   <div class="dbody">
     <div class="row"><label class="t">BUILDING MODES · 1-CLICK CUTAWAY</label>
       <button data-mode="full">Full Building · 1899 Exterior</button>
-      <button data-mode="floor3">Floor 3 · Grand Hall + Sky Lounge</button>
-      <button data-mode="floor2">Floor 2 · Billiards</button>
+      <button data-mode="floor3">All floors · F3 Gallery + Sky Lounge</button>
+      <button data-mode="floor2">Floor 2 · Grand Hall + Billiards</button>
       <button data-mode="xray">X-Ray Dollhouse</button>
     </div>
+    <div id="field-review"></div>
     <div class="row"><label class="t">CAMERA PRESETS</label>
       <button data-preset="0">Iso Cutaway</button>
       <button data-preset="1">Stained-Glass Wall</button>
@@ -351,10 +353,13 @@
       <button id="tg-grid">Floor Grid</button>
       <button id="tg-wire">Wireframe</button>
       <button id="tg-parts" class="on">Part List</button>
-      <button id="tg-ada" class="on">ADA/Egress Overlay</button>
+      <button id="tg-ada" class="on">Door buffers · preview</button>
       <button id="tg-snap" class="on">Snap: 1 ft</button>
     </div>
     <div id="parts"></div>
+    <p style="color:#ffdb97">Unverified capacity — requires dated venue approval</p>
+    <p>Grand Hall only. Open floor estimate uses 1.14 people per free m² of the central rectangle. Door buffers use 1.22 m and both possible inward swings pending survey.</p>
+    <p id="planner-issues" style="white-space:pre-wrap;overflow-wrap:anywhere"></p>
     <div id="status">booting…</div>
   </div>
 </aside>
@@ -404,6 +409,7 @@
       <div id="inspector" style="display:none">
         <div id="insp-badge" style="margin-bottom:4px"></div>
         <div id="insp-name" style="color:#ffd98a;margin-bottom:2px">—</div>
+        <div id="insp-support" style="color:#f4ce89;overflow-wrap:anywhere"></div>
         <div id="insp-dims" style="color:#9fd0ff;margin-bottom:6px">—</div>
         <div class="row"><label class="t">RESIZE (STEP)</label>
           <button id="rz-step1" class="on">1 ft</button>
@@ -453,8 +459,12 @@
       </div>
       <div class="row"><label class="t">LAYOUT I/O</label>
         <button id="btn-export">Export JSON</button>
-        <button id="btn-import">Import JSON</button>
-        <input id="file-import" type="file" accept=".json,application/json" style="display:none" />
+        <button id="btn-save-layout">Save locally</button>
+        <button id="btn-glb">Props GLB</button>
+        <button id="btn-gltf">Props glTF</button>
+        <button id="btn-import">Import layout</button>
+        <small id="save-status">JSON or designer GLB / glTF</small>
+        <input id="file-import" type="file" accept=".json,.glb,.gltf,application/json" style="display:none" />
       </div>
     </div>
   </div>
@@ -582,8 +592,9 @@
 
 <!-- ================= BOTTOM status pill + pull-up · Status & Shortcuts (emerald) ================= -->
 <div id="bottompill" role="status" aria-live="polite">
-  <span id="g5badge">G5 ADA/EGRESS: …</span>
-  <span class="caps"><span>Seated <b id="cap-seated">0</b> · Standing <b id="cap-standing">0</b></span><span class="capx"> · Open <b id="cap-open">0</b> · Total <b id="cap-total">0</b> · <span id="cap-items">0 in hall | 0 in yard</span></span></span>
+  <span title="Unverified capacity — requires dated venue approval" style="color:#ffdb97">Capacity unverified</span>
+  <button id="g5badge" aria-controls="planner-issues">Model preview</button>
+  <span class="caps"><span>Preview count · Seated <b id="cap-seated">0</b> · Standing <b id="cap-standing">0</b></span><span class="capx"> · Open floor estimate <b id="cap-open">0</b> · Total <b id="cap-total">0</b> · <span id="cap-items">0 in hall | 0 in yard</span></span></span>
   <button id="bottom-toggle" title="Status &amp; shortcuts  ?">?</button>
 </div>
 <!-- mobile 4-tab switcher strip (Views | Assets | Lighting | Keys) — shown only inside the <768px slide-over -->
@@ -685,6 +696,7 @@
 </div>
 <div id="caldrawer" role="dialog" aria-label="Sundance run calendar">
   <div class="calhead"><b>SUNDANCE RUN CALENDAR · IMAGINARIUM</b><button id="cal-close">✕</button></div>
+  <p>January 21–31, 2027 · planning dates only. Crew signups are local and do not reserve the building.</p>
   <div class="row" id="cal-nights"></div>
   <div id="cal-summary"></div>
   <label style="color:var(--ink-dim);font-size:11px">Name</label><input id="cal-name" placeholder="Your name" />

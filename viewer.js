@@ -1,10 +1,14 @@
 // Odd Fellows Club — Interactive WebGPU Event Room Designer (Job 203, Jero UX spec).
 // Zero build step: plain ES module against vendored Three.js r170 (see index.html importmap).
-// Y-up metres per research/master-plan.md §2.2: X ±7.93 (stage -X / rear +X),
-// Z ±5.04 (stained glass -Z / balcony +Z), Y 0 floor .. ~5.57 ceiling vault.
+// Y-up metres per research/master-plan.md §2.2: X ±7.65 (stage -X / rear +X),
+// Z ±6.30 (stained glass -Z / balcony +Z), Y 0 floor .. 9.15 ceiling model.
 // Job 503 Wave 5: 6 distinct labeled WEST GROUND staging pallets at Y=-4.30 (ground level),
 // X[-10.5,+22.3] Z[14.50,34.70] — 4.15 m clear WEST of the west masonry & NW tower (Z=+10.35).
 import * as THREE from 'three';
+import { buildingToDesigner, SHELL_POS, registration, identify } from './registration.js';
+import './field-review.js';
+import { DOORS, RADIUS as ADA_R, hull, area, indexSupports, resolveSupport, addDeck, validatePlacement, placementObject as measureObject } from './planner.js';
+import { migrateLayout, readLayout, legacyY } from './layout.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
@@ -30,13 +34,12 @@ const FT = 0.3048;   // metres per foot
 // ---------------------------------------------------------------- Wave 5 collaboration state (Job 503)
 // Sundance nights + crew roles + localStorage persistence for calendar signups and spatial
 // Role/Task pins. Custom props serialize inside layout items (sku 'custom_prop_standee').
-const SUNDANCE_NIGHTS = [
-  { id: 'thu', short: 'THU', label: 'Thu · Opening Night' },
-  { id: 'fri', short: 'FRI', label: 'Fri · Live Music & Improv' },
-  { id: 'sat', short: 'SAT', label: 'Sat · Theater Showcase' },
-  { id: 'sun', short: 'SUN', label: 'Sun · Acoustic & Story Night' },
-  { id: 'mon', short: 'MON', label: 'Mon · Closing Jam' },
-];
+// Preserve the first five legacy signup keys. Repeat weekdays need date keys.
+const SUNDANCE_NIGHTS = Array.from({length:11}, (_,i)=>{
+  const date = '2027-01-' + (21+i);
+  const day = ['Thu','Fri','Sat','Sun','Mon','Tue','Wed'][i%7];
+  return {id:i<5 ? day.toLowerCase() : date, date, short:day+' '+(21+i), label:day+' · Jan '+(21+i)};
+});
 const CREW_ROLES = ['Performers/Cast', 'Stage/Sound/Lights', 'Experience Booth Host', 'Hospitality/Bar', 'Setup/Cleanup'];
 const ROLE_CAPACITY = { 'Performers/Cast': 12, 'Stage/Sound/Lights': 8, 'Experience Booth Host': 6, 'Hospitality/Bar': 6, 'Setup/Cleanup': 10 };
 const ROLE_COLORS = { 'Performers/Cast': '#fbbf24', 'Stage/Sound/Lights': '#7dd3fc', 'Experience Booth Host': '#fb7185', 'Hospitality/Bar': '#34d399', 'Setup/Cleanup': '#a78bfa' };
@@ -72,12 +75,14 @@ if (MODE === 'webgpu' && THREE.WebGPURenderer) {
     // Silent hand-off to the WebGL entry point (keeps the headless gate clean):
     // navigate away and park this module forever instead of throwing.
     console.warn('[viewer] WebGPU init failed, switching to WebGL:', err?.message || err);
-    location.replace(location.pathname + '?renderer=webgl' + (q.get('model') ? '&model=' + encodeURIComponent(q.get('model')) : ''));
+    q.set('renderer','webgl');
+    location.replace(location.pathname+'?'+q+location.hash);
     await new Promise(() => {});
   }
 } else {
   renderer = new THREE.WebGLRenderer({ antialias: true });
 }
+window.__VIEWER_BACKEND__ = renderer.backend?.isWebGPUBackend ? 'webgpu' : 'webgl';
 // Wave 12B · Mobile / Desktop Performance Profile ('auto' | 'mobile' | 'high')
 let perfProfile = window.__VIEWER_PERF_PREF__ || 'auto';
 const isMobilePerf = () => perfProfile === 'mobile' || (perfProfile === 'auto' && Boolean(window.__VIEWER_IS_MOBILE__));
@@ -119,7 +124,7 @@ applyCalmControls(controls, camera);      // Wave 12 A2/A3: minPolar 0.08 · max
 // mode or its internal wheel/dolly listener yanks the camera off the CatmullRomCurve3 between
 // frames (preventDefault cannot stop sibling listeners). setNavMode('free') re-enables it.
 controls.enabled = false;
-controls.target.set(13.0, 2.2, 2.435);
+controls.target.set(13.0, 2.2, SHELL_POS[0]);
 // Job 503B: default NORMAL-HUMAN-PROOF mode = smooth scroll-along-path rail walkthrough.
 let navMode = 'rail';                      // 'rail' (default) | 'free'
 let walkPref = true;                       // WASD walk-through-walls gate (only honored in free mode)
@@ -231,7 +236,7 @@ function setWireframe(on) {
 // Wave 9 P0-4: Single source of truth Building-world -> Viewer-world transform
 // Exact inverse of SHELL_POS=[0.888, 4.30, -7.00], SHELL_ROT_Y=-π/2:
 //   x_v = z_bldg + 7.00, y_v = y_bldg - 4.30, z_v = 0.888 - x_bldg
-const bldgToViewer = (xb, yb, zb) => [+(zb + 7.0).toFixed(3), +(yb - 4.3).toFixed(3), +(0.888 - xb).toFixed(3)];
+const bldgToViewer = buildingToDesigner;
 
 const PRESETS = [
   // Iso Cutaway frames BOTH the full building AND the entire grounded West Ground Pallet field (Job 503 P0).
@@ -519,7 +524,7 @@ function applyShellTextures() {
 // ================================================================ Wave 4 · Unified 1899 Building
 // Photorealistic standalone WebGPU build: odd_fellows_exterior.glb at identity + billiards_room.glb
 // nested TRUE 1:1 @ [0,4.25,11.355] + grounded Pearl St & 16th St sidewalk context, mounted with
-// the EXACT inverse of SHELL_POS=[2.42,8.05,-7.00] / SHELL_ROT_Y=-π/2 so shell.glb stays at
+// the EXACT inverse of SHELL_POS=[0.888,4.30,-7.00] / SHELL_ROT_Y=-π/2 so shell.glb stays at
 // identity [0,0,0] and ALL layout presets / drag-rotate-resize / Gate G5 remain 100% intact.
 const BUILDING_STATS = { exterior_loaded: false, shell_nested: false, billiards_nested: false, sky_lounge_nested: false,
   wrap_staircase_nested: false, f2_baths_nested: false, f3_kitchen_nested: false, f1_lobby_nested: false, mode: 'floor3', errors: [] };
@@ -550,10 +555,10 @@ let histRestoring = false;
 const HIST_MAX = 50;
 let tapesRoot = null;
 let bannerPlane = null;
-// Lodge banner shows in every mode where Grand Hall shell is visible; G5 floor arcs stay Floor-3 only.
+// Lodge banner shows in every mode where Grand Hall shell is visible; door buffers follow the active cutaway.
 function syncOverlayVisibility() {
-  if (bannerPlane) bannerPlane.visible = currentMode !== 'floor2';
-  for (const z of zoneMeshes) z.mesh.visible = adaOn && currentMode === 'floor3';
+  if (bannerPlane) bannerPlane.visible = roomsVis(currentMode).shell;
+  for (const z of zoneMeshes) z.mesh.visible = adaOn && (currentMode === 'floor3' || (currentMode === 'floor2' && !z.def.y));
 }
 
 function applyDaylight(on) {
@@ -599,12 +604,12 @@ function updateCeilingPolicy() {
       if (cove) { cove.visible = !hideCove; ensureSmoothCove(cove); }
       modelRoot.traverse((o) => { if (/(^|\/)fixture/i.test(o.name || '')) o.visible = false; });
       // In Floor 2 cutaway, also hide the 3rd-floor-level recessed balcony gallery/alcove so Floor 2 reads clearly
-      for (const bname of ['balcony_gallery', 'balc_alcove']) {
+      for (const bname of ['balcony_gallery', 'balc_alcove', 'balc_south_landing_floor', 'gallery_panels']) {
         const bn = modelRoot.getObjectByName(bname);
         if (bn) bn.visible = currentMode !== 'floor2';
       }
     } else {
-      for (const bname of ['balcony_gallery', 'balc_alcove']) {
+      for (const bname of ['balcony_gallery', 'balc_alcove', 'balc_south_landing_floor', 'gallery_panels']) {
         const bn = modelRoot.getObjectByName(bname);
         if (bn) bn.visible = true;
       }
@@ -1073,14 +1078,11 @@ async function loadUnifiedBuilding() {
       } catch (e) { BUILDING_STATS.errors.push('sky lounge parse: ' + (e?.message || e)); }
     } catch (e) { BUILDING_STATS.errors.push('billiards parse: ' + (e?.message || e)); }
     // ---- Wave 5 (Job 503): nested interiors INSIDE exteriorRoot @ [0,0,0] rotY=0 scale=[1,1,1].
-    // Skip gracefully with ZERO errors while t2g has not landed a GLB yet.
+    // Every interior is required for support and obstacle checks.
     const mountWave5 = async (rel, name, statKey, warmLights) => {
       try {
-        // Job 503: manifest-gate BEFORE any fetch probe — zero 404 console errors while
-        // t2g has not landed the GLB yet (silent skip; pops in automatically once listed).
-        if (!MODELSET.has('/' + rel)) return null;
         const g5 = await loadGLB(rel, MAN);
-        if (!g5) return null;                       // t2g pending — stay silent & clean
+        if (!g5) throw Error('Missing interior ' + rel);
         const root = g5.scene;
         root.name = name;
         root.userData.nestedRoom = true;            // X-Ray keeps nested rooms SOLID in translucent brick
@@ -1140,7 +1142,7 @@ async function loadUnifiedBuilding() {
     setupEntranceDoorHinges();                       // Wave 10: hinge the front glass double doors
     softenInteriorPlaster();                         // Wave 10: roughness >= 0.90 plaster, zero glare
     unifiedBuildingGroup.updateWorldMatrix(true, true);
-    const probe = new THREE.Vector3(0.888, 4.30, -7.0).applyMatrix4(unifiedBuildingGroup.matrixWorld);
+    const probe = new THREE.Vector3(...SHELL_POS).applyMatrix4(unifiedBuildingGroup.matrixWorld);
     BUILDING_STATS.transform_error_m = +probe.length().toFixed(4);
     // Job 503 P0 QA: world-space bbox of the ACTUAL building masonry (exteriorRoot only —
     // street context planes excluded) so verify_viewer.mjs can assert ZERO pallet intersection.
@@ -1175,8 +1177,10 @@ function applyFurnitureModeVisibility() {
   const apron = scene.getObjectByName('west_lot_apron');
   if (apron) apron.visible = showYard;
   for (const it of furnitureRoot.children) {
-    if (isYard(it)) { it.visible = showYard; continue; }
-    it.visible = currentMode !== 'floor2';                     // floor2: indoor event gear OFF
+    if (isYard(it)) { it.visible = showYard && !it.userData.hiddenYard; continue; }
+    it.visible = currentMode !== 'floor2' || it.position.y < 3.4;
+    for (const ring of warnRings) if (ring.userData.item===it.name) ring.visible=it.visible;
+    if (selected===it && selRing) selRing.visible=it.visible;
   }
 }
 
@@ -1190,11 +1194,11 @@ function applyMode(mode) {
   setExteriorGroups(exteriorRoot, ev);
   const para = exteriorRoot?.getObjectByName('brick_parapet_pediment');
   if (para) para.visible = currentMode !== 'floor3' && ev.f3;       // keep West parapet bar off Staging Yard Row 1
-  if (modelRoot) modelRoot.visible = rv.shell;                     // floor2 drops the Grand Hall shell
+  if (modelRoot) modelRoot.visible = rv.shell;                     // double-height F2 Grand Hall
   if (skyLoungeRoot) skyLoungeRoot.visible = rv.skyLounge;           // floor2 drops F3 Sky Lounge
-  if (billiardsRoot) billiardsRoot.visible = rv.billiards;           // floor3 drops F2 Billiards
+  if (billiardsRoot) billiardsRoot.visible = rv.billiards;           // F2 Billiards visible in both cuts
   if (wrapStaircaseRoot) wrapStaircaseRoot.visible = rv.staircase;   // staircase solid in every cutaway
-  if (floor2BathsRoot) floor2BathsRoot.visible = rv.f2Baths;         // floor3 hides F2 Baths
+  if (floor2BathsRoot) floor2BathsRoot.visible = rv.f2Baths;         // F2 baths visible in both cuts
   if (floor3KitchenRoot) floor3KitchenRoot.visible = rv.f3Kitchen;   // floor2 hides F3 Kitchen/Rooms
   if (westCorridorRoot) westCorridorRoot.visible = rv.westCorridor;  // Job 806: solid in full/floor2/floor3/xray
   if (f1LobbyRoot) f1LobbyRoot.visible = rv.f1Lobby;                 // Wave 10: F1 Entry Lobby in every cutaway
@@ -1386,13 +1390,6 @@ const metaOf = (sku) => CATALOG[sku] || CATALOG_FALLBACK[sku] || CATALOG[canonSk
 // Wave 12 undo-redo QA flow: default SKU auto-placed on the first '+ Place Asset' canvas click.
 const DEFAULT_SPAWN_SKU = Object.keys(CATALOG)[0] || 'round_table_6';
 const isResizable = (sku) => metaOf(sku)?.scale_mode === 'resizable';
-const allowOnStage = (sku) => {
-  const m = metaOf(sku);
-  if (!m) return false;
-  if (typeof m.allow_on_stage === 'boolean') return m.allow_on_stage;
-  return ['Sound', 'Lights', 'Instruments', 'Resizable'].includes(m.group);
-};
-
 // Dynamic catalog override (graceful: only fetched when the manifest lists it)
 async function loadCatalog() {
   const url = './models/furniture/catalog.json';
@@ -1422,22 +1419,6 @@ async function loadCatalog() {
   } catch { /* keep embedded fallback */ }
 }
 
-// Job 806 Wave 8B: widened Grand Hall doors — exact parity with scripts/qc_clearance.py
-// (A_X=7.628, B_Z=6.310).
-const DOORS = [
-  { id: 'door_rear_glass', x: 7.63, z: -2.53, label: 'Rear Door' },
-  { id: 'door_sw_exit', x: 6.88, z: 5.54, label: 'SW Exit' },
-  { id: 'door_nw_elevator', x: -6.88, z: 5.54, label: 'NW Elevator Vestibule' },
-  { id: 'door_ne_stage', x: -6.88, z: -5.54, label: 'NE Stage Door' },
-];
-const ADA_R = 1.22;                 // 48" ADA clearance radius
-// Widened-hall clearance constants mirroring qc_clearance.py (B_Z 4.738 -> 6.310):
-const CLEAR_FLOOR = { x0: -5.05, x1: 6.65, z0: -5.32, z1: 5.32 };
-const STEP_GLASS = { z0: -6.28, z1: -5.36 };
-const STEP_BALCONY = { z0: 5.36, z1: 6.28 };
-const DAIS = { x0: -7.55, x1: -5.11, z0: -4.10, z1: 4.10, y: 0.457 };
-const OPEN = { x0: -7.03, x1: 7.03, z0: -5.36, z1: 5.36 };   // inside step-up line
-const OUT = { x0: -7.88, x1: 7.88, z0: -6.56, z1: 6.56 };    // outer wall line
 // YARD_LINE (items beyond this Z live on the West Ground Pallets) is defined with the pallets.
 
 const furnitureRoot = new THREE.Group();
@@ -1461,7 +1442,6 @@ function getTemplate(sku) {
 }
 
 function footprintBox(item) { return new THREE.Box3().setFromObject(item); }
-const inDais = (x, z) => x >= DAIS.x0 && x <= DAIS.x1 && z >= DAIS.z0 && z <= DAIS.z1;
 const isYard = (item) => item.position.z > YARD_LINE;
 
 // Home slots on the 6 West Ground Pallets (Job 503 Wave 5) — fixed spots first, then a
@@ -1510,16 +1490,24 @@ const moodIndex = (m) => (typeof m === 'number' ? m : MOOD_STR[String(m).toLower
 // ?select= aliases for presets that carry no explicit ids
 const SELECT_ALIAS = { big_stage_1: 'big_stage_deck', stage_truss_1: 'stage_truss_rig', screen_1: 'projection_screen' };
 
-// Support height: big-stage deck top > built-in dais (when allowed) > floor/yard pad.
-function supportY(item, x, z) {
-  if (z > YARD_LINE) return YARD.y;
-  const deck = furnitureRoot.children.find((c) => c !== item && c.userData.sku === 'big_stage_deck');
-  if (deck && item.userData.sku !== 'big_stage_deck') {
-    const b = footprintBox(deck);
-    if (x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z) return b.max.y;
+let architecture = [];
+const placementObject = item => measureObject(item,THREE);
+function supports() {
+  const surfaces = architecture.slice();
+  surfaces.obstacles=architecture.obstacles;
+  for (const item of furnitureRoot.children) {
+    if (item.userData.sku==='big_stage_deck' && !isYard(item) && item.children.length) {
+      addDeck(surfaces,placementObject(item));
+    }
   }
-  if (inDais(x, z) && allowOnStage(item.userData.sku)) return DAIS.y;
-  return 0;
+  return surfaces;
+}
+function supportAt(x,z,y=0,id=null,surfaces=supports()) {
+  if (z>YARD_LINE && y<=3.85) return {room_id:'west_yard',support_id:'yard/apron',y:YARD.y};
+  return resolveSupport(surfaces,x,z,y,id);
+}
+function supportY(item,x,z,hint=item.position.y-(item.userData.heightOffset||0)) {
+  return supportAt(x,z,hint,item.name)?.y ?? hint;
 }
 
 function spawnItem(sku, x, z, rotDeg = 0, silent = false, id = null, opts = {}) {
@@ -1533,9 +1521,10 @@ function spawnItem(sku, x, z, rotDeg = 0, silent = false, id = null, opts = {}) 
     return null;
   }
   const item = new THREE.Group();
-  item.name = id || `item_${sku}_${++itemSeq}`;
+  do { item.name = id || `item_${sku}_${++itemSeq}`; }
+  while (!id && furnitureRoot.children.some(other=>other.name===item.name));
   item.userData.sku = sku;
-  if (id) item.userData.id = id;
+  item.userData.id = item.name;
   // t2h presets author absolute sizes (custom_w_m along local Z, custom_d_m along local X)
   if (opts.custom) item.userData.custom = opts.custom;
   const y0 = typeof opts.y === 'number' ? opts.y : supportY(item, x, z);
@@ -1552,10 +1541,11 @@ function spawnItem(sku, x, z, rotDeg = 0, silent = false, id = null, opts = {}) 
     const tb = new THREE.Box3().setFromObject(clone);
     item.add(clone);
     item.userData.baseSize = tb.getSize(new THREE.Vector3());
-    if (item.userData.custom) applyCustomSize(item);
+    if (opts.scale) item.scale.fromArray(opts.scale);
+    else if (item.userData.custom) applyCustomSize(item);
     if (selected === item) { select(item); }   // refresh ring/dims once real geometry lands
     refreshStats();
-  }).catch(() => { /* already warned via manifest check */ });
+  }).catch(e => warn('Unable to load '+sku+' · '+e.message));
   refreshStats();
   return item;
 }
@@ -1577,54 +1567,90 @@ function applyCustomSize(item) {
 
 function clearFurniture() {
   select(null);
-  for (const r of warnRings) r.parent?.remove(r);
+  for (const r of warnRings) {
+    r.parent?.remove(r);
+    r.geometry.dispose();
+    r.material.dispose();
+  }
   warnRings.length = 0;
   for (const k of Object.keys(yardRowCounters)) yardRowCounters[k] = 0;
   while (furnitureRoot.children.length) furnitureRoot.remove(furnitureRoot.children[0]);
   refreshStats();
 }
 
-async function applyLayout(json, label) {
+let layoutHeader = {};
+
+const sourceRows = new WeakMap();
+async function applyLayout(input, label) {
+  const json = migrateLayout(input,registration.model_revision);
+  const {items, ...header} = json;
+  // Validate and load every referenced asset before swapping out the current scene.
+  await Promise.all(items.map(async it=>{
+    if (it.custom_prop) return;
+    if (it.uploaded_id) {
+      const asset = json.uploads?.[it.uploaded_id];
+      const existing=uploadedAssets.get(it.uploaded_id);
+      if (existing && asset && encodeAsset(existing.data)!==asset.base64Glb) throw Error('Conflicting upload ID '+it.uploaded_id);
+      if (!uploadedTemplates.has(it.uploaded_id) && asset) await registerUploadedAsset({...asset,id:it.uploaded_id,skipPersist:true});
+      if (!uploadedTemplates.has(it.uploaded_id)) throw Error('Missing upload '+it.uploaded_id);
+    } else {
+      if (!metaOf(it.sku) || !MODELSET.has(skuFile(it.sku))) throw Error('Missing SKU '+it.sku);
+      await getTemplate(it.sku);
+    }
+  }));
   clearFurniture();
+  layoutHeader = header;
+
   // Job 503: imported layouts restore calendar signups + spatial Role/Task pins
   if (json.wave5 && typeof json.wave5 === 'object') {
     if (Array.isArray(json.wave5.claims)) wave5State.claims = json.wave5.claims;
     if (Array.isArray(json.wave5.taskPins)) wave5State.taskPins = json.wave5.taskPins;
     if (typeof json.wave5.activeNight === 'number') wave5State.activeNight = json.wave5.activeNight | 0;
-    saveWave5();
+    // Imported calendar data belongs to this scene. Preserve the existing browser record.
     if (wave5UiReady) { drawCalendar(); rebuildPins(); renderCalDrawer(); }
   }
-  const items = json.items || [];
-  const allowYard = q.get('yard') === '1';
-  let skipped = 0, yardPending = 0;
-  const seen = {};
+  const plannedNight = SUNDANCE_NIGHTS.findIndex(n=>n.date===json.night);
+  if (plannedNight>=0) {
+    wave5State.activeNight = plannedNight;
+    if (wave5UiReady) { drawCalendar(); rebuildPins(); renderCalDrawer(); }
+  }
+  const allowYard = q.get('yard')==='1' || !['staging_yard','big_stage_minimal'].includes(label);
   for (const it of items) {
-    // Wave 15: never spawn parked outdoor West-yard clones unless explicitly requested (?yard=1)
-    if (!allowYard && (it.zone === 'yard' || (typeof it.z === 'number' && it.z > YARD_LINE))) continue;
-    const n = (seen[it.sku] = (seen[it.sku] || 0) + 1);
-    const id = it.id || it.name || (n > 1 ? `${it.sku}_${n}` : null);
     const custom = (it.custom_w_m || it.custom_d_m || it.custom_h_m)
       ? { w_m: it.custom_w_m, d_m: it.custom_d_m, h_m: it.custom_h_m } : null;
-    let made = null;
-    if (it.custom_prop) {
-      // User-added custom photo prop standee — always buildable, no GLB dependency
-      made = await spawnCustomProp(it.custom_prop, it.x, it.z,
-        typeof it.y === 'number' ? it.y : (it.z > YARD_LINE ? YARD.y : 0));
-    } else {
-      made = spawnItem(it.sku, it.x, it.z, it.rot_deg || 0, true, id, { custom, y: it.y, restore: true });
-    }
-    // Yard SKUs whose GLBs are still pending t2g stay SILENT (zero-warning gate); they pop in
-    // automatically the moment the manifest lists them.
-    if (!made) { if (it.zone === 'yard') yardPending++; else skipped++; }
+    const y=it.y ?? supportAt(it.x,it.z)?.y ?? 0;
+    let made;
+    if (it.custom_prop) made=await spawnCustomProp(it.custom_prop,it.x,it.z,y);
+    else if (it.uploaded_id) made=await spawnUploadedAssetAt(uploadedAssets.get(it.uploaded_id),it.x,y,it.z);
+    else made=spawnItem(it.sku,it.x,it.z,it.rot_deg||0,true,it.id,{custom,y,scale:it.scale,restore:true});
+    made.name=it.id;
+    made.userData.id=it.id;
+    made.userData.heightOffset=it.height_offset_m||0;
+    made.rotation.y=THREE.MathUtils.degToRad(it.rot_deg||0);
+    if (it.scale) made.scale.fromArray(it.scale);
+    if (it.asset_id) made.userData.assetId=it.asset_id;
+    made.userData.hiddenYard=!allowYard && it.z>YARD_LINE;
+    sourceRows.set(made,it);
+  }
+  // Resolve legacy Y after every deck has loaded, independent of source row order.
+  await Promise.resolve();
+  for (const deck of furnitureRoot.children.filter(o=>o.userData.sku==='big_stage_deck')) {
+    deck.position.y=legacyY(sourceRows.get(deck),input.schema_version,architecture);
+  }
+  const surfaces=supports();
+  for (const item of furnitureRoot.children) {
+    const it=sourceRows.get(item);
+    const y=legacyY(it,input.schema_version,it.sku==='big_stage_deck'?architecture:surfaces);
+    if (it.y!=null && it.y!==y) it.legacy_y_m=it.y;
+    item.position.y=y;
   }
   applyMood(moodIndex(json.lighting_mood));
   applyFurnitureModeVisibility();   // re-apply cutaway-mode visibility AFTER async spawns
-  if (skipped) warn(`${label}: ${skipped}/${items.length} furniture GLBs not yet built (Job 201 pending)`);
-  window.__VIEWER_LAYOUT_SKIPPED__ = { hall_missing_glb: skipped, yard_pending_glb: yardPending };
-  window.__VIEWER_LAYOUT__ = json.id || label || 'custom';
+  window.__VIEWER_LAYOUT_SKIPPED__ = {hall_missing_glb:0,yard_pending_glb:0};
+  window.__VIEWER_LAYOUT__ = json.id;
   window.__VIEWER_FURNITURE_DONE__ = true;
   refreshStats();
-  return skipped;
+  return 0;
 }
 
 async function loadLayoutById(id) {
@@ -1642,7 +1668,7 @@ async function loadLayoutById(id) {
 // ---------------------------------------------------------------- selection / inspector
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
-const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
 let dragItem = null, dragMoved = false, downXY = null;
 let resizeStepFt = 1;
 
@@ -1650,18 +1676,22 @@ function pickItem(ev) {
   const r = renderer.domElement.getBoundingClientRect();
   pointer.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
-  const hits = raycaster.intersectObjects(furnitureRoot.children, true);
+  const hits = raycaster.intersectObjects(furnitureRoot.children.filter(it=>it.visible), true);
   if (!hits.length) return null;
   let o = hits[0].object;
   while (o.parent && o.parent !== furnitureRoot) o = o.parent;
   return o.parent === furnitureRoot ? o : null;
 }
 
+function localSize(item) {
+  return item.userData.baseSize?.clone().multiply(item.scale);
+}
 function dimsText(item) {
-  const b = footprintBox(item);
-  const s = b.getSize(new THREE.Vector3());
-  if (!Number.isFinite(s.x) || s.x <= 0) return 'loading geometry…';
-  return `${(s.x / FT).toFixed(1)} × ${(s.z / FT).toFixed(1)} × ${(s.y / FT).toFixed(1)} ft  (${s.x.toFixed(2)} × ${s.z.toFixed(2)} × ${s.y.toFixed(2)} m)`;
+  const size=localSize(item);
+  if (!size) return 'loading geometry…';
+  const {x,y,z}=size;
+  const dims=item.userData.custom_prop?[x,z,y]:[z,x,y];
+  return 'W × D × H · '+dims.map(v=>v.toFixed(2)).join(' × ')+' m ('+dims.map(v=>(v/FT).toFixed(1)).join(' × ')+' ft)';
 }
 
 function select(item) {
@@ -1670,7 +1700,12 @@ function select(item) {
     openDrawer('right');
     if (typeof setRightTab === 'function') setRightTab('inspector');
   }
-  if (selRing) { selRing.parent?.remove(selRing); selRing = null; }
+  if (selRing) {
+    selRing.parent?.remove(selRing);
+    selRing.geometry.dispose();
+    selRing.material.dispose();
+    selRing=null;
+  }
   const insp = $('#inspector');
   const emp = $('#insp-empty');
   if (!item) {
@@ -1707,6 +1742,11 @@ function updateInspector() {
     : `<span style="background:#333a45;color:#cfd6df;border-radius:999px;padding:2px 8px">🔒 True Scale (Standard)</span>`;
   $('#insp-name').textContent = `${meta.label || item.userData.sku} · ${item.name}${isYard(item) ? ' · YARD' : ''}`;
   $('#insp-dims').textContent = dimsText(item);
+  const {x,y,z}=item.position;
+  const surface=supportAt(x,z,y-(item.userData.heightOffset||0),item.name);
+  $('#insp-support').textContent=surface
+    ? surface.room_id+' · '+surface.support_id+' · Y '+surface.y.toFixed(3)+' m'
+    : 'Unassigned support · verify position';
   $('#insp-quick').style.display = item.userData.sku === 'big_stage_deck' ? '' : 'none';
   $('#insp-unlock').checked = unlocked;
   $('#insp-unlock').disabled = resizable;
@@ -1719,16 +1759,17 @@ function rotateSelected(dDeg) {
   if (!selected) return;
   pushHistory('rotate ' + (selected.name || selected.userData.sku));   // Wave 12 Addendum 6
   selected.rotation.y += THREE.MathUtils.degToRad(dDeg);
+  refreshStats();
   updateInspector();
 }
 
 // Scale around bottom centre so the item stays flush on its support plane.
 function rescaleItem(fn) {
   const item = selected;
-  if (!item) return;
+  if (!item || !item.children.length) return;
   const before = footprintBox(item);
   const minBefore = before.min.y;
-  fn(before.getSize(new THREE.Vector3()));
+  fn(localSize(item)||before.getSize(new THREE.Vector3()));
   const after = footprintBox(item);
   item.position.y += minBefore - after.min.y;
   if (selRing) selRing.position.set(item.position.x, item.position.y + 0.03, item.position.z);
@@ -1741,9 +1782,9 @@ function resizeAxis(axisIdx, sign) {
   pushHistory('resize ' + (item.name || item.userData.sku));            // Wave 12 Addendum 6
   const step = resizeStepFt * FT;
   rescaleItem((size) => {
-    const cur = [size.x, size.z, size.y][axisIdx];
-    const target = Math.max(0.2, cur + sign * step);
-    item.scale[['x', 'z', 'y'][axisIdx]] *= target / cur;
+    const axis=(item.userData.custom_prop?['x','z','y']:['z','x','y'])[axisIdx];
+    const cur=size[axis];
+    if (cur>0) item.scale[axis]*=Math.max(0.2,cur+sign*step)/cur;
   });
 }
 function setStageSize(wFt, dFt) {
@@ -1752,7 +1793,7 @@ function setStageSize(wFt, dFt) {
   pushHistory('stage size');                                             // Wave 12 Addendum 6
   const base = item.userData.baseSize || new THREE.Vector3(6.1, 0.61, 3.66);
   rescaleItem(() => {
-    item.scale.set((wFt * FT) / base.x, 1, (dFt * FT) / base.z);
+    item.scale.set((dFt * FT) / base.x, 1, (wFt * FT) / base.z);
   });
 }
 
@@ -1760,8 +1801,15 @@ function duplicateSelected() {
   if (!selected) return;
   pushHistory('duplicate ' + (selected.name || selected.userData.sku));  // Wave 12 Addendum 6
   const src = selected;
-  const copy = spawnItem(src.userData.sku, src.position.x + 1.2, src.position.z, THREE.MathUtils.radToDeg(src.rotation.y), false, null);
-  if (copy) { copy.scale.copy(src.scale); copy.userData.unlocked = src.userData.unlocked; select(copy); }
+  const copy=src.clone(true);
+  do { copy.name='item_'+src.userData.sku+'_'+(++itemSeq); }
+  while (furnitureRoot.children.some(other=>other.name===copy.name));
+  copy.userData.id=copy.name;
+  copy.userData.baseSize=src.userData.baseSize?.clone();
+  copy.position.x+=1.2;
+  copy.position.y=supportY(copy,copy.position.x,copy.position.z)+(copy.userData.heightOffset||0);
+  furnitureRoot.add(copy);
+  select(copy);
 }
 function returnToYard() {
   if (!selected) return;
@@ -1801,16 +1849,10 @@ renderer.domElement.addEventListener('pointermove', (ev) => {
   if (!dragItem) return;
   if (downXY && Math.hypot(ev.clientX - downXY[0], ev.clientY - downXY[1]) > 3) dragMoved = true;
   if (!dragMoved) return;
-  const r = renderer.domElement.getBoundingClientRect();
-  pointer.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
-  raycaster.setFromCamera(pointer, camera);
-  const pt = new THREE.Vector3();
-  if (raycaster.ray.intersectPlane(floorPlane, pt)) {
-    let x = pt.x, z = pt.z;
-    if (snapOn) { x = Math.round(x / FT) * FT; z = Math.round(z / FT) * FT; }
-    dragItem.position.x = x;
-    dragItem.position.z = z;
-    dragItem.position.y = supportY(dragItem, x, z);
+  const pt=raycastPlacementPoint(ev);
+  if (pt) {
+    const {x,y,z}=pt;
+    dragItem.position.set(x,y,z);
     if (selRing) selRing.position.set(x, dragItem.position.y + 0.03, z);
     updateInspector();
   }
@@ -1939,6 +1981,7 @@ $('#rot-p90').addEventListener('click', () => rotateSelected(90));
 $('#rot-slider').addEventListener('input', (ev) => {
   if (!selected) return;
   selected.rotation.y = THREE.MathUtils.degToRad(+ev.target.value);
+  refreshStats();
 });
 $('#insp-dup')?.addEventListener('click', duplicateSelected);
 $('#insp-yard')?.addEventListener('click', returnToYard);
@@ -1959,9 +2002,9 @@ function buildZones() {
   for (const d of DOORS) {
     const m = new THREE.Mesh(
       new THREE.CircleGeometry(ADA_R, 48),
-      new THREE.MeshBasicMaterial({ color: 0x2ecc71, transparent: true, opacity: 0.22, depthWrite: false }));
+      new THREE.MeshBasicMaterial({ color: 0xe6bf77, transparent: true, opacity: 0.22, depthWrite: false }));
     m.rotation.x = -Math.PI / 2;
-    m.position.set(d.x, 0.025, d.z);
+    m.position.set(d.x, (d.y||0)+0.025, d.z);
     m.name = `zone_${d.id}`;
     scene.add(m);
     zoneMeshes.push({ def: d, mesh: m });
@@ -1969,113 +2012,68 @@ function buildZones() {
 }
 buildZones();
 
-function rectGap(a, b) {   // AABB gap in metres (0 when overlapping)
-  const gx = Math.max(0, Math.max(a.min.x - b.max.x, b.min.x - a.max.x));
-  const gz = Math.max(0, Math.max(a.min.z - b.max.z, b.min.z - a.max.z));
-  return Math.hypot(gx, gz);
-}
-
 function evaluateG5() {
-  const reasons = [];
-  const onStageOrPerimeter = (b) =>
-    (b.min.x >= DAIS.x0 - 0.01 && b.max.x <= DAIS.x1 + 0.01 && b.min.z >= DAIS.z0 - 0.01 && b.max.z <= DAIS.z1 + 0.01) ||
-    b.min.x < OPEN.x0 || b.max.x > OPEN.x1 || b.min.z < OPEN.z0 || b.max.z > OPEN.z1;
-  // Yard-parked items are exempt from indoor egress/collision/boundary checks.
-  const boxes = furnitureRoot.children
-    .filter((it) => !isYard(it))
-    .map((it) => ({ it, b: footprintBox(it) }))
-    .filter(({ b }) => Number.isFinite(b.min.x));   // skip clones still loading
-  for (const z of zoneMeshes) {
-    let bad = false;
-    for (const { b } of boxes) {
-      // Doorway clearance only guards the open dance floor; stage-dais and
-      // perimeter-band rigs sit on step-ups beside the doors by design.
-      if (onStageOrPerimeter(b)) continue;
-      const cx = Math.max(b.min.x, Math.min(z.def.x, b.max.x));
-      const cz = Math.max(b.min.z, Math.min(z.def.z, b.max.z));
-      if (Math.hypot(cx - z.def.x, cz - z.def.z) < ADA_R) { bad = true; break; }
-    }
-    z.bad = bad;
-    if (bad) reasons.push(`${z.def.id} blocked`);
+  const objects=furnitureRoot.children.filter(it=>!isYard(it) && it.children.length).map(placementObject);
+  const result=validatePlacement(supports(),objects);
+  const {reasons,issues,hardConflicts,warnings}=result;
+  for (const zone of zoneMeshes) zone.bad=issues.some(i=>i.door_id===zone.def.id);
+  for (const r of warnRings) {
+    r.parent?.remove(r);
+    r.geometry.dispose();
+    r.material.dispose();
   }
-  for (let i = 0; i < boxes.length; i++) {
-    boxes[i].warn = false;
-    for (let j = i + 1; j < boxes.length; j++) {
-      const a = boxes[i], c = boxes[j];
-      // 1:1 people & experimental fabrics never false-alarm on tight social spacing
-      // or stage placement (ADA doorway egress arcs still guard indoors below).
-      const softCat = (it) => {
-        const m = metaOf(it.userData.sku);
-        return m?.category === 'people' || m?.category === 'experimental' || m?.group === 'People';
-      };
-      if (softCat(a.it) || softCat(c.it)) continue;
-      // Stacked rigging is intentional: deck + anything resting on it (or truss) never warns.
-      const isDeck = (it) => it.userData.sku === 'big_stage_deck';
-      if (isDeck(a.it) !== isDeck(c.it) || (isDeck(a.it) && isDeck(c.it))) {
-        if (isDeck(a.it) || isDeck(c.it)) {
-          const other = isDeck(a.it) ? c : a;
-          if (other.it.position.y >= 0.40 || other.it.userData.sku === 'stage_truss_rig') continue;
-        }
-      }
-      // Stage-dais and perimeter-band gear is intentionally dense: no pair warnings there.
-      if (onStageOrPerimeter(a.b) && onStageOrPerimeter(c.b)) continue;
-      const gap = rectGap(a.b, c.b);
-      const bothRounds = a.it.userData.sku === 'round_60' && c.it.userData.sku === 'round_60';
-      if (gap <= 0.001 || (bothRounds && gap < 0.91)) {
-        a.warn = c.warn = true;
-        reasons.push(`${a.it.name} ↔ ${c.it.name} too close (${gap.toFixed(2)} m)`);
-      }
-    }
-    // Stage dais + perimeter step-up band are legal placement zones;
-    // only crossing the outer wall line is a real intrusion.
-    const b = boxes[i].b;
-    const insideOuter = b.min.x >= OUT.x0 && b.max.x <= OUT.x1 && b.min.z >= OUT.z0 && b.max.z <= OUT.z1;
-    const inDaisOnly = b.min.x >= DAIS.x0 - 0.01 && b.max.x <= DAIS.x1 + 0.01 && b.min.z >= DAIS.z0 - 0.01 && b.max.z <= DAIS.z1 + 0.01;
-    const outsideOpen = b.min.x < OPEN.x0 || b.max.x > OPEN.x1 || b.min.z < OPEN.z0 || b.max.z > OPEN.z1;
-    if (outsideOpen && !inDaisOnly && !insideOuter) { boxes[i].warn = true; reasons.push(`${boxes[i].it.name} crosses hall boundary`); }
-  }
-  for (const r of warnRings) r.parent?.remove(r);
   warnRings.length = 0;
-  for (const { it, warn: w } of boxes) {
-    if (!w) continue;
+  for (const it of furnitureRoot.children) {
+    if (!issues.some(i=>i.id===it.name || i.other_id===it.name)) continue;
     const b = footprintBox(it);
     const rad = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2 + 0.14;
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(rad * 0.92, rad * 1.06, 40),
       new THREE.MeshBasicMaterial({ color: 0xff2d55, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
     ring.rotation.x = -Math.PI / 2;
-    ring.position.set(it.position.x, 0.035, it.position.z);
+    ring.position.set(it.position.x, it.position.y+0.035, it.position.z);
+    ring.userData.item=it.name;
+    ring.visible=it.visible;
     scene.add(ring);
     warnRings.push(ring);
   }
   const badge = $('#g5badge');
-  if (!adaOn) { badge.className = 'card'; badge.textContent = 'G5 overlay off'; }
-  else if (reasons.length) { badge.className = 'card warn'; badge.textContent = `G5 WARNINGS (${reasons.length}): ${reasons.slice(0, 3).join('; ')}`; }
-  else { badge.className = 'card clear'; badge.textContent = 'G5 ADA/EGRESS: CLEAR'; }
-  window.__VIEWER_G5__ = { violations: reasons.length, reasons };
+  if (BUILDING_STATS.errors.length) {
+    reasons.push('Missing building data · placement review incomplete');
+    hardConflicts.push(reasons.at(-1));
+    result.violations = reasons.length;
+  }
+  badge.className = reasons.length ? 'card warn' : 'card';
+  badge.textContent = hardConflicts.length ? 'Hard conflict · '+hardConflicts.length
+    : warnings.length ? 'Warning · '+warnings.length : 'Model preview';
+  badge.title = reasons.join('\n');
+  $('#planner-issues').textContent = reasons.join('\n') || 'No modeled conflicts detected. Field verification required.';
+  window.__VIEWER_G5__ = result;
   return reasons;
 }
 
 // ---------------------------------------------------------------- capacity readout
-const OPEN_AREA = (OPEN.x1 - OPEN.x0) * (OPEN.z1 - OPEN.z0);          // ≈ 116.4 m² dance floor
-const DAIS_AREA = (DAIS.x1 - DAIS.x0) * (DAIS.z1 - DAIS.z0);          // ≈ 15.6 m² raised dais
+// Level central rectangle within the first step lines. Density is a planning assumption only.
+const OPEN_AREA = (6.1485+4.60)*2*4.685;
 function refreshStats() {
   let seated = 0, standing = 0, floorFootprint = 0, inHall = 0, inYard = 0;
+  const surfaces=supports();
   for (const it of furnitureRoot.children) {
-    const meta = metaOf(it.userData.sku);
+    const meta=metaOf(it.userData.sku);
+    const {x,y,z}=it.position;
+    const s=supportAt(x,z,y-(it.userData.heightOffset||0),it.name,surfaces);
+    Object.assign(it.userData,{stableId:it.name,room_id:s?.room_id||'unassigned',support_id:s?.support_id||'unresolved',
+      layer:it.userData.sku==='big_stage_deck'?'temporaryDecks':
+        /table|rect_|round_|highboy|lounge|stools|bar_/.test(it.userData.sku)?'looseFurniture':'productionGear'});
     if (isYard(it)) { inYard++; continue; }
+    if (s?.room_id!=='grand_hall') continue;
     inHall++;
-    if (!meta) continue;
-    seated += Number.isFinite(meta.seated) ? meta.seated : 0;
-    standing += Number.isFinite(meta.standing) ? meta.standing : 0;
-    const b = footprintBox(it);
-    if (!Number.isFinite(b.min.x)) continue;   // clone still loading
-    const onStageOrPerimeter = inDais(it.position.x, it.position.z) ||
-      Math.abs(it.position.x) > OPEN.x1 - 0.5 || Math.abs(it.position.z) > OPEN.z1 - 0.5;
-    if (!onStageOrPerimeter) floorFootprint += (b.max.x - b.min.x) * (b.max.z - b.min.z);
+    seated+=meta?.seated||0;
+    standing+=meta?.standing||0;
+    if (it.children.length && s.support_id==='shell/floor_main') floorFootprint+=area(placementObject(it).poly);
   }
-  // Open-floor standing capacity: free dance area × ~1.14 persons/m² (~115 in an empty hall)
-  const openStanding = Math.max(0, Math.round((OPEN_AREA - DAIS_AREA - floorFootprint) * 1.14));
+  const openStanding=Math.max(0,Math.round((OPEN_AREA-floorFootprint)*1.14));
+  applyFurnitureModeVisibility();
   $('#cap-seated').textContent = seated;
   $('#cap-standing').textContent = standing;
   $('#cap-open').textContent = openStanding;
@@ -2083,9 +2081,9 @@ function refreshStats() {
   $('#cap-items').textContent = `${inHall} in hall | ${inYard} in yard`;
   const reasons = evaluateG5();
   window.__VIEWER_STATS__ = {
-    item_count: inHall + inYard, in_hall: inHall, in_yard: inYard,
+    item_count: furnitureRoot.children.length, in_hall: inHall, in_yard: inYard,
     seated, standing, open_floor_standing: openStanding,
-    total_capacity: seated + standing, g5_violations: reasons.length,
+    preview_count: seated + standing, capacity_verified:false, g5_violations: reasons.length,
     // Wave 4 unified-building gate fields
     exterior_loaded: BUILDING_STATS.exterior_loaded,
     shell_nested: BUILDING_STATS.shell_nested,
@@ -2098,27 +2096,80 @@ function refreshStats() {
 }
 
 // ---------------------------------------------------------------- layout I/O
+function encodeAsset(buffer) {
+  const bytes=new Uint8Array(buffer);
+  let raw='';
+  for (let i=0;i<bytes.length;i+=8192) raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  return btoa(raw);
+}
 function buildLayoutDoc() {
-  // Wave 12 undo-redo fix: yard-staged items carry no userData.sku — recover it from the
-  // canonical `item_<sku>_<n>` object name so snapshots round-trip through Undo/Redo.
-  const skuOf = (it) => it.userData.sku
-    || (/^item_(.+)_\d+$/.exec(it.name || '') || [])[1]
-    || null;
-  const items = furnitureRoot.children.map((it) => ({
-    ...(it.userData.id ? { id: it.userData.id } : {}),
-    name: it.name || null,   // Wave 12 undo-redo: exact object names round-trip for redoExactRestore
-    sku: skuOf(it),
-    ...(it.userData.custom_prop ? { custom_prop: it.userData.custom_prop } : {}),
-    x: +it.position.x.toFixed(3),
-    z: +it.position.z.toFixed(3),
-    rot_deg: Math.round(THREE.MathUtils.radToDeg(it.rotation.y)),
-  }));
-  return {
-    id: 'custom_' + Date.now(), name: 'Exported Layout', lighting_mood: currentMood, camera: null,
-    // Job 503: calendar signups + spatial Role/Task pins travel inside the layout JSON too
-    wave5: { activeNight: wave5State.activeNight, claims: wave5State.claims, taskPins: wave5State.taskPins },
-    items,
-  };
+  const uploads={};
+  const surfaces=supports();
+  const items=furnitureRoot.children.map(it=>{
+    const {x,y,z}=it.position;
+    const data=it.userData, source=sourceRows.get(it)||{};
+    const binding=supportAt(x,z,y-(data.heightOffset||0),it.name,surfaces);
+    const base=data.baseSize;
+    if (data.uploadedId && !uploads[data.uploadedId]) {
+      const asset=uploadedAssets.get(data.uploadedId);
+      if (asset) uploads[data.uploadedId]={name:asset.name,kind:'glb',base64Glb:encodeAsset(asset.data)};
+      else if (data.inlineAsset) uploads[data.uploadedId]=data.inlineAsset;
+    }
+    const dimensions=base && !data.custom_prop && (data.custom || it.scale.toArray().some(v=>v!==1))
+      ? {custom_w_m:base.z*it.scale.z,custom_d_m:base.x*it.scale.x,custom_h_m:base.y*it.scale.y} : {};
+    return {...source,id:it.name,name:source.name||it.name,sku:data.sku,layer:data.layer,
+      asset_id:source.asset_id||data.assetId||data.uploadedId||data.sku,
+      ...(data.uploadedId?{uploaded_id:data.uploadedId}:{}),
+      ...(data.custom_prop?{custom_prop:data.custom_prop}:{}),
+      x,y,z,rot_deg:source.rot_deg!=null && THREE.MathUtils.degToRad(source.rot_deg)===it.rotation.y
+        ? source.rot_deg : THREE.MathUtils.radToDeg(it.rotation.y),scale:it.scale.toArray(),...dimensions,
+      height_offset_m:data.heightOffset||0,
+      room_id:binding?.room_id||'unassigned',support_id:binding?.support_id||'unresolved',
+      ...(source.zone || isYard(it) ? {zone:isYard(it)?'yard':binding?.room_id}:{}),
+    };
+  });
+  const night = SUNDANCE_NIGHTS[wave5State.activeNight]?.date;
+  return {...layoutHeader,lighting_mood:currentMood,
+    night:layoutHeader.night && !SUNDANCE_NIGHTS.some(n=>n.date===layoutHeader.night) ? layoutHeader.night : night,
+    permissions:{...layoutHeader.permissions,use:'preview'}, approved:false, capacity_verified:false,
+    wave5:{...layoutHeader.wave5, activeNight:wave5State.activeNight,claims:wave5State.claims,taskPins:wave5State.taskPins},
+    uploads,items};
+}
+const snapshotKey = id=>'lodge-planner-v2/'+location.pathname+'/'+id;
+function saveLayout() {
+  try {
+    const id=crypto.randomUUID();
+    localStorage.setItem(snapshotKey(id),JSON.stringify(buildLayoutDoc()));
+    history.replaceState(null,'','#layout='+id);
+    $('#save-status').textContent='Saved locally · reload this URL to restore';
+  } catch(e) { warn('Local save failed. Export JSON instead. '+e.message); }
+}
+async function exportScene(binary=true) {
+  const {GLTFExporter}=await import('three/addons/exporters/GLTFExporter.js');
+  const doc=buildLayoutDoc();
+  const scene=new THREE.Scene();
+  scene.userData.lodgeLayout=doc;
+  furnitureRoot.children.forEach((it,i)=>{
+    const copy=it.clone(true);
+    copy.userData={...doc.items[i],stableId:it.name,units:'m',model_revision:doc.model_revision};
+    scene.add(copy);
+  });
+  return new GLTFExporter().parseAsync(scene,{binary,onlyVisible:false,trs:true});
+}
+window.__VIEWER_PLANNER__={supportAt,exportScene,saveLayout};
+$('#btn-save-layout').addEventListener('click',saveLayout);
+for (const ext of ['glb','gltf']) {
+  $('#btn-'+ext).addEventListener('click',async()=>{
+    try {
+      const result=await exportScene(ext==='glb');
+      const blob=new Blob([ext==='glb'?result:JSON.stringify(result)],{type:ext==='glb'?'model/gltf-binary':'model/gltf+json'});
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(blob);
+      a.download=layoutHeader.id+'.'+ext;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch(e) { warn('Export failed · '+e.message); }
+  });
 }
 function exportLayout() {
   const doc = buildLayoutDoc();
@@ -2135,7 +2186,7 @@ $('#file-import').addEventListener('change', async (ev) => {
   const f = ev.target.files?.[0];
   if (!f) return;
   try {
-    const doc = JSON.parse(await f.text());
+    const doc = await readLayout(f);
     await applyLayout(doc, f.name);
   } catch (e) { warn(`import failed: ${e.message}`); }
   ev.target.value = '';
@@ -2160,6 +2211,7 @@ async function loadModel() {
     try {
       const gltf = await new GLTFLoader().loadAsync(url);
       modelRoot = gltf.scene;
+      identify(modelRoot, url);
       colliderCache = null;   // Wave 12: shell meshes join the collider/tape-snap registry once loaded
       // Wave 12 Addendum 5 QA contract: name the unified shell root so headless group-visibility
       // probes (/shell|main lodge/i) resolve it in every cutaway mode.
@@ -2227,6 +2279,9 @@ const loaded = await loadModel();
 setCeiling(PRESETS[0].ceil);
 // Wave 4: mount the unified 1899 building (exterior + nested F2 Billiards + street context)
 await loadUnifiedBuilding();
+architecture=indexSupports({shell:modelRoot,exterior:exteriorRoot,sky_lounge:skyLoungeRoot,billiards:billiardsRoot,
+  floor1_entry_lobby:f1LobbyRoot,floor2_west_bathrooms:floor2BathsRoot,wrap_staircase:wrapStaircaseRoot,
+  west_locker_corridor:westCorridorRoot,floor3_west_kitchen_rooms:floor3KitchenRoot});
 // Job 503: bare index.html load = FULL 1899 building hero (roof ON, IMAGINARIUM storefront,
 // 6 West Ground Pallets + Giant North Calendar) — completely STILL, NO auto-play.
 applyMode(q.get('mode') || 'full');
@@ -2308,7 +2363,7 @@ window.__VIEWER_PROJECT__ = (x, y, z) => {
 };
 const _itemsList = () => furnitureRoot.children.map((it) => {
   const b = footprintBox(it);
-  return { name: it.name, sku: it.userData.sku, pos: it.position.toArray().map((v) => +v.toFixed(2)),
+  return { room_id:it.userData.room_id,support_id:it.userData.support_id,name: it.name, sku: it.userData.sku, pos: it.position.toArray().map((v) => +v.toFixed(2)),
     rot: Math.round(THREE.MathUtils.radToDeg(it.rotation.y)),
     base: it.userData.baseSize?.toArray().map((v) => +v.toFixed(2)) || null,
     custom: it.userData.custom || null,
@@ -2388,11 +2443,12 @@ function drawCalendar() {
   g.fillText('SUNDANCE RUN CALENDAR · IOOF BOULDER LODGE #9 · 1543 PEARL ST', 48, 68);
   g.font = '32px ui-monospace, Menlo, monospace';
   g.fillStyle = '#94a3b8';
-  g.fillText('5 Festival Nights · live Open/Claimed counts across all 5 Crew/Cast roles — click the wall to sign up!', 48, 128);
+  g.fillText('Jan 21–31, 2027 · planning preview · local crew signups only', 48, 128);
   const colW = (W - 96) / 5;
-  SUNDANCE_NIGHTS.forEach((night, ni) => {
+  const start = Math.min(Math.floor(wave5State.activeNight/5)*5, SUNDANCE_NIGHTS.length-5);
+  SUNDANCE_NIGHTS.slice(start,start+5).forEach((night, ni) => {
     const x0 = 48 + ni * colW;
-    const active = ni === wave5State.activeNight;
+    const active = start + ni === wave5State.activeNight;
     g.fillStyle = active ? 'rgba(56,189,248,.16)' : 'rgba(148,163,184,.07)';
     g.fillRect(x0, 168, colW - 14, H - 218);
     if (active) { g.strokeStyle = '#38bdf8'; g.lineWidth = 4; g.strokeRect(x0, 168, colW - 14, H - 218); }
@@ -2430,6 +2486,7 @@ function renderCalDrawer() {
   const nightsEl = $('#cal-nights');
   if (nightsEl) {
     nightsEl.innerHTML = '';
+    nightsEl.style.flexWrap = 'wrap';
     SUNDANCE_NIGHTS.forEach((n, i) => {
       const b = document.createElement('button');
       b.textContent = n.short;
@@ -2710,7 +2767,7 @@ async function spawnCustomProp(cp, x, z, y = null) {
   item.userData.custom_prop = { name: cp.name || 'Custom Prop', w_ft: cp.w_ft || 3, h_ft: cp.h_ft || 5, image_data_url: cp.image_data_url || null };
   item.userData.custom = { w_m: wM, h_m: hM };
   item.add(group);
-  item.position.set(x, typeof y === 'number' ? y : (z > YARD_LINE ? YARD.y : 0), z);
+  item.position.set(x, typeof y === 'number' ? y : supportY(item,x,z), z);
   item.userData.baseSize = new THREE.Vector3(wM, 0.22 + hM, 0.66);
   furnitureRoot.add(item);
   refreshStats();
@@ -2906,21 +2963,7 @@ function startTool(kind) {
   document.body.style.cursor = 'crosshair';
   broadcastState();
 }
-function raycastAnySurface(ev) {
-  const r = renderer.domElement.getBoundingClientRect();
-  pointer.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
-  raycaster.setFromCamera(pointer, camera);
-  const targets = [];
-  const apron = scene.getObjectByName('west_lot_apron');
-  if (apron) targets.push(apron);
-  for (const p of PALLETS) { const m = scene.getObjectByName(`west_pallet_${p.id}`); if (m) targets.push(m); }
-  if (modelRoot) targets.push(modelRoot);
-  const hits = raycaster.intersectObjects(targets, true);
-  if (hits.length) return { x: hits[0].point.x, y: hits[0].point.y, z: hits[0].point.z };
-  const pt = new THREE.Vector3();
-  if (raycaster.ray.intersectPlane(floorPlane, pt)) return { x: pt.x, y: 0, z: pt.z };
-  return null;
-}
+function raycastAnySurface(ev) { return raycastPlacementPoint(ev); }
 function handleToolClick(clientX, clientY, shiftKey = false) {
   const ev = { clientX, clientY };
   // ---- Addendum 8 · 3D Tape Measure: A -> B pulls with magnetic corner/edge snapping ----
@@ -2961,7 +3004,7 @@ function handleToolClick(clientX, clientY, shiftKey = false) {
       const px = snapOn ? Math.round(pt.x / FT) * FT : pt.x;
       const pz = snapOn ? Math.round(pt.z / FT) * FT : pt.z;
       const placed = spawnItem(sku, px, pz, 0, false, null,
-        { custom: selected?.userData.custom, y: pt.y > 0.7 ? pt.y : undefined });
+        { custom: selected?.userData.custom, y: pt.y });
       if (placed) select(placed);
       setToolBanner('📦 Target pinned & asset placed — LEFT-CLICK any other West Pallet asset to place it here · Esc to cancel');
       return true;
@@ -2982,31 +3025,25 @@ function handleToolClick(clientX, clientY, shiftKey = false) {
   return false;
 }
 function raycastPlacementPoint(ev) {
-  const r = renderer.domElement.getBoundingClientRect();
-  pointer.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
-  raycaster.setFromCamera(pointer, camera);
-  const targets = [];
-  if (modelRoot) targets.push(modelRoot);
-  if (billiardsRoot && billiardsRoot.visible) targets.push(billiardsRoot);
-  if (skyLoungeRoot && skyLoungeRoot.visible) targets.push(skyLoungeRoot);
-  for (const it of furnitureRoot.children) {
-    if (it.userData?.sku === 'big_stage_deck' && !isYard(it)) targets.push(it);
-  }
-  const hits = raycaster.intersectObjects(targets, true);
-  // Prefer upward-facing walkable/stage surfaces (normal.y > 0.5)
+  const r=renderer.domElement.getBoundingClientRect();
+  pointer.set(((ev.clientX-r.left)/r.width)*2-1,-((ev.clientY-r.top)/r.height)*2+1);
+  raycaster.setFromCamera(pointer,camera);
+  const decks=furnitureRoot.children.filter(it=>it.userData.sku==='big_stage_deck' && !isYard(it) && it!==movingItem);
+  const roots=[modelRoot,exteriorRoot,billiardsRoot,skyLoungeRoot,...decks].filter(Boolean);
+  const surfaces=supports();
+  const hits=raycaster.intersectObjects(roots,true);
   for (const h of hits) {
-    const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : null;
-    if (n && n.y > 0.5 && h.point.z < YARD_LINE) {
-      return { x: h.point.x, y: Math.max(0, h.point.y), z: h.point.z };
-    }
-  }
-  // Wave 12 QA flow: low surfaces (floor-adjacent slabs/baseboards seen through glazing)
-  // are valid placement grounds too — don't demand a perfect upward normal.
-  const low = hits.find((h) => h.point.y < 0.35 && h.point.z < YARD_LINE);
-  if (low) return { x: low.point.x, y: Math.max(0, low.point.y), z: low.point.z };
-  const pt = new THREE.Vector3();
-  if (raycaster.ray.intersectPlane(floorPlane, pt) && pt.z < YARD_LINE && Math.abs(pt.x) <= 9.5 && Math.abs(pt.z) <= 7.5) {
-    return { x: pt.x, y: 0, z: pt.z };
+    if (!chainVisible(h.object)) continue;
+    if (/roof|ceiling|skylight/i.test(h.object.name)) return null;
+    if (!h.face || h.face.normal.clone().transformDirection(h.object.matrixWorld).y<.99) continue;
+    const {x,y,z}=h.point;
+    const supported=surfaces.some(s=>s.mesh===h.object && Math.abs(s.y-y)<.001) ||
+      decks.some(d=>d.getObjectById(h.object.id) && Math.abs(footprintBox(d).max.y-y)<.001);
+    if (!supported) return null;
+    const gx=snapOn?Math.round(x/FT)*FT:x, gz=snapOn?Math.round(z/FT)*FT:z;
+    const final=supportAt(gx,gz,y,movingItem?.name,surfaces);
+    if (!final || final.y< -2 || Math.abs(final.y-y)>.5 || /flight|landing|_steps_/.test(final.support_id)) return null;
+    return {x:gx,z:gz,...final};
   }
   return null;
 }
@@ -3041,7 +3078,7 @@ function placeFromYardItem(yardItem) {
   const custom = yardItem.userData.custom ? { ...yardItem.userData.custom } : undefined;
   const x = snapOn ? Math.round(pin.x / FT) * FT : pin.x;
   const z = snapOn ? Math.round(pin.z / FT) * FT : pin.z;
-  const yOpt = pin.y > 0.7 ? pin.y : undefined;   // preserve upper-floor y; ground hall items via supportY
+  const yOpt = pin.y;
   const placed = spawnItem(sku, x, z, 0, false, null, { custom, y: yOpt });
   cancelPlacementPin();
   if (placed) {
@@ -4175,30 +4212,13 @@ function applyModifierDelta(d) {
       it.position.addScaledVector(f, -dy * 0.012);
       it.position.y = supportY(it, it.position.x, it.position.z) + (it.userData.heightOffset || 0);
     }
-  } else {                                       // plain glide across walkable surfaces
-    const r = renderer.domElement.getBoundingClientRect();
-    pointer.set((((d.clientX ?? 0) - r.left) / r.width) * 2 - 1, -(((d.clientY ?? 0) - r.top) / r.height) * 2 + 1);
-    raycaster.setFromCamera(pointer, camera);
-    const targets = [];
-    if (modelRoot) targets.push(modelRoot);
-    if (billiardsRoot && billiardsRoot.visible) targets.push(billiardsRoot);
-    if (skyLoungeRoot && skyLoungeRoot.visible) targets.push(skyLoungeRoot);
-    const hits = raycaster.intersectObjects(targets, true);
-    let pt = null;
-    for (const h of hits) {
-      const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : null;
-      if (n && n.y > 0.5) { pt = h.point; break; }
-    }
-    if (!pt && raycaster.ray.intersectPlane(floorPlane, pt = new THREE.Vector3())) { /* ground plane */ }
-    if (pt) {
-      let x = pt.x, z = pt.z;
-      if (snapOn) { x = Math.round(x / FT) * FT; z = Math.round(z / FT) * FT; }
-      it.position.x = x; it.position.z = z;
-      it.position.y = supportY(it, x, z) + (it.userData.heightOffset || 0);
-    }
+  } else {
+    const pt=raycastPlacementPoint(d);
+    if (pt) it.position.set(pt.x,pt.y+(it.userData.heightOffset||0),pt.z);
   }
   if (selRing) selRing.position.set(it.position.x, it.position.y + 0.03, it.position.z);
   updateInspector();
+  refreshStats();
   return true;
 }
 function commitMove() {
@@ -4216,6 +4236,7 @@ function cancelMove() {
   movingItem.userData.heightOffset = movePre.heightOffset;
   if (selRing) selRing.position.set(movePre.x, movePre.y + 0.03, movePre.z);
   movingItem = null; movePre = null;             // ZERO Undo clutter on cancel
+  refreshStats();
   setToolBanner(null);
   updateInspector();
   return true;
@@ -4607,6 +4628,11 @@ function setMobileTab(side) {
 }
 document.querySelectorAll('#mobile-tabs [data-mtab]').forEach((b) => b.addEventListener('click', () => setMobileTab(b.dataset.mtab)));
 $('#top-toggle')?.addEventListener('click', () => toggleDrawer('top'));
+$('#g5badge').addEventListener('click',()=>{
+  openDrawer('left');
+  if (document.body.classList.contains('mnav')) setMobileTab('left');
+  $('#planner-issues').scrollIntoView({block:'center'});
+});
 $('#bottom-toggle')?.addEventListener('click', () => toggleDrawer('bottom'));
 
 function broadcastState() {
@@ -5189,44 +5215,15 @@ function raycastWalkableTarget(clientX, clientY) {
   }
   const r = renderer.domElement.getBoundingClientRect();
   if (clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) return null;
-  pointer.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
-  raycaster.setFromCamera(pointer, camera);
-  const roots = [modelRoot, exteriorRoot, billiardsRoot, skyLoungeRoot, floor3KitchenRoot,
-    f1LobbyRoot, floor2BathsRoot, westCorridorRoot, wrapStaircaseRoot].filter((x) => x && x.visible);
-  const hits = raycaster.intersectObjects(roots, true);
-  const nrm = new THREE.Vector3();
-  const nMat = new THREE.Matrix3();
-  for (const h of hits) {
-    let vis = true, p = h.object;
-    while (p) { if (p.visible === false) { vis = false; break; } p = p.parent; }
-    if (!vis) continue;
-    if (FLY_GLASS_RE.test(h.object.name || '')) continue;
-    if (h.face) {
-      nMat.getNormalMatrix(h.object.matrixWorld);
-      nrm.copy(h.face.normal).applyMatrix3(nMat).normalize();
-      if (nrm.y > 0.45) {
-        const gx = snapOn ? Math.round(h.point.x / FT) * FT : h.point.x;
-        const gz = snapOn ? Math.round(h.point.z / FT) * FT : h.point.z;
-        return { x: +gx.toFixed(3), y: +h.point.y.toFixed(3), z: +gz.toFixed(3) };
-      }
-    }
-  }
-  const pt = new THREE.Vector3();
-  if (raycaster.ray.intersectPlane(floorPlane, pt)) {
-    const gx = snapOn ? Math.round(pt.x / FT) * FT : pt.x;
-    const gz = snapOn ? Math.round(pt.z / FT) * FT : pt.z;
-    return { x: +gx.toFixed(3), y: 0, z: +gz.toFixed(3) };
-  }
-  return null;
+  return raycastPlacementPoint({clientX,clientY});
 }
 
-function checkTargetAdaClear(pt, dims) {
-  if (Math.abs(pt.y) > 0.5) return true;   // F1 / F3 / balcony floors exempt from F2 hall door arcs
-  const rItem = Math.max(dims.w_m, dims.d_m) * 0.45;
-  for (const d of DOORS) {
-    if (Math.hypot(pt.x - d.x, pt.z - d.z) < ADA_R + rItem) return false;
-  }
-  return true;
+function checkTargetAdaClear(pt,dims) {
+  const w=dims.d_m/2,d=dims.w_m/2;
+  const poly=[[-w,-d],[w,-d],[w,d],[-w,d]].map(([x,z])=>[x+pt.x,z+pt.z]);
+  const objects=furnitureRoot.children.filter(it=>!isYard(it) && it.children.length).map(placementObject);
+  const result=validatePlacement(supports(),[...objects,{id:'preview',...pt,bottom:pt.y,top:pt.y+dims.h_m,poly}]);
+  return !result.issues.some(issue=>issue.id==='preview');
 }
 
 function armPropDrag(payload, startX, startY, immediate = false) {
@@ -5274,11 +5271,12 @@ function updatePropDragPointer(clientX, clientY) {
     propDrag.adaClear = checkTargetAdaClear(pt, propDrag);
     dragTargetGroup.position.set(pt.x, pt.y, pt.z);
     dragTargetGroup.visible = true;
-    const col = propDrag.adaClear ? 0x34d399 : 0xff2d55;
+    const col = propDrag.adaClear ? 0x38bdf8 : 0xff2d55;
     dragReticleRing.material.color.setHex(col);
     dragFootprintMat.color.setHex(col);
   } else {
     propDrag.validTarget = false;
+    propDrag.adaClear = false;
     propDrag.target = null;
     dragTargetGroup.visible = false;
   }
@@ -5292,7 +5290,7 @@ function cancelPropDrag() {
 
 async function spawnUploadedAssetAt(rec, x, y, z) {
   if (rec.kind === 'image') {
-    return await spawnCustomProp({ label: rec.name, w_m: rec.w_m, h_m: rec.h_m, dataUrl: rec.dataUrl }, x, z, y);
+    return await spawnCustomProp({ name: rec.name, w_ft:rec.w_m/FT, h_ft:rec.h_m/FT, image_data_url:rec.dataUrl }, x, z, y);
   }
   const tpl = uploadedTemplates.get(rec.id);
   if (!tpl) return null;
@@ -5302,6 +5300,7 @@ async function spawnUploadedAssetAt(rec, x, y, z) {
     sku: 'custom_prop_standee',
     uploadedId: rec.id,
     uploadedLabel: rec.name,
+    inlineAsset:{name:rec.name,kind:'glb',base64Glb:encodeAsset(rec.data)},
     baseSize: new THREE.Vector3(rec.d_m, rec.h_m, rec.w_m),
     unlocked: true,
   };
@@ -5356,12 +5355,20 @@ addEventListener('keydown', (ev) => {
 
 // Boot sidebar prop cards + hydrate persisted IndexedDB uploads cleanly
 renderPropsSidebar();
-dbLoadAllAssets().then(async (recs) => {
+await dbLoadAllAssets().then(async (recs) => {
   for (const r of recs) {
     try { await registerUploadedAsset({ ...r, skipPersist: true }); } catch { /* ignore stale record */ }
   }
 });
 
+const savedId=new URLSearchParams(location.hash.slice(1)).get('layout');
+if (savedId) {
+  try {
+    const saved=localStorage.getItem(snapshotKey(savedId));
+    if (!saved) throw Error('Snapshot unavailable in this browser');
+    await applyLayout(JSON.parse(saved),'saved');
+  } catch(e) { warn('Restore failed · '+e.message); }
+}
 window.__VIEWER_PROPS_DND__ = {
   openPropsTab: () => { openDrawer('right'); setRightTab('props'); },
   listSidebarProps: () => ({
@@ -5445,7 +5452,7 @@ renderer.setAnimationLoop(() => {
       z.mesh.material.opacity = 0.3 + 0.18 * Math.sin(t * 6);
       z.mesh.scale.setScalar(1 + 0.05 * Math.sin(t * 6));
     } else {
-      z.mesh.material.color.setHex(0x2ecc71);
+      z.mesh.material.color.setHex(0xe6bf77);
       z.mesh.material.opacity = 0.22;
       z.mesh.scale.setScalar(1);
     }

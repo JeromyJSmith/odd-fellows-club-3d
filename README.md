@@ -2,6 +2,10 @@
 
 Three static, subpath-safe spaces of the historic 1899 Odd Fellows Hall (IOOF Boulder Lodge #9, 1543 Pearl St, Boulder, CO 80302):
 
+## Planning preview · lodge-20261215.1
+
+The Grand Hall occupies F2 with a west F3 gallery. Laser measurements, route trials, rigging, circuits and dated venue clearance remain outstanding. The sample layouts are local planning examples. Import [evening](scenes/planning/evening.json) or [changeover](scenes/planning/changeover.json) using the designer. Previous layouts may show conflicts. See [export fingerprints](exports/export_report.json).
+
 ## Live Apps
 
 - **Interactive Event Room Designer (Grand Hall):** **`https://jeromyjsmith.github.io/odd-fellows-club-3d/`** (`index.html`)

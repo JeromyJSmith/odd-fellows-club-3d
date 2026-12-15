@@ -1,0 +1,130 @@
+{
+  "id": "changeover",
+  "night": "2027-01-22",
+  "layout_revision": 2,
+  "operator": "second operator",
+  "permissions": {
+    "use": "preview"
+  },
+  "routes": [
+    {
+      "from": "shell/patch_foh",
+      "to": "shell/patch_projection",
+      "type": "video",
+      "status": "Field Verification Required",
+      "path_m": null
+    }
+  ],
+  "lighting_mood": 3,
+  "units": "m",
+  "schema_version": 2,
+  "axes": "designer Y-up, rotation about Y in degrees",
+  "model_revision": "lodge-20261215.1",
+  "approved": false,
+  "capacity_verified": false,
+  "verification": "Field Verification Required",
+  "migrated_from": 1,
+  "wave5": {
+    "activeNight": 1,
+    "claims": [],
+    "taskPins": []
+  },
+  "uploads": {},
+  "items": [
+    {
+      "id": "foh",
+      "sku": "foh_console",
+      "x": 4.6,
+      "z": 0,
+      "rot_deg": 0,
+      "name": "foh",
+      "layer": "productionGear",
+      "asset_id": "foh_console",
+      "y": 0,
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "height_offset_m": 0,
+      "room_id": "grand_hall",
+      "support_id": "shell/floor_main"
+    },
+    {
+      "id": "side_pa",
+      "sku": "pa_speaker_stack",
+      "x": -3.5,
+      "z": 3.1,
+      "rot_deg": 20,
+      "name": "side_pa",
+      "layer": "productionGear",
+      "asset_id": "pa_speaker_stack",
+      "y": 0,
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "height_offset_m": 0,
+      "room_id": "grand_hall",
+      "support_id": "shell/floor_main"
+    },
+    {
+      "id": "sky",
+      "sku": "floor_uplight",
+      "x": 16.5,
+      "y": 3.85,
+      "z": -2.912,
+      "rot_deg": 45,
+      "name": "sky",
+      "layer": "productionGear",
+      "asset_id": "floor_uplight",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "height_offset_m": 0,
+      "room_id": "sky_lounge",
+      "support_id": "sky_lounge/floor_oak"
+    },
+    {
+      "id": "record",
+      "sku": "camera_360_rig",
+      "x": 3,
+      "z": -2.9,
+      "rot_deg": 25,
+      "name": "record",
+      "layer": "productionGear",
+      "asset_id": "camera_360_rig",
+      "y": 0,
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "height_offset_m": 0,
+      "room_id": "grand_hall",
+      "support_id": "shell/floor_main"
+    },
+    {
+      "id": "item_floor_uplight_1",
+      "name": "item_floor_uplight_1",
+      "sku": "floor_uplight",
+      "layer": "productionGear",
+      "asset_id": "floor_uplight",
+      "x": 0.9144000000000001,
+      "y": 0,
+      "z": 1.8288000000000002,
+      "rot_deg": 0,
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "height_offset_m": 0,
+      "room_id": "grand_hall",
+      "support_id": "shell/floor_main"
+    }
+  ]
+}

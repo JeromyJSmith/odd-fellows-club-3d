@@ -1,0 +1,55 @@
+{
+  "venue": "Odd Fellows Hall — IOOF Boulder Lodge #9",
+  "address": "1543 Pearl Street, Boulder, CO 80302",
+  "year_built": 1899,
+  "osm_way_id": 242146685,
+  "osm_address_node_id": 12072697396,
+  "centroid": {
+    "lat": 40.0191658,
+    "lon": -105.2750747,
+    "elevation_m": 1624.0
+  },
+  "pearl_st_front_anchor": {
+    "lat": 40.0190857,
+    "lon": -105.2750244
+  },
+  "footprint_polygon_latlon": [
+    [40.0192847, -105.2751956],
+    [40.0190188, -105.2751026],
+    [40.0190360, -105.2750134],
+    [40.0190519, -105.2749214],
+    [40.0193186, -105.2750194],
+    [40.0192847, -105.2751956]
+  ],
+  "dimensions_m": {
+    "pearl_st_south_frontage_m": 15.86,
+    "north_alley_width_m": 15.47,
+    "east_16th_st_length_m": 30.81,
+    "west_party_wall_length_m": 30.61,
+    "stories": 3,
+    "estimated_ground_floor_h_m": 4.2,
+    "estimated_floor2_h_m": 3.8,
+    "estimated_floor3_cornice_h_m": 13.8,
+    "estimated_parapet_pediment_peak_m": 15.6
+  },
+  "bearing_deg_from_north": {
+    "east_16th_st_wall_northward": 344.3,
+    "pearl_st_frontage_eastward": 76.6,
+    "street_grid_tilt_ccw_from_true_east_deg": 13.4
+  },
+  "floor_stack_verified": {
+    "floor_1_ground": "Commercial retail storefront (2nd STREET) facing Pearl St (cream cornice transom, recessed entry, stacked stone pilasters) + 16th St side lodge stair entrance",
+    "floor_2_front": "Billiards / Pool Lounge (4 tall olive-green rectangular windows on Pearl St; window #2 has circular IOOF seal + East 16th St corner windows)",
+    "floor_3_front_south": "Dining / Banquet Room (4 wide semicircular arched windows with rough-cut red sandstone voussoirs facing Pearl St)",
+    "floor_3_rear_north": "Main Lodge Hall (15.87m x 10.09m x 5.57m ceiling; 4 tall arched stained-glass windows facing East along 16th Street; stage + 2 flanking arched windows facing North alley; balcony gallery along West interior wall)"
+  },
+  "exterior_photos": {
+    "real_pearl_st_front_wide": "inputs/exterior_photos/ext_01.jpg",
+    "real_pearl_st_front_close": "inputs/exterior_photos/ext_04.jpg",
+    "ioof_three_links_emblem": "inputs/exterior_photos/ext_03.png",
+    "exclude_ai_hero": [
+      "inputs/exterior_photos/ext_00.png",
+      "inputs/exterior_photos/ext_02.png"
+    ]
+  }
+}

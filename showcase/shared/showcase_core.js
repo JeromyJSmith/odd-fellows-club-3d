@@ -6,6 +6,7 @@
 // nothing here bundles or shells out to ./bin/sculta. fold-line-source untouched.
 // ============================================================================
 
+import { SHELL_POS, SHELL_ROT_Y, registration, identify } from '../../registration.js';
 import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/jsm/loaders/GLTFLoader.js';
 
@@ -219,11 +220,9 @@ function recipeMaterial(kind, stainedName = null) {
 
 const NESTED = [
   // [key, rel path under project root, position, rotY]
-  ['billiards', 'models/billiards/billiards_room.glb', [0, 4.30, 11.355], 0],
-  ['skyLounge', 'models/sky_lounge/sky_lounge.glb', [0, 8.15, 8.185], 0],
-  // Job 806 Wave 8B: widened W=13.18 m Grand Hall re-seated at x=0.888 (exact inverse of
-  // UNIFIED_INVERSE pos [7.0, -4.3, 0.888]); West locker corridor joins every variant.
-  ['shell', 'models/main_lodge_hall/shell.glb', [0.888, 4.30, -7.00], -Math.PI / 2],
+  ['billiards', registration.models.billiards.glb, registration.models.billiards.pos, 0],
+  ['skyLounge', registration.models.sky_lounge.glb, registration.models.sky_lounge.pos, 0],
+  ['shell', registration.models.shell.glb, SHELL_POS, SHELL_ROT_Y],
   ['staircase', 'models/interiors/wrap_staircase.glb', [0, 0, 0], 0],
   ['baths', 'models/interiors/floor2_west_bathrooms.glb', [0, 0, 0], 0],
   ['kitchen', 'models/interiors/floor3_west_kitchen_rooms.glb', [0, 0, 0], 0],
@@ -373,6 +372,7 @@ export async function loadImaginariumBuilding(scene, opts = {}) {
   const results = await Promise.all(jobs);
 
   const exterior = results[0].scene;
+  identify(exterior, registration.models.exterior.glb);
   exterior.name = 'exterior';
   root.add(exterior);
 
@@ -381,6 +381,7 @@ export async function loadImaginariumBuilding(scene, opts = {}) {
     const gltf = results[i + 1];
     if (!gltf) return;                              // pending t2g asset — skip cleanly
     const g = gltf.scene;
+    identify(g, NESTED[i][1]);
     g.name = key;
     g.position.fromArray(pos);
     g.rotation.y = rotY;

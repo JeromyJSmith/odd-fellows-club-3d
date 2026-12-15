@@ -1,0 +1,83 @@
+{
+  "files": {
+    "odd_fellows_1543_pearl_ar.usdz": {
+      "bytes": 9813355,
+      "sha256": "b3beac22da5531817326421032798cce09dcb0dc137ba0f79728a1986f66ef95"
+    },
+    "odd_fellows_1543_pearl_dollhouse.usdz": {
+      "bytes": 8958451,
+      "sha256": "e62c862e4a9ec172a595945e80039bc995f1dc94615d27fd81be529a36a1b118"
+    },
+    "odd_fellows_1543_pearl_unified.glb": {
+      "bytes": 17403624,
+      "sha256": "72ec1fc2bbe24a5edc9d2fed13a3678fb6e5829f34e4ce0961572a09a212a9e7"
+    },
+    "odd_fellows_1543_pearl_unified.gltf": {
+      "bytes": 962368,
+      "sha256": "8fbfd2e3c3b2bc4db5fc74d42484e0fd995fd8063d192711a8e425c0ca522880"
+    },
+    "odd_fellows_1543_pearl_unified.bin": {
+      "bytes": 16441268,
+      "sha256": "6ce6fe5263dbaf6923deb93fc95802e11540f8f6c627069c940af544945882ba"
+    }
+  },
+  "usdz": {
+    "ar": {
+      "entries": 22,
+      "stored_aligned64": 22,
+      "bad": [],
+      "resolved_textures": 21,
+      "metersPerUnit": 1.0,
+      "upAxis": "Y",
+      "mesh_prims": 1071,
+      "material_prims": 133,
+      "embedded_textures": 21,
+      "st_prims_checked": 1071,
+      "st_bad": [],
+      "st_bad_count": 0
+    },
+    "dollhouse": {
+      "entries": 20,
+      "stored_aligned64": 20,
+      "bad": [],
+      "resolved_textures": 19,
+      "metersPerUnit": 1.0,
+      "upAxis": "Y",
+      "mesh_prims": 944,
+      "material_prims": 121,
+      "embedded_textures": 19,
+      "st_prims_checked": 944,
+      "st_bad": [],
+      "st_bad_count": 0
+    }
+  },
+  "glb": {
+    "geometries": 1071,
+    "y_min": -0.0,
+    "doors_open": true,
+    "bounds": [
+      [
+        -8.17,
+        -0.0,
+        -22.45
+      ],
+      [
+        8.41,
+        15.95,
+        15.77
+      ]
+    ]
+  },
+  "revision": "lodge-20261215.1",
+  "inputs": {
+    "exterior": "595394d2f01693fb2d08f2e2d4591b4b3e351162abcbb7d7e2fdc90edbbe086d",
+    "shell": "9bff7475cc731fcb5be1625ef255f2c776e1bfa733251ea0b7bde24d12f19ed1",
+    "billiards": "59cd9042a0605e5d5652ff3f93033a6b379f48a0bb9da52375030d06159e5c32",
+    "sky_lounge": "b6907b35c43111f9536d5a59a3844aaa457918a09194689f5788e1c7a9694149",
+    "floor1_entry_lobby": "825f7c349c24c25d489f98c3bdc954b3e903a9713e3c7758c5c895989a39d113",
+    "floor2_west_bathrooms": "274c0d501019194324c00f3e3ccae92b7296f6ac3ab1fb0da533fa8e1a4d4c36",
+    "west_locker_corridor": "9e7c38d6a136c8cf3d64141f18e052be8df7d8c10a1c4925f7e2f615f128df84",
+    "wrap_staircase": "13c5fa2897070c977467b7dbd269115b3ac55a5d93b803da338125a5dd0001a8",
+    "floor3_west_kitchen_rooms": "dbf2c6b91d09d83cf4cf3cbef9e8aca45d0ab671b52a43680ac7e56170a18226"
+  }
+}
