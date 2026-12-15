@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<link rel="icon" href="data:,">
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>IMAGINARIUM · 1543 Pearl St — Odd Fellows Club 2D→3D Showcase</title>
@@ -116,6 +117,7 @@
   }
 }
 </script>
+<link rel="stylesheet" href="../index-link.css">
 </head>
 <body>
 
@@ -126,11 +128,11 @@
     <h1>IMAGINARIUM<br /><em>2D → 3D</em> Scrollytelling</h1>
     <p class="lede">
       The Odd Fellows Club of Boulder, rebuilt from venue photographs into crisp
-      parametric geometry — six reconstruction styles, one shared engine, every
-      dimension traced from the real building.
+      parametric geometry — six reconstruction styles, one shared engine, dimensions
+      pending field verification.
     </p>
     <div class="cta-row">
-      <a class="btn btn-primary" href="../viewer/index.html">Open the Interactive Designer</a>
+      <a class="btn btn-primary" href="../designer.html">Open the Interactive Designer</a>
       <a class="btn btn-ghost" href="#styles">Explore the Six Styles</a>
     </div>
   </div>
@@ -204,7 +206,7 @@
 <section id="blueprints">
   <div class="section-head">
     <p class="kicker sans">Source Documents</p>
-    <h2>Drawn, not guessed</h2>
+    <h2>Model drawings</h2>
     <p>Every blueprint below was exported directly from the parametric
        <code>.sculta</code> models with the sculta drawing engine — true
        1200×900 dimensioned architectural sheets.</p>
@@ -220,7 +222,7 @@
 <footer class="sans">
   <p>Odd Fellows Club · IOOF Boulder Lodge #9 · 1543 Pearl St, Boulder CO 80302</p>
   <p style="margin-top:8px">
-    <a href="../viewer/index.html">Interactive Designer</a> ·
+    <a href="../designer.html">Interactive Designer</a> ·
     <a href="./shared/showcase_core.js">showcase_core.js</a> ·
     Built with sculta + open-scenes + Three.js/WebGPU
   </p>
@@ -233,7 +235,7 @@
   import { mountStyleSwitcher, initLenisGsap, designerUrl } from './shared/showcase_core.js';
   mountStyleSwitcher('hub');
   initLenisGsap();
-  document.querySelectorAll('a[href="../viewer/index.html"]').forEach((a) => { a.href = designerUrl(); });
+  document.querySelectorAll('a[href="../designer.html"]').forEach((a) => { a.href = designerUrl(); });
 
   // Lightweight reveal-on-scroll (works with or without GSAP).
   const io = new IntersectionObserver((entries) => {

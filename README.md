@@ -8,7 +8,8 @@ The Grand Hall occupies F2 with a west F3 gallery. Laser measurements, route tri
 
 ## Live Apps
 
-- **Interactive Event Room Designer (Grand Hall):** **`https://jeromyjsmith.github.io/odd-fellows-club-3d/`** (`index.html`)
+- **Venue index:** **`https://jeromyjsmith.github.io/odd-fellows-club-3d/`** (`index.html`)
+- **Interactive Event Room Designer:** [designer.html](designer.html)
 - **Georeferenced 1543 Pearl St 3D Map View (Exterior):** **`https://jeromyjsmith.github.io/odd-fellows-club-3d/map.html`**
 - **2nd-Floor Billiards / Pool Lounge:** **`https://jeromyjsmith.github.io/odd-fellows-club-3d/billiards.html`**
 - **IMAGINARIUM Multi-Style Showcase Hub:** **`https://jeromyjsmith.github.io/odd-fellows-club-3d/showcase/`**

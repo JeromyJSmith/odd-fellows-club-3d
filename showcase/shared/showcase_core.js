@@ -60,10 +60,10 @@ export function blueprintUrl(name) {
   return new URL('../blueprints/' + String(name).replace(/^\.\//, ''), import.meta.url).href;
 }
 
-/** Interactive Designer (scenes/viewer/index.html locally, ../index.html on hosted dist-pages). */
+/** Interactive Designer (scenes/viewer/index.html locally, ../designer.html on hosted dist-pages). */
 export function designerUrl() {
   return IS_HOSTED
-    ? new URL('../../index.html', import.meta.url).href
+    ? new URL('../../designer.html', import.meta.url).href
     : new URL('../../viewer/index.html', import.meta.url).href;
 }
 
@@ -692,7 +692,7 @@ export function mountStyleSwitcher(activeKey = 'hub') {
   pill.setAttribute('aria-label', 'Showcase style switcher');
   pill.style.cssText = [
     'position:fixed', activeKey === 'hub' ? 'top:14px' : 'bottom:12px', 'left:50%', 'transform:translateX(-50%)', 'z-index:9999',
-    'display:flex', 'gap:2px', 'align-items:center',
+    'display:flex', 'gap:2px', 'align-items:center', 'max-width:calc(100vw - 24px)', 'overflow:auto', 'scrollbar-width:none',
     'padding:4px', 'border-radius:999px',
     'background:rgba(12,14,20,.72)', 'backdrop-filter:blur(14px) saturate(1.4)',
     '-webkit-backdrop-filter:blur(14px) saturate(1.4)',
@@ -718,6 +718,10 @@ export function mountStyleSwitcher(activeKey = 'hub') {
     pill.appendChild(link(prefix + '/' + target, label, key === activeKey));
   }
   pill.appendChild(link(designerUrl(), '← Designer', false));
+  const home = link(resolveBase().root + 'index.html', 'Index', false);
+  home.className = 'venue-index';
+  home.setAttribute('aria-label', 'Return to index');
+  pill.prepend(home);
   document.body.appendChild(pill);
 }
 

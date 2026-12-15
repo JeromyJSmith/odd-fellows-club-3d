@@ -1655,7 +1655,8 @@ async function applyLayout(input, label) {
 
 async function loadLayoutById(id) {
   try {
-    const r = await fetch(`./scenes/layouts/${id}.json`);
+    const planning = ['evening','changeover'].includes(id);
+    const r = await fetch(planning ? `./scenes/planning/${id}.json` : `./scenes/layouts/${id}.json`);
     if (!r.ok) { warn(`layout ${id} not found`); window.__VIEWER_FURNITURE_DONE__ = true; return null; }
     return await applyLayout(await r.json(), id);
   } catch (e) {
@@ -2135,12 +2136,15 @@ function buildLayoutDoc() {
     wave5:{...layoutHeader.wave5, activeNight:wave5State.activeNight,claims:wave5State.claims,taskPins:wave5State.taskPins},
     uploads,items};
 }
+let initialLayout;
 const snapshotKey = id=>'lodge-planner-v2/'+location.pathname+'/'+id;
 function saveLayout() {
   try {
     const id=crypto.randomUUID();
-    localStorage.setItem(snapshotKey(id),JSON.stringify(buildLayoutDoc()));
+    const saved=JSON.stringify(buildLayoutDoc());
+    localStorage.setItem(snapshotKey(id),saved);
     history.replaceState(null,'','#layout='+id);
+    initialLayout=saved;
     $('#save-status').textContent='Saved locally · reload this URL to restore';
   } catch(e) { warn('Local save failed. Export JSON instead. '+e.message); }
 }
@@ -2307,13 +2311,6 @@ await loadLayoutById(presetParam);
   const sel = $('#layout-select');
   if ([...sel.options].some((o) => o.value === presetParam)) sel.value = presetParam;
 }
-const selParam = q.get('select');
-if (selParam) {
-  const want = SELECT_ALIAS[selParam] || selParam;
-  const found = furnitureRoot.children.find((c) => c.name === selParam || c.userData.id === selParam || c.userData.sku === want);
-  if (found) select(found); else warn(`select: no item named ${selParam}`);
-}
-
 // debug hook for headless QA probes
 window.__VIEWER_SCENE__ = scene;
 // Wave 12 diagnostics: last uncaught error + live frame counter (headless QA probes).
@@ -4616,7 +4613,7 @@ document.querySelectorAll('[data-pop]').forEach((b) => b.addEventListener('click
   const side = b.dataset.pop;
   poppedSides.add(side);
   drawerEl(side)?.classList.add('popped');         // lives in the pop-out window now
-  window.open('./index.html?popout=' + side, 'imaginarium_' + side, 'width=340,height=720');
+  window.open(location.pathname + '?popout=' + side, 'imaginarium_' + side, 'width=340,height=720');
 }));
 $('#hamburger')?.addEventListener('click', () => {
   const on = document.body.classList.toggle('mnav');
@@ -5364,11 +5361,54 @@ await dbLoadAllAssets().then(async (recs) => {
 const savedId=new URLSearchParams(location.hash.slice(1)).get('layout');
 if (savedId) {
   try {
-    const saved=localStorage.getItem(snapshotKey(savedId));
+    // Old Pages bookmarks saved under both / and /index.html.
+    const folder = new URL('./', location.href).pathname;
+    const saved = localStorage.getItem(snapshotKey(savedId))
+      ?? localStorage.getItem('lodge-planner-v2/'+folder+'/'+savedId)
+      ?? localStorage.getItem('lodge-planner-v2/'+folder+'index.html/'+savedId);
     if (!saved) throw Error('Snapshot unavailable in this browser');
     await applyLayout(JSON.parse(saved),'saved');
   } catch(e) { warn('Restore failed · '+e.message); }
 }
+// Keep changes made before returning through Index in this tab only.
+const draftPrefix = 'lodge-index/' + new URL('./', location.href).pathname;
+const draft = new URLSearchParams(location.hash.slice(1)).get('draft');
+if (draft) {
+  try {
+    const state = JSON.parse(sessionStorage.getItem(draftPrefix+draft));
+    if (!state) throw Error('Draft is available only in the original tab');
+    await applyLayout(state.layout, 'draft');
+    applyMode(state.mode);
+    window.__VIEWER_NAV__.setCameraPose(state.eye,state.target,state.fov);
+  } catch(e) { warn('Restore failed · '+e.message); }
+}
+// Resolve deep-linked props only after restoring the layout and initializing the inspector.
+const selParam = q.get('select');
+if (selParam) {
+  const want = SELECT_ALIAS[selParam] || selParam;
+  const found = furnitureRoot.children.find((c) => c.name === selParam || c.userData.id === selParam || c.userData.sku === want);
+  if (found) select(found); else warn(`select: no item named ${selParam}`);
+}
+
+initialLayout = JSON.stringify(buildLayoutDoc());
+$('.venue-index').addEventListener('click', event => {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  try {
+    const layout = buildLayoutDoc();
+    if (JSON.stringify(layout) === initialLayout) return;
+    const id = crypto.randomUUID();
+    sessionStorage.setItem(draftPrefix+id,JSON.stringify({
+      layout, time:Date.now(), mode:currentMode, eye:camera.position.toArray(),
+      target:controls.target.toArray(), fov:camera.fov
+    }));
+  } catch {
+    event.preventDefault();
+    warn('Your edits are still here. Export JSON before closing this tab.');
+    window.open(event.currentTarget.href, '_blank', 'noopener');
+  }
+});
+if (q.get('tour')==='1' && !savedId && !draft && !railPlaying) railTogglePlay();
+
 window.__VIEWER_PROPS_DND__ = {
   openPropsTab: () => { openDrawer('right'); setRightTab('props'); },
   listSidebarProps: () => ({

@@ -1,0 +1,35 @@
+/* Reserve a fixed return target inside each existing toolbar. */
+nav a.venue-index, #toppill .venue-index {
+  display:inline-flex; flex:none; align-items:center; gap:7px;
+  position:sticky; left:0; z-index:1; box-sizing:border-box;
+  color:#172c29!important; background:#edcf96!important; border-radius:24px;
+  padding:8px 12px!important; text-decoration:none; text-transform:none;
+  font:600 12px/1 system-ui,sans-serif!important; letter-spacing:0!important;
+}
+.venue-index::before {
+  content:""; width:11px; height:11px;
+  background:linear-gradient(currentColor 0 0) 0 0 / 4.5px 4.5px,
+             linear-gradient(currentColor 0 0) 100% 0 / 4.5px 4.5px,
+             linear-gradient(currentColor 0 0) 0 100% / 4.5px 4.5px,
+             linear-gradient(currentColor 0 0) 100% 100% / 4.5px 4.5px;
+  background-repeat:no-repeat;
+}
+.venue-index:hover { filter:brightness(1.12) }
+.venue-index:focus-visible {outline:2px solid white;outline-offset:1px}
+#modeswitch, #toppill {overflow-x:auto;scrollbar-width:none}
+#modeswitch {max-width:calc(100vw - 24px)}
+@media(max-width:960px){
+  #toppill .brand {display:none}
+  #toppill .venue-index {left:-4px}
+  #modeswitch {width:max-content}
+  #modeswitch a.on {font-size:10px;padding:5px}
+}
+@media(max-width:767px){
+  body.mnav #toppill {max-width:84px;overflow:hidden;padding:4px}
+  body.mnav #toppill > :not(.venue-index) {display:none}
+  body.mnav #mobile-tabs {left:140px;overflow-x:auto;scrollbar-width:none}
+  body.mnav #mobile-tabs button {padding:6px 4px}
+}
+body.popout #toppill {display:flex!important;top:2px;left:5px;transform:none;padding:2px}
+body.popout #toppill > :not(.venue-index) {display:none}
+body.popout #popout-host {top:40px}
