@@ -27,9 +27,11 @@ export function streetWindows(exterior){
     if(o.material.transparent)o.material.depthWrite=true;
     if(!/^(sg|ea_arch|fe_win|f1e_win|oculus|f2_win|f3_arch)_glass_/.test(o.name))return;
     const mat=o.material, stained=o.name.startsWith('sg_');
-    const {x,z}=new T.Box3().setFromObject(o).getCenter(new T.Vector3());
-    const start=z>15 ? .264+(x+6)*.00055 :
-      stained ? .362+(-z-2)*.001 : .354+(14-z)*.00032;
+    const {y,z}=new T.Box3().setFromObject(o).getCenter(new T.Vector3());
+    // Pearl upper arches before the lower sash. On 16th the sweep
+    // follows the turn, then the four stained panels light in sequence.
+    const start=z>15 ? .230+.00135*(16.5-y) :
+      stained ? .332+(-z-2)*.00155 : .320+.00055*(11-y)+.00019*(14-z);
     const original=mat.emissiveIntensity;
     if(!stained)mat.emissive.set(0xffb562);
     const light=o.userData.streetLamp={value:0};
@@ -38,7 +40,7 @@ export function streetWindows(exterior){
   return t=>{
     const intensities=[];
     for(const {mat,stained,start,original,light} of lamps){
-      const on=T.MathUtils.smoothstep(t,start,start+.004);
+      const on=T.MathUtils.smoothstep(t,start,start+.005);
       const fade=T.MathUtils.smoothstep(t,.416,.465);
       light.value=on;
       mat.emissiveIntensity=stained ? T.MathUtils.lerp(1.6*on,original,fade) : 1.02*on;

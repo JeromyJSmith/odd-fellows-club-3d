@@ -56,7 +56,7 @@ export function planRenderer(renderer,scene,building,camera,cues,street){
         vec2 s=gl_FragCoord.xy;
         vec3 paper=vec3(.959,.944,.904)+.043*grain(s);
         vec3 ink=vec3(.102,.122,.111);
-        vec3 sky=mix(paper,mix(vec3(.946,.928,.879),vec3(.75,.836,.905),st.y),smoothstep(.25,.276,time));
+        vec3 sky=mix(paper,mix(vec3(.946,.928,.879),vec3(.75,.836,.905),st.y),smoothstep(.229,.254,time));
         vec3 c=texture2D(imageMap,st).rgb;
         vec3 w=point(st);
         if(texture2D(depthMap,st).r>=.999999){
@@ -66,7 +66,7 @@ export function planRenderer(renderer,scene,building,camera,cues,street){
         if (abs(w.y+.45)<.025) {
           // Keep the cast shadow on the paper. Do not project the masonry
           // reveal stripe across the horizon or leave a hard plane perimeter.
-          float shade=1.-smoothstep(.25,.276,time)*(1.-smoothstep(.69,.85,c.r));
+          float shade=1.-smoothstep(.229,.254,time)*(1.-smoothstep(.69,.85,c.r));
           gl_FragColor=vec4(sky*(.85+.15*shade),1.);
           return;
         }
@@ -88,8 +88,8 @@ export function planRenderer(renderer,scene,building,camera,cues,street){
           // Jointed concrete at the actual curb step. Follow the corner
           // away from Pearl along the length of the east sidewalk.
           bool east=w.x>7.93 && w.z<15.4;
-          float when=east ? .328+.009*clamp((15.4-w.z)/41.4,0.,1.):
-                           .249+.007*clamp((w.x+12.6)/23.1,0.,1.);
+          float when=east ? .314+.008*clamp((15.4-w.z)/41.4,0.,1.):
+                             .251+.002*clamp((w.z-15.4)/3.,0.,1.);
           fill=smoothstep(when,when+.003,time);
           plate=mix(paper,mix(paper,ink,.36*edge),smoothstep(.22,.245,time));
           if(w.y>-.03){
@@ -101,9 +101,13 @@ export function planRenderer(renderer,scene,building,camera,cues,street){
           // Colour the skin only. The rooms behind doors and glazing
           // belong to their own later shots, even at the same depth.
           bool south=w.z>14.8 || (abs(w.x)<2. && w.z>13.05 && w.y<3.5);
-          float when=south ? .254+.017*clamp((w.y+.35*w.x+3.)/21.,0.,1.):
-                           .339+.012*clamp((15.4-w.z+.25*w.y)/42.,0.,1.);
-          fill=windowPane?cue.a:smoothstep(when,when+.004,time);
+          // Crown to curb. The east sweep begins only when the turn has
+          // exposed the side wall. Keep the far end behind the near bays.
+          float down=clamp((16.5-w.y)/16.5,0.,1.);
+          float along=clamp((15.4-w.z)/38.,0.,1.);
+          float when=south ? .229+.022*down : .291+.023*down+.008*along;
+          float wash=smoothstep(when,when+.004,time);
+          fill=windowPane ? wash*cue.a : wash;
         }else{
           // Follow the visitor's direction at each turn. The first band
           // leaves the threshold as the doors open. No room-wide depth wipe.
@@ -114,20 +118,22 @@ export function planRenderer(renderer,scene,building,camera,cues,street){
             // The hall's entrance wall faces the cross hall at this plane.
             when=.546+.006*abs(w.x);
           }else if(cue.b>.62 || w.z<.94){
-            // Let the floor spread from the threshold before climbing
-            // the chairs, glazing and curtain at the far end.
+            // A short descending wash within each successive bay.
+            // The hall stays in ink until we cross its own threshold.
             float run=max(0.,.94-w.z);
-            when=.615+.0031*run+.0026*max(0.,run-5.)+
-                 .0005*abs(w.x-3.4)+.001*max(0.,w.y-4.3);
-            if(w.z< -12.)when+=.002*max(0.,w.y-4.3);
-            if(w.x< -4.6 && w.z> -11.8)when=.725+.0039*(w.z+15.)+.001*(w.y-4.);
+            when=.618+.0025*run+.003*max(0.,run-5.)+
+                 .0005*abs(w.x-3.4)-.0006*clamp(w.y-4.3,0.,7.);
+            when=max(.621,when);
+            if(w.z< -12.)when+=.007-.001*clamp(w.y-4.3,0.,6.);
+            if(w.x< -4.6 && w.z> -11.8)when=.732+.0039*(w.z+15.)-.0008*(w.y-4.);
             if(w.x< -5.68 && w.y>=8.)when=.912+.003*(1.-w.z)+.001*(w.y-8.);
           }else if(w.z<3.85 && w.y>=3.9){
             when=.527+.007*(3.85-w.z)+.006*max(0.,abs(w.x)-1.);
           }else{
-            when=.490+.00425*(13.22-w.z)+.0006*abs(w.x);
+            when=.489+.00425*(13.22-w.z)+.0006*abs(w.x);
           }
-          fill=smoothstep(when,when+.006,time);
+          if(w.z>=.94)when-=.0007*clamp(w.y-1.,0.,4.);
+          fill=smoothstep(when,when+.005,time);
         }
         if(cue.g>.5 && !pavement)fill=cue.r;
         // Cut faces carry a negative red marker, never a cyan pigment.
@@ -162,8 +168,8 @@ export function planRenderer(renderer,scene,building,camera,cues,street){
     cut.constant=height;
     renderer.localClippingEnabled=state.hasLayers;
     renderer.clippingPlanes=state.hasLayers?[]:[cut];
-    uniforms.hasMask.value=state.hasColors || progress>=.245;
-    marker.value=progress<.25?1:0;
+    uniforms.hasMask.value=state.hasColors || progress>=.22;
+    marker.value=progress<.229?1:0;
     const {width,height:h}=renderer.domElement;
     target.setSize(width,h);
     uniforms.pixel.value.set(1/width,1/h);

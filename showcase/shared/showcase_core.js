@@ -115,8 +115,10 @@ function makeGlassMaterial(isGround = false) {
 
 // Name-pattern -> material recipe for the photo-forensic pass.
 const MAT_RULES = [
-  { re: /pediment.*plaque|iof_plaque/i, kind: 'plaque' },
-  { re: /crest/i, kind: 'crest' },
+  // The photographed lettering belongs only to the recessed tablet.
+  { re: /^iof_plaque$/i, kind: 'plaque' },
+  { re: /^(iof_plaque_frame|pediment_finial_|pediment_dentil_)/i, kind: 'terracotta' },
+  { re: /^pediment_baroque_crest$/i, kind: 'crest' },
   { re: /cornice|frieze|dentil/i, kind: 'cornice' },
   { re: /blade_sign_panel/i, kind: 'bladeSign' },
   { re: /se_corner_fascia_return|ne_bay_fascia/i, kind: 'creamFascia' },
@@ -144,6 +146,10 @@ function recipeMaterial(kind, stainedName = null) {
       return new THREE.MeshStandardMaterial({
         map: loadTex(TEX.brick.map), bumpMap: loadTex(TEX.brick.bump, { srgb: false }),
         bumpScale: 0.035, roughness: 0.86, metalness: 0.02,
+      });
+    case 'terracotta':
+      return new THREE.MeshStandardMaterial({
+        map: loadTex('ext_sandstone_albedo.png'), color: 0xb88279, roughness: 0.85,
       });
     case 'sandstone':
       // Wave 12 Addendum 9 · LIGHT CHISELED COLORADO SANDSTONE PBR fix: bright warm buff-peach /
@@ -292,7 +298,30 @@ export function planarUVBox(mesh, axisU, axisV) {
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
 }
 
-/** Auto planar UVs on the two weakest bbox axes (signage plaques, crests, fascias). */
+// In ext_04 the carved scrolls span ~208 px above the 192 px tablet,
+// not the entire coping. Register the existing relief against the tablet
+// while keeping both ends of the coping and its seating height fixed.
+// These are photo proportions for the showcase, not surveyed heights.
+function fitPearlCrest(mesh) {
+  planarUVBox(mesh, 0, 1);
+  const g=mesh.geometry, {position,uv}=g.attributes;
+  const span=2.68*208/192, rise=.88*110/60;
+  const sill=14.925, apex=14.88+rise;
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i), y=position.getY(i);
+    const u=THREE.MathUtils.clamp(.5+x/4.8,0,1);
+    const h=y<=sill ? y : sill+(y-sill)*(apex-sill)/(15.65-sill);
+    if(Math.abs(x)<2.7)position.setX(i,(u-.5)*span);
+    position.setY(i,h);
+    uv.setXY(i,u,THREE.MathUtils.clamp((h-14.88)/rise,0,1));
+  }
+  g.computeVertexNormals();
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  mesh.userData.proportionSource='Photo estimate · ext_04 · tablet and scrolls';
+}
+
+/** Auto planar UVs on the two weakest bbox axes. */
 export function autoPlanarUV(mesh) {
   const g = mesh.geometry;
   if (!g?.boundingBox) g?.computeBoundingBox();
@@ -456,7 +485,7 @@ export async function loadImaginariumBuilding(scene, opts = {}) {
       for (const rule of MAT_RULES) {
         if (rule.re.test(nm) || rule.re.test(srcName)) {
           if (rule.kind === 'brick') boxProjectUV(n, 2.4, 2.4);
-          else if (rule.kind === 'sandstone') boxProjectUV(n, 1.2, 1.2);
+          else if (rule.kind === 'sandstone' || rule.kind === 'terracotta') boxProjectUV(n, 1.2, 1.2);
           else if (rule.kind === 'cornice') {
             // Wave 9 P0-8: vertical-dominant cornice UV matching viewer.js (ZERO top-down black/chrome smear!)
             let g = n.geometry;
@@ -478,7 +507,11 @@ export async function loadImaginariumBuilding(scene, opts = {}) {
             g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
           } else if (rule.kind === 'fascia') {
             boxProjectUV(n, 2.4, 1.25);
-          } else if (rule.kind === 'plaque' || rule.kind === 'crest' || rule.kind === 'bladeSign') {
+          } else if (rule.kind === 'plaque') {
+            planarUVBox(n, 0, 1);
+          } else if (rule.kind === 'crest') {
+            fitPearlCrest(n);
+          } else if (rule.kind === 'bladeSign') {
             autoPlanarUV(n);
           } else if (rule.kind === 'checker') worldXZUV(n, 1.76);
           else if (rule.kind === 'galleryWood') boxProjectUV(n, 2.2, 2.2);

@@ -76,7 +76,7 @@ const eye=new T.Vector3(),look=new T.Vector3();
 const chapters=[
   [0,'Plan','Middle floor','A–102   /   MODEL DIMENSIONS'],
   [.164,'Rise','Walls in section','02   /   VERTICAL CUT'],
-  [.245,'Pearl St','Pearl Street','03   /   SOUTH ELEVATION'],
+  [.229,'Pearl St','Pearl Street','03   /   SOUTH ELEVATION'],
   [.512,'Stair','The public stair','04   /   GROUND TO MIDDLE'],
   [.65,'Hall','Grand Hall','05   /   MIDDLE FLOOR'],
   [.71,'Dais','North dais','06   /   STAGE END'],
@@ -94,10 +94,10 @@ function draw(t){
   const wide=camera.aspect>1.08;
   const height=lerp(5.5,16.6,ramp(.052,.239,p));
   const flat=ramp(.014,.245,p);
-  // Lock the view during each reveal. Orbit around the building, then
-  // settle square to Pearl Street before moving a single metre closer.
-  const side=ramp(.282,.324,p)-ramp(.390,.426,p);
-  const approach=ramp(.436,.470,p);
+  // Start the wash as the crown clears the section. The return orbit
+  // waits for the last lit window. Keep the slow approach independent.
+  const side=ramp(.261,.321,p)-ramp(.367,.421,p);
+  const approach=ramp(.429,.470,p);
   street.visible=ground.visible=p>=.22;
   const windows=lightWindows(p);
   const initial=wide?Math.max(27.6,47/camera.aspect):Math.max(53,24/camera.aspect);
@@ -146,19 +146,19 @@ function draw(t){
   render(p,height,state);
   editor.update(t);
   annotate($('keys'),camera,1-ramp(.024,.074,p),wide,path);
-  const current=[0,.063,.245,.498,.606,.683,.839,.956].findLastIndex(v=>v<=p);
+  const current=[0,.063,.229,.498,.606,.683,.839,.956].findLastIndex(v=>v<=p);
   for(const [i,button] of [...$('chapters').children].entries()){
     if(i===current) button.setAttribute('aria-current','step'); else button.removeAttribute('aria-current');
   }
   document.querySelector('h1').textContent=chapters[current][2];
   $('sheet').textContent=chapters[current][3];
   if(current===2){
-    if(p>=.301&&p<.408){
+    if(p>=.291&&p<.394){
       document.querySelector('h1').textContent='16th Street';
-      $('sheet').textContent=p<.354?'03   /   EAST ELEVATION':'03   /   STAINED GLASS';
-    }else if(p>=.408)$('sheet').textContent='03   /   CENTRAL ENTRY';
+      $('sheet').textContent=p<.324?'03   /   EAST ELEVATION':'03   /   STAINED GLASS';
+    }else if(p>=.394)$('sheet').textContent='03   /   CENTRAL ENTRY';
   }
-  $('readout').textContent=p<.24 ? 'Cut +'+(height-4.3).toFixed(2)+' m above F2   ·   Model estimate' :
+  $('readout').textContent=p<.229 ? 'Cut +'+(height-4.3).toFixed(2)+' m above F2   ·   Model estimate' :
     '1543 Pearl Street    /    Boulder, CO';
   $('percent').textContent=Math.round(t*100)+'%';
   $('progress').value=Math.round(t*10000);
@@ -209,7 +209,10 @@ addEventListener('keydown',e=>{
 // Seconds per unit of the original editable timeline. Reserve time for
 // looking at the two elevations independently of the length of the rail.
 function pace(p){
-  return p<.24?67:p<.47?230:p<.55?154:p<.73?140:105;
+  if(p<.229)return 67;
+  if(p<.421)return 148;
+  if(p<.47)return 194;
+  return p<.55?154:p<.73?140:105;
 }
 function animate(now){
   const dt=Math.min(.1,(now-previous)/1000);
