@@ -1,4 +1,4 @@
-import {streetContext,streetWindows} from './street.js';
+import {streetContext,streetView,streetWindows} from './street.js';
 import {buildCues} from './cues.js';
 import {timingPanel} from './timing-panel.js';
 import * as T from 'three';
@@ -96,7 +96,7 @@ function draw(t){
   const flat=ramp(.014,.245,p);
   // Start the wash as the crown clears the section. The return orbit
   // waits for the last lit window. Keep the slow approach independent.
-  const side=ramp(.261,.321,p)-ramp(.367,.421,p);
+  const {side,orbit,pan,lift}=streetView(p,camera.aspect);
   const approach=ramp(.429,.470,p);
   street.visible=ground.visible=p>=.22;
   const windows=lightWindows(p);
@@ -107,9 +107,11 @@ function draw(t){
   const frame=lerp(initial,elevation,flat)+5*Math.sin(Math.PI*flat);
   const lens=lerp(2.4,35,flat);
   const distance=frame/(2*Math.tan(T.MathUtils.degToRad(lens*.5)));
-  const azimuth=lerp(wide?Math.PI*.5:0,lerp(0,1.48,side),ramp(.063,.245,p));
+  const azimuth=lerp(wide?Math.PI*.5:0,orbit,ramp(.063,.229,p));
   const zenith=lerp(1.47,1.31,side)*flat+.00001;
   look.set(0,lerp(4.3,6.9-1.42*corner-.46*side,flat),lerp(-2.3,lerp(4,-1.6,side),flat));
+  look.x+=pan;
+  look.y+=lift;
   eye.setFromSphericalCoords(distance,zenith,azimuth).add(look);
 
   // Ease projected scale (distance to the facade times the lens tangent).
@@ -153,7 +155,7 @@ function draw(t){
   document.querySelector('h1').textContent=chapters[current][2];
   $('sheet').textContent=chapters[current][3];
   if(current===2){
-    if(p>=.291&&p<.394){
+    if(p>=.282&&p<.394){
       document.querySelector('h1').textContent='16th Street';
       $('sheet').textContent=p<.324?'03   /   EAST ELEVATION':'03   /   STAINED GLASS';
     }else if(p>=.394)$('sheet').textContent='03   /   CENTRAL ENTRY';

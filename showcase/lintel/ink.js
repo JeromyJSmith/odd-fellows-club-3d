@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {pearlWash} from './street.js';
 
 // One lit pass. The real clip exposes the back of closed walls, marked in the
 // half-float colour buffer so the ink pass can fill them like a section drawing.
@@ -31,6 +32,7 @@ export function planRenderer(renderer,scene,building,camera,cues,street){
   const mask=new T.WebGLRenderTarget(1,1,{minFilter:T.NearestFilter,magFilter:T.NearestFilter});
   const screen=new T.Scene(), quad=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const uniforms={
+    pearlMap:{value:pearlWash()},
     cueMask:{value:mask.texture},hasMask:{value:false},
     imageMap:{value:target.texture},depthMap:{value:target.depthTexture},
     inv:{value:new T.Matrix4()},pixel:{value:new T.Vector2()},time:{value:0}
@@ -42,7 +44,7 @@ export function planRenderer(renderer,scene,building,camera,cues,street){
     `,
     fragmentShader:`
       varying vec2 st;
-      uniform sampler2D imageMap,depthMap,cueMask;
+      uniform sampler2D imageMap,depthMap,cueMask,pearlMap;
       uniform bool hasMask;
       uniform mat4 inv;
       uniform vec2 pixel;
@@ -89,7 +91,7 @@ export function planRenderer(renderer,scene,building,camera,cues,street){
           // away from Pearl along the length of the east sidewalk.
           bool east=w.x>7.93 && w.z<15.4;
           float when=east ? .314+.008*clamp((15.4-w.z)/41.4,0.,1.):
-                             .251+.002*clamp((w.z-15.4)/3.,0.,1.);
+                             .404+.012*clamp((8.-w.x)/12.,0.,1.)+.002*clamp((w.z-15.4)/3.,0.,1.);
           fill=smoothstep(when,when+.003,time);
           plate=mix(paper,mix(paper,ink,.36*edge),smoothstep(.22,.245,time));
           if(w.y>-.03){
@@ -105,7 +107,19 @@ export function planRenderer(renderer,scene,building,camera,cues,street){
           // exposed the side wall. Keep the far end behind the near bays.
           float down=clamp((16.5-w.y)/16.5,0.,1.);
           float along=clamp((15.4-w.z)/38.,0.,1.);
-          float when=south ? .229+.022*down : .291+.023*down+.008*along;
+          vec2 facade=vec2(.5+w.x/18.,w.y/17.);
+          float when=.278+.028*down+.012*along;
+          if(south){
+            when=.229+.043*texture2D(pearlMap,facade).r;
+            if(w.y<4.30){
+              // 6–8. On the way back, descend the right pier, sweep the
+              // two shopfronts and finish at the recessed centre entrance.
+              float across=clamp((8.-w.x)/16.,0.,1.);
+              float drop=clamp(1.-w.y/4.3,0.,1.);
+              float entry=1.-smoothstep(1.,2.5,abs(w.x));
+              when=.391+.013*drop+.011*across+entry*.009*drop;
+            }
+          }
           float wash=smoothstep(when,when+.004,time);
           fill=windowPane ? wash*cue.a : wash;
         }else{
