@@ -31,7 +31,7 @@ export function planRenderer(renderer,scene,building,camera){
   const screen=new T.Scene(), quad=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const uniforms={
     imageMap:{value:target.texture},depthMap:{value:target.depthTexture},
-    inv:{value:new T.Matrix4()},pixel:{value:new T.Vector2()},time:{value:0},colors:{value:new T.Vector4()}
+    inv:{value:new T.Matrix4()},pixel:{value:new T.Vector2()},time:{value:0}
   };
   const shader=new T.ShaderMaterial({uniforms,
     vertexShader:`
@@ -44,7 +44,6 @@ export function planRenderer(renderer,scene,building,camera){
       uniform mat4 inv;
       uniform vec2 pixel;
       uniform float time;
-      uniform vec4 colors;
       vec3 point(vec2 uv){
         vec4 q=inv*vec4(vec3(uv,texture2D(depthMap,uv).r)*2.-1.,1.);
         return q.xyz/q.w;
@@ -57,14 +56,14 @@ export function planRenderer(renderer,scene,building,camera){
         vec3 c=texture2D(imageMap,st).rgb;
         vec3 w=point(st);
         if(texture2D(depthMap,st).r>=.999999){
-          gl_FragColor=vec4(mix(paper,vec3(.88,.91,.94),smoothstep(0.,1.,colors.x)),1.);
+          gl_FragColor=vec4(mix(paper,vec3(.88,.91,.94),smoothstep(.21,.36,time)),1.);
           return;
         }
         if (abs(w.y+.045)<.012) {
           // Keep the cast shadow on the paper. Do not project the masonry
           // reveal stripe across the horizon or leave a hard plane perimeter.
-          float shade=1.-smoothstep(0.,1.,colors.x)*(1.-smoothstep(.69,.85,c.r));
-          gl_FragColor=vec4(mix(paper,vec3(.88,.91,.94),smoothstep(0.,1.,colors.x))*(.85+.15*shade),1.);
+          float shade=1.-smoothstep(.24,.34,time)*(1.-smoothstep(.69,.85,c.r));
+          gl_FragColor=vec4(mix(paper,vec3(.88,.91,.94),smoothstep(.21,.36,time))*(.85+.15*shade),1.);
           return;
         }
         vec2 dx=vec2(pixel.x,0.),dy=vec2(0.,pixel.y);
@@ -74,26 +73,19 @@ export function planRenderer(renderer,scene,building,camera){
         float l=dot(max(vec3(0.),c),vec3(.25,.65,.1));
         float hatch=step(.82,fract((s.x+s.y)*.146))*smoothstep(.18,.93,1.-l);
         vec3 plate=mix(paper*(.94+.06*min(1.,l)-.095*hatch),ink,edge);
-        if(c.r<0.) plate=mix(ink,paper*.77,smoothstep(.032,.06,time)*(1.-edge));
+        if(c.r<0.) plate=ink;
         if(c.r< -1.5) plate=mix(paper*.86,ink,max(edge,.24*step(.8,fract((s.x-s.y)*.12))));
-        // Draw the whole facade in colour before approaching it. The rooms
-        // behind its doors wait for their own stationary material passes.
-        float pass=colors.x;
-        bool inside=abs(w.x)<7.48 && w.z> -14.95 && w.y<13.57;
-        if(inside && w.z<12.9 && w.y<7.85 && abs(w.x)<1.30 && w.z>.94)
-          pass=mix(colors.x,colors.y,smoothstep(.414,.454,time));
-        // At the hall threshold, include glazing and the wall beyond it.
-        // The facade is out of sight by then.
-        if(w.z<.67 && w.y>4.08)pass=mix(pass,colors.z,smoothstep(.527,.555,time));
-        if(inside && w.x< -5.55 && w.z<1.13 && w.z> -3.1 && w.y<9.85)
-          pass=mix(pass,colors.w,smoothstep(.789,.814,time));
-        // This sweep only crosses the screen with the camera at rest.
-        float front=mix(-.135,1.135,pass);
-        float d=front-dot(st,vec2(.78,.22));
+        // The wave advances in building coordinates. Hold the gallery in ink
+        // until the camera turns west, even while looking across the hall.
+        float reveal=.31+(15.4-w.z)*.0109;
+        if(w.z>12.9) reveal=.29+.005*(w.x+8.);
+        if(w.z<1.) reveal=.53+(.9-w.z)*.0095+.002*(7.-w.x);
+        if(w.x< -4.6 && w.z<1.) reveal=.74+.007*(w.y-4.3)-.004*w.z;
+        float d=time-reveal;
         // Short contact shadows from nearby surfaces in the same depth pass.
         float occlusion=0.;
         vec3 normal=normalize(cross(dFdx(w),dFdy(w)));
-        if(d>-.12){
+        if(time>.264 && d>-.014){
           vec2 v=vec2(1.,0.);
           for(int i=0;i<12;i++){
             vec3 delta=point(st+v*pixel*(2.+float(i)*1.17))-w;
@@ -104,17 +96,16 @@ export function planRenderer(renderer,scene,building,camera){
         }
         vec3 radiance=max(c,vec3(0.))*exp(-.136*occlusion);
         vec3 lit=pow(radiance/(.98+.42*radiance),vec3(.45455));
-        vec3 col=mix(plate,lit,smoothstep(-.12,.12,d));
-
+        vec3 col=mix(plate,lit,smoothstep(-.012,.012,d));
+        col=mix(col,vec3(.91,.35,.11),.86*(1.-smoothstep(.00045,.0018,abs(d))));
         gl_FragColor=vec4(col,1.);
       }
     `
   });
   screen.add(new T.Mesh(new T.PlaneGeometry(2,2),shader));
-  return (progress,height,colors)=>{
+  return (progress,height)=>{
     cut.constant=height;
-    marker.value=progress<.226?1:0;
-    uniforms.colors.value.fromArray(colors);
+    marker.value=progress<.25?1:0;
     const {width,height:h}=renderer.domElement;
     target.setSize(width,h);
     uniforms.pixel.value.set(1/width,1/h);
