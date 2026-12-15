@@ -82,6 +82,7 @@ const TEX = {
   stained: ['stained_glass_1.png', 'stained_glass_2.png', 'stained_glass_3.png', 'stained_glass_4.png'],
   hardwood: 'hardwood_floor.png',
   checker: 'checkered_tile.png',
+  wainscot: 'wainscot_wood.png',
 };
 
 const _texCache = new Map();
@@ -125,8 +126,10 @@ const MAT_RULES = [
   { re: /stone_pilaster_|stone_pier_|storefront_curb_|se_bay_curb/i, kind: 'sandstone' },
   { re: /brick|parapet|pier|pilaster|annex_ne_brick|oculus_frame|stone_/i, kind: 'brick' },
   { re: /stained|sg_glass/i, kind: 'stained' },
+  { re: /^step_up_gold_trim_/i, kind: 'goldTrim' },
   { re: /^step_up_top_|checker/i, kind: 'checker' },
   { re: /^step_up_riser_/i, kind: 'stepRiser' },
+  { re: /^wainscot_/i, kind: 'wainscot' },
   { re: /floor_main/i, kind: 'grandHallFloor' },
   { re: /floor|hardwood|oak/i, kind: 'hardwood' },
   { re: /storefront_pane|storefront_return|vestibule_splay_glass|vestibule_splay_transom|entrance_door_glass|entrance_transom|f1e_win_glass|oculus_glass|annex_ne_window/i, kind: 'glassGround' },
@@ -176,13 +179,21 @@ function recipeMaterial(kind, stainedName = null) {
         emissiveMap: loadTex(name), roughness: 0.35, side: THREE.DoubleSide,
       });
     }
+    case 'goldTrim':
+      return new THREE.MeshStandardMaterial({
+        color: 0xd4ab3d, roughness: 0.26, metalness: 0.88,
+      });
     case 'checker':
       return new THREE.MeshStandardMaterial({
-        map: loadTex(TEX.checker, { repeat: [1, 1] }), roughness: 0.52, metalness: 0.04,
+        map: loadTex(TEX.checker, { repeat: [1, 1] }), roughness: 0.56, metalness: 0.03,
       });
     case 'stepRiser':
       return new THREE.MeshStandardMaterial({
-        color: 0x3e2616, roughness: 0.48, metalness: 0.04,
+        color: 0x3b2313, roughness: 0.42, metalness: 0.04,
+      });
+    case 'wainscot':
+      return new THREE.MeshStandardMaterial({
+        map: loadTex(TEX.wainscot, { repeat: [1, 1] }), roughness: 0.36, metalness: 0.04,
       });
     case 'grandHallFloor':
       // Jero Addendum #3: warmer honey-amber oak floor matching 81880413
@@ -461,6 +472,7 @@ export async function loadImaginariumBuilding(scene, opts = {}) {
           } else if (rule.kind === 'plaque' || rule.kind === 'crest' || rule.kind === 'bladeSign') {
             autoPlanarUV(n);
           } else if (rule.kind === 'checker') worldXZUV(n, 1.76);
+          else if (rule.kind === 'wainscot') boxProjectUV(n, 1.2, 1.0);
           else if ((rule.kind === 'hardwood' || rule.kind === 'grandHallFloor') && /floor_main|floor_oak|hardwood/i.test(nm)) worldXZUV(n, 2.0);
           const mat = recipeMaterial(rule.kind);
           if (mat) {

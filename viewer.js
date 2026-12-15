@@ -288,7 +288,7 @@ function applyPreset(i) {
 }
 
 // ---------------------------------------------------------------- textures (graceful fallback)
-const TEX = { pane: [], banner: null, floor: null, tile: null };
+const TEX = { pane: [], banner: null, floor: null, tile: null, wainscot: null };
 async function manifest() {
   try {
     const r = await fetch(new URL('./model_manifest.json', import.meta.url), { cache: 'no-cache' });
@@ -312,7 +312,8 @@ async function loadTextures() {
   if (TEXSET.has('./textures/lodge_banner.png')) TEX.banner = await loadTex('./textures/lodge_banner.png');
   if (TEXSET.has('./textures/hardwood_floor.png')) TEX.floor = await loadTex('./textures/hardwood_floor.png');
   if (TEXSET.has('./textures/checkered_tile.png')) TEX.tile = await loadTex('./textures/checkered_tile.png');
-  for (const t of [...TEX.pane, TEX.banner, TEX.floor, TEX.tile].filter(Boolean)) t.colorSpace = THREE.SRGBColorSpace;
+  TEX.wainscot = await loadTex(new URL('./textures/wainscot_wood.png', import.meta.url).href);
+  for (const t of [...TEX.pane, TEX.banner, TEX.floor, TEX.tile, TEX.wainscot].filter(Boolean)) t.colorSpace = THREE.SRGBColorSpace;
 }
 
 // Planar UVs straight off a geometry's bounding box (Sculta GLBs ship no usable UVs).
@@ -458,7 +459,7 @@ function applyShellTextures() {
       map: TEX.banner, emissiveMap: TEX.banner, emissive: new THREE.Color(0xffffff),
       emissiveIntensity: 0.26, roughness: 0.72, side: THREE.DoubleSide,
     });
-    const bp = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 1.34), bm);
+    const bp = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 1.66), bm);
     const frame = modelRoot && modelRoot.getObjectByName('banner_frame');
     if (frame) {
       frame.traverse((m) => {
@@ -494,15 +495,22 @@ function applyShellTextures() {
       o.material = texturedMat(TEX.floor, { roughness: 0.48, extra: { color: new THREE.Color(0xd8a26a) } });
       worldXZUV(o, 2.0);
     }
-    if (/^step_up_top_/i.test(o.name || '') && TEX.tile) {
+    if (/^step_up_gold_trim_/i.test(o.name || '')) {
+      o.material = new THREE.MeshStandardMaterial({ color: 0xd4ab3d, roughness: 0.26, metalness: 0.88 });
+    } else if (/^step_up_top_/i.test(o.name || '') && TEX.tile) {
       TEX.tile.wrapS = TEX.tile.wrapT = THREE.RepeatWrapping;
       TEX.tile.needsUpdate = true;
-      o.material = texturedMat(TEX.tile, { roughness: 0.52 });
-      // Wave 13: checkered tile STRICTLY on horizontal top surfaces (step_up_top_*);
+      o.material = texturedMat(TEX.tile, { roughness: 0.56 });
+      // Wave 14: worn 1899 checkered tile STRICTLY on horizontal top surfaces (step_up_top_*);
       // 8x8 tile sheet @ 1.76 m repeat => crisp 0.22 m x 0.22 m square tiles on XZ tops.
       worldXZUV(o, 1.76);
     } else if (/^step_up_riser_/i.test(o.name || '')) {
-      o.material = new THREE.MeshStandardMaterial({ color: 0x3e2616, roughness: 0.48, metalness: 0.04 });
+      o.material = new THREE.MeshStandardMaterial({ color: 0x3b2313, roughness: 0.42, metalness: 0.04 });
+    } else if (/^wainscot_/i.test(o.name || '') && TEX.wainscot) {
+      TEX.wainscot.wrapS = TEX.wainscot.wrapT = THREE.RepeatWrapping;
+      TEX.wainscot.needsUpdate = true;
+      o.material = texturedMat(TEX.wainscot, { roughness: 0.36, metalness: 0.04 });
+      boxProjectUV(o, 1.2);
     }
   });
   applyMood(currentMood);
@@ -1302,7 +1310,9 @@ function buildWestPallets() {
   mkSlab(-13, 25, 14.5, 37, -4.30, 0.30, 'west_staging_deck');    // pallet-field platform
   for (const p of PALLETS) buildPalletMat(p);
 }
-buildWestPallets();
+// Wave 15: Outdoor West Staging Pallets REMOVED — replaced by the Sidebar Props Tab +
+// User Asset Upload + Drag-to-3D-Target-on-Release (zero outdoor yard clutter, faster mobile boot!).
+window.__VIEWER_PALLETS__ = { pallets: [], apron: null };
 
 // Dedicated bright overhead studio lighting covering X[-11,+23] Z[14.5,35.0] — gentle balanced
 // studio fill ONLY (Jero visual critique: NO blinding point lights washing out the red-brick
@@ -1585,9 +1595,12 @@ async function applyLayout(json, label) {
     if (wave5UiReady) { drawCalendar(); rebuildPins(); renderCalDrawer(); }
   }
   const items = json.items || [];
+  const allowYard = q.get('yard') === '1';
   let skipped = 0, yardPending = 0;
   const seen = {};
   for (const it of items) {
+    // Wave 15: never spawn parked outdoor West-yard clones unless explicitly requested (?yard=1)
+    if (!allowYard && (it.zone === 'yard' || (typeof it.z === 'number' && it.z > YARD_LINE))) continue;
     const n = (seen[it.sku] = (seen[it.sku] || 0) + 1);
     const id = it.id || it.name || (n > 1 ? `${it.sku}_${n}` : null);
     const custom = (it.custom_w_m || it.custom_d_m || it.custom_h_m)
@@ -1653,13 +1666,21 @@ function dimsText(item) {
 
 function select(item) {
   selected = item;
-  if (item) openDrawer('right');            // inspector auto-opens the right drawer
+  if (item) {
+    openDrawer('right');
+    if (typeof setRightTab === 'function') setRightTab('inspector');
+  }
   if (selRing) { selRing.parent?.remove(selRing); selRing = null; }
   const insp = $('#inspector');
-  if (!item) { insp.style.display = 'none'; refreshStats(); return; }
+  const emp = $('#insp-empty');
+  if (!item) {
+    if (insp) insp.style.display = 'none';
+    if (emp) emp.style.display = '';
+    refreshStats();
+    return;
+  }
   const b = footprintBox(item);
   const span = Math.max(b.max.x - b.min.x, b.max.z - b.min.z);
-  // clones load async: an empty group yields an infinite Box3 — fall back to a sane radius
   const rad = Number.isFinite(span) && span > 0 ? span / 2 + 0.18 : 0.75;
   selRing = new THREE.Mesh(
     new THREE.RingGeometry(rad * 0.9, rad * 1.05, 48),
@@ -1667,7 +1688,8 @@ function select(item) {
   selRing.rotation.x = -Math.PI / 2;
   selRing.position.set(item.position.x, item.position.y + 0.03, item.position.z);
   scene.add(selRing);
-  insp.style.display = '';
+  if (emp) emp.style.display = 'none';
+  if (insp) insp.style.display = '';
   updateInspector();
   refreshStats();
 }
@@ -1918,9 +1940,9 @@ $('#rot-slider').addEventListener('input', (ev) => {
   if (!selected) return;
   selected.rotation.y = THREE.MathUtils.degToRad(+ev.target.value);
 });
-$('#insp-dup').addEventListener('click', duplicateSelected);
-$('#insp-yard').addEventListener('click', returnToYard);
-$('#insp-del').addEventListener('click', deleteSelected);
+$('#insp-dup')?.addEventListener('click', duplicateSelected);
+$('#insp-yard')?.addEventListener('click', returnToYard);
+$('#insp-del')?.addEventListener('click', deleteSelected);
 $('#insp-unlock').addEventListener('change', (ev) => {
   if (!selected) return;
   selected.userData.unlocked = ev.target.checked;
@@ -2224,7 +2246,7 @@ if (camParam) {
   if (idx >= 0) applyPreset(idx);
 }
 await loadCatalog();
-const presetParam = q.get('preset') || 'staging_yard';   // Jero's default: empty hall + staging yard
+const presetParam = q.get('preset') || 'empty_shell';   // Wave 15 default: clean 1899 Odd Fellows Hall (0 outdoor yard clones!)
 await loadLayoutById(presetParam);
 {
   const sel = $('#layout-select');
@@ -2765,8 +2787,8 @@ drawCalendar();
 
 window.__VIEWER_PALLETS__ = {
   yard_line: YARD_LINE, yard_y: YARD.y,
-  apron: { x: [-13, 25], z: [-25, 37], y: -4.325 },
-  pallets: PALLETS.map((p) => ({ id: p.id, x: [p.x0, p.x1], z: [p.z0, p.z1], y: -4.29 })),
+  apron: null,
+  pallets: [],
 };
 window.__VIEWER_PROPS__ = {
   async create(cp, x, z, y = null) {
@@ -3161,12 +3183,15 @@ const WALK = [
   wp( 1.20, 6.40,-12.40, -0.60, 6.30, -2.00, 84),// 72  dais panorama over the whole hall
   wp( 1.20, 6.40,-11.60,  1.20, 5.95, -10.4, 84),// 73  back DOWN the 3 risers
   wp( 1.20, 5.95,-10.40,  0.20, 5.95, -8.60, 84),// 74  hall floor again
-  wp(-2.60, 5.95, -8.60, -4.00, 5.95, -7.60, 84),// 75  sweep West across the hall floor (South of the Stage Dais!)
-  wp(-4.00, 5.95, -7.60, -4.00, 5.95, -0.50, 84),// 76  North up the hall's West side (Dais X>=-3.6 East; wall_balcony X<=-5.41 West!)
-  wp(-4.00, 5.95, -0.50, -5.20, 5.95, +0.30, 84),// 77  strip-clearing chord (closest approach 0.44 to the chamfer piece — whiskers safe!)
-  wp(-5.20, 5.95, +0.30, -5.70, 5.95, +0.49, 84),// 78  SW stair-foot DOOR approach (dense anchors => sample-proof chords)
-  wp(-5.70, 5.95, +0.42, -6.30, 5.95, +0.67, 84),// 79  THROUGH the SW stair-foot door (edges edges [+0.26,+0.74] centred; leaf & casing clear!)
-  wp(-6.30, 5.95, +0.67, -6.30, 5.95, -2.00, 84),// 80  INTO the locker corridor heading North (lane X=-6.30 mid-gap!)
+  wp(-2.60, 5.95, -8.60, -3.40, 5.95, -7.60, 84),// 75  sweep West across open Grand Hall floor (clear of West Tier-1 chairs!)
+  wp(-3.40, 5.95, -7.60, -3.40, 5.95, -1.60, 84),// 76  North/South aisle clear of West Tier-1 armchairs
+  wp(-3.40, 5.95, -1.60, -4.40, 5.95, -0.55, 84),// 77a swing clear North of chamfer_rear_balcony
+  wp(-4.40, 5.95, -0.55, -5.20, 5.95, +0.50, 84),// 77b strip-clearing chord (closest approach >0.45m off chamfer!)
+  wp(-5.20, 5.95, +0.50, -5.85, 5.95, +0.58, 84),// 78  SW stair-foot DOOR approach dead-center Z=+0.58 (cut Z[+0.05,+1.00])
+  wp(-5.85, 5.95, +0.58, -6.42, 5.95, +0.68, 84),// 79  THROUGH the SW stair-foot door into corridor (heading SW so turn bows West!)
+  wp(-6.42, 5.95, +0.68, -6.48, 5.95, +0.40, 84),// 80a clear West bow past wc_stair_door_casing (-6.03 -> 0.45m margin!)
+  wp(-6.48, 5.95, +0.40, -6.32, 5.95, -0.45, 84),// 80b dead-center between open leaf (-6.02) and stair flight (-6.62) = 0.30m BOTH sides!
+  wp(-6.32, 5.95, -0.45, -6.30, 5.95, -2.00, 84),// 80c INTO the locker corridor heading North (lane X=-6.30 mid-gap!)
   wp(-6.30, 5.95, -2.00, -6.30, 5.95, -8.00, 84),// 81  corridor North (mass face -6.62 East-clear 0.32; lockers West <=-7.02)
   wp(-6.30, 5.95, -8.00, -6.30, 5.95,-13.50, 84),// 82  corridor North to the elevator approach (open air all the way!)
   wp(-6.30, 5.95,-13.50, -6.45, 5.95,-13.70, 84),// 83  jog onto the elevator axis X=-6.45
@@ -3222,10 +3247,11 @@ const WALK = [
   wp(-7.00, 7.90, -2.30, -7.00, 7.30, -1.30, 82),// 111 under balc_south_landing_floor — capsule top MUST stay < 8.04!
   wp(-7.00, 7.30, -1.30, -7.00, 6.60, -0.30, 82),// 112 lower steep treads
   wp(-7.00, 6.60, -0.30, -7.00, 6.00, +0.75, 82),// 113 last treads to the foot
-  wp(-7.00, 6.00, +0.75, -6.50, 5.95, +0.45, 82),// 114 OFF the stair onto the corridor floor at the stair-foot door
-  wp(-6.50, 5.95, +0.45, -5.20, 5.95, +0.55, 84),// 113 out through the OPEN SW stair-foot door (cut Z[+0.05,+1.00] — NEVER Z=+1.0!)
-  wp(-5.20, 5.95, +0.55, -4.00, 5.95, -0.50, 84),// 114 Grand Hall SW strip (NEVER under M2 X[-7.45,-4.45] Z[+1.10,+2.55]!)
-  wp(-4.00, 5.95, -0.50,  3.418, 5.95, -0.60, 84),// 116 across the Grand Hall floor to due North of the SE door axis
+  wp(-7.00, 6.00, +0.75, -6.50, 5.95, +0.48, 82),// 114 OFF the stair onto the corridor floor at the stair-foot door
+  wp(-6.50, 5.95, +0.48, -5.85, 5.95, +0.46, 84),// 113a dead-center approach through SW stair-foot door (cut Z[+0.05,+1.00])
+  wp(-5.85, 5.95, +0.46, -5.20, 5.95, +0.42, 84),// 113b clean collinear exit past wc_stair_door_casing (0.53m margin!)
+  wp(-5.20, 5.95, +0.42, -4.35, 5.95, -0.50, 84),// 114 Grand Hall SW strip (clear of M2 & chamfer_rear_balcony)
+  wp(-4.35, 5.95, -0.50,  3.418, 5.95, -0.60, 84),// 116 across the Grand Hall floor to due North of the SE door axis
   wp( 3.418, 5.95, -0.60,  3.418, 5.95, +0.10, 84),// 117 align dead-center North of the SE Grand Hall Door (X=3.418)
   wp( 3.418, 5.95, +0.10,  3.418, 5.95, +1.65, 84),// 118 out the SE Grand Hall Door — straight South, NO bend (jambs X[2.96,3.88])
   wp( 3.418, 5.95, +1.65,  1.00, 5.95, +1.90, 84),// 117 F2 Landing/hallway — stay EAST of X=-3.90 until Z=+6.85!
@@ -3292,16 +3318,11 @@ const WALK = [
   wp( 0.00, 1.88, 10.65,  0.00, 1.86, 11.85, 84),// 171 stair foot — Entry Pad (doors re-open!)
   wp( 0.00, 1.86, 11.85,  0.00, 1.86, 14.60, 84),// 172 Entry Pad -> animated doors swing wide
   wp( 0.00, 1.86, 13.20,  0.00, 1.86, 16.50, 80),// 173 through the OPEN front double doors
-  wp( 0.00, 1.86, 16.50, -7.50, 1.86, 18.00, 66),// 174 OUTSIDE onto Pearl St sidewalk
-  wp(-7.50, 1.86, 18.00, -11.5, 1.86, 17.50, 62),// 175 turn WEST around the SW corner (YARD_REVEAL trigger — keep exact!)
-  wp(-11.5, 1.86, 17.50, -16.0, 1.30, 16.60, 62),// 176 stay SOUTH at Z_bldg=+17.5 heading West (EAST of the Pallet 2 canopy!)
-  wp(-16.0, 1.30, 16.60, -18.0, 1.00, 11.20, 62),// 177 descend outdoors EAST of canopy_stanchion_2 (-18.89,10.56) — 0.5+ clear!
-  wp(-18.0, 1.00, 11.20, -21.0, 0.70,  6.00, 62),// 177b continue South-West into the yard (stanchion now 0.52 East of the chord!)
-  wp(-21.0, 0.70,  6.00, -23.1, 0.70, 15.80, 62),// 178 LOW glide INSIDE west_ground_pallets bbox (viewer 13.0,-3.6,21.9)
-  wp(-23.1, 0.70, 15.80, -19.5, 5.50,  3.00, 62),// 179 rise smoothly outdoors to Y_bldg=5.5 — well above the 2.6 m canopy!
-  wp(-19.5, 5.50,  3.00, -24.0, 6.00, -2.00, 60),// 180 West Staging Yard airspace (t2c fix 7 anchor) — 6/6 pallets below
-  wp(-26.0, 9.50, -2.00, -18.0, 0.50, -4.00, 60),// 181 begin the smooth outdoor aerial pull-back
-  wp(-28.0, 13.0, -8.00, -14.0, 1.00,  2.00, 60),// 182 FINAL: all 6 West pallets + full 1899 building!
+  // ---- Wave 15 Finale: walk out onto Pearl St & pull back cleanly to the iconic 1899 SE Pearl & 16th St corner hero shot! ----
+  wp( 0.00, 1.86, 16.50,  4.00, 2.20, 19.50, 66),// 174 OUTSIDE onto 1543 Pearl St sidewalk
+  wp( 4.00, 2.20, 19.50,  9.50, 3.80, 23.00, 62),// 175 glide East-South-East along Pearl St
+  wp( 9.50, 3.80, 23.00, 14.00, 6.80, 27.50, 58),// 176 rise smoothly framing Pearl & 16th St sandstone piers
+  wp(16.50, 9.70, 30.80, -1.50, 6.50,  6.00, 54),// 177 FINAL: iconic 1899 Odd Fellows Club SE Pearl & 16th St corner hero shot!
 ];
 const posCurve = new THREE.CatmullRomCurve3(
   WALK.map((w) => new THREE.Vector3(w[0], w[1], w[2])), false, 'centripetal', 0.5);
@@ -4777,6 +4798,613 @@ window.__VIEWER_NAV__ = {
 window.__VIEWER_NAV__.cutState = window.__VIEWER_NAV__.getCutawayState;
 Object.defineProperty(window.__VIEWER_NAV__, 'savedRailTau', { get: () => +savedRailTau.toFixed(5) });
 
+// ================================================================ Wave 15 · Sidebar Props Tab,
+// Persistent User Asset Upload (IndexedDB .GLB/.GLTF + Images) & Unified Pointer Drag-to-3D-Target!
+let activeRightTab = 'props';
+function setRightTab(tab) {
+  activeRightTab = (tab === 'inspector' || tab === 'layouts') ? tab : 'props';
+  document.querySelectorAll('[data-rtab]').forEach((b) => b.classList.toggle('on', b.dataset.rtab === activeRightTab));
+  document.querySelectorAll('.rtab-pane').forEach((p) => p.classList.toggle('on', p.id === `rtab-pane-${activeRightTab}`));
+}
+document.querySelectorAll('[data-rtab]').forEach((b) => b.addEventListener('click', () => setRightTab(b.dataset.rtab)));
+$('#btn-props-top')?.addEventListener('click', () => { openDrawer('right'); setRightTab('props'); });
+$('#btn-props-drawer')?.addEventListener('click', () => { openDrawer('right'); setRightTab('props'); });
+$('#btn-undo-side')?.addEventListener('click', () => undo());
+$('#btn-redo-side')?.addEventListener('click', () => redo());
+
+// ---- IndexedDB persistence for user-uploaded .GLB/.GLTF models & custom image props ----
+const UPLOAD_DB_NAME = 'ofc_uploaded_assets_v1';
+const UPLOAD_STORE = 'assets';
+const uploadedAssets = new Map();     // id -> { id, kind:'glb'|'image', name, w_m, d_m, h_m, thumb, data?, dataUrl? }
+const uploadedTemplates = new Map();  // id -> THREE.Group normalized (X/Z centered, Y_min=0)
+
+function openAssetDB() {
+  return new Promise((resolve) => {
+    if (typeof indexedDB === 'undefined') return resolve(null);
+    try {
+      const req = indexedDB.open(UPLOAD_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(UPLOAD_STORE)) db.createObjectStore(UPLOAD_STORE, { keyPath: 'id' });
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch { resolve(null); }
+  });
+}
+async function dbPutAsset(rec) {
+  const db = await openAssetDB();
+  if (!db) return;
+  await new Promise((res) => {
+    const tx = db.transaction(UPLOAD_STORE, 'readwrite');
+    tx.objectStore(UPLOAD_STORE).put(rec);
+    tx.oncomplete = () => res();
+    tx.onerror = () => res();
+  });
+}
+async function dbDeleteAsset(id) {
+  const db = await openAssetDB();
+  if (!db) return;
+  await new Promise((res) => {
+    const tx = db.transaction(UPLOAD_STORE, 'readwrite');
+    tx.objectStore(UPLOAD_STORE).delete(id);
+    tx.oncomplete = () => res();
+    tx.onerror = () => res();
+  });
+}
+async function dbLoadAllAssets() {
+  const db = await openAssetDB();
+  if (!db) return [];
+  return await new Promise((res) => {
+    const tx = db.transaction(UPLOAD_STORE, 'readonly');
+    const req = tx.objectStore(UPLOAD_STORE).getAll();
+    req.onsuccess = () => res(Array.isArray(req.result) ? req.result : []);
+    req.onerror = () => res([]);
+  });
+}
+
+function makePropBadgeThumb(icon, title, accent = '#d4a353', sub = '') {
+  const cv = document.createElement('canvas');
+  cv.width = 240; cv.height = 120;
+  const g = cv.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 240, 120);
+  grad.addColorStop(0, '#1e1913'); grad.addColorStop(1, '#120f0c');
+  g.fillStyle = grad; g.fillRect(0, 0, 240, 120);
+  g.strokeStyle = accent; g.globalAlpha = 0.45; g.lineWidth = 3;
+  g.strokeRect(4, 4, 232, 112); g.globalAlpha = 1;
+  g.font = '34px system-ui, Apple Color Emoji, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(icon, 120, 48);
+  g.fillStyle = '#ece5d8'; g.font = 'bold 14px ui-monospace, Menlo, monospace';
+  g.fillText(String(title || '').slice(0, 20), 120, 86);
+  if (sub) {
+    g.fillStyle = accent; g.font = '11px ui-monospace, Menlo, monospace';
+    g.fillText(sub, 120, 105);
+  }
+  return cv.toDataURL('image/png');
+}
+
+function normalizeUploadedGlb(gltfScene) {
+  const wrap = new THREE.Group();
+  wrap.add(gltfScene);
+  wrap.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(gltfScene);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  if (Number.isFinite(bb.min.y)) {
+    bb.getSize(size);
+    bb.getCenter(center);
+    gltfScene.position.x -= center.x;
+    gltfScene.position.z -= center.z;
+    gltfScene.position.y -= bb.min.y;
+  } else {
+    size.set(1, 1, 1);
+  }
+  return {
+    group: wrap,
+    w_m: Math.max(0.15, +(size.z || size.x || 1).toFixed(2)),
+    d_m: Math.max(0.15, +(size.x || size.z || 1).toFixed(2)),
+    h_m: Math.max(0.15, +(size.y || 1).toFixed(2)),
+  };
+}
+
+function parseGlbBuffer(arrayBuffer) {
+  return new Promise((resolve, reject) => {
+    const gl = new GLTFLoader();
+    gl.parse(arrayBuffer, '', (gltf) => resolve(gltf), (err) => reject(err));
+  });
+}
+
+async function registerUploadedAsset(opts) {
+  const id = opts.id || ('up_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6));
+  const cleanName = String(opts.name || 'Uploaded Asset').replace(/\.[^.]+$/, '');
+  if (opts.kind === 'glb') {
+    let buf = opts.data;
+    if (!buf && opts.base64Glb) {
+      const bin = atob(opts.base64Glb);
+      const u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      buf = u8.buffer;
+    }
+    const gltf = await parseGlbBuffer(buf.slice(0));
+    const norm = normalizeUploadedGlb(gltf.scene);
+    uploadedTemplates.set(id, norm.group);
+    const w_m = opts.w_m || norm.w_m;
+    const d_m = opts.d_m || norm.d_m;
+    const h_m = opts.h_m || norm.h_m;
+    const thumb = opts.thumb || makePropBadgeThumb('🧊', cleanName, '#38bdf8', `${(w_m / FT).toFixed(1)}×${(d_m / FT).toFixed(1)} ft · GLB`);
+    const rec = { id, kind: 'glb', name: cleanName, w_m, d_m, h_m, thumb, data: buf };
+    uploadedAssets.set(id, rec);
+    if (!opts.skipPersist) await dbPutAsset(rec);
+    renderPropsSidebar();
+    return rec;
+  }
+  // Image -> custom standee / photo prop asset
+  const dataUrl = opts.dataUrl;
+  let w_m = opts.w_m || 1.2;
+  const h_m = opts.h_m || 1.4;
+  if (!opts.w_m && dataUrl) {
+    const aspect = await new Promise((res) => {
+      const im = new Image();
+      im.onload = () => res((im.naturalWidth || 1) / Math.max(1, im.naturalHeight || 1));
+      im.onerror = () => res(1);
+      im.src = dataUrl;
+    });
+    w_m = +THREE.MathUtils.clamp(h_m * aspect, 0.45, 3.6).toFixed(2);
+  }
+  const rec = { id, kind: 'image', name: cleanName, w_m, d_m: 0.14, h_m, thumb: dataUrl, dataUrl };
+  uploadedAssets.set(id, rec);
+  if (!opts.skipPersist) await dbPutAsset(rec);
+  renderPropsSidebar();
+  return rec;
+}
+
+async function handleUploadedFiles(fileList) {
+  const files = Array.from(fileList || []);
+  for (const file of files) {
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    try {
+      if (ext === 'glb' || ext === 'gltf') {
+        const buf = await file.arrayBuffer();
+        await registerUploadedAsset({ kind: 'glb', name: file.name, data: buf });
+      } else if (['png', 'jpg', 'jpeg', 'webp'].includes(ext)) {
+        const dataUrl = await new Promise((res, rej) => {
+          const fr = new FileReader();
+          fr.onload = () => res(fr.result);
+          fr.onerror = rej;
+          fr.readAsDataURL(file);
+        });
+        await registerUploadedAsset({ kind: 'image', name: file.name, dataUrl });
+      }
+    } catch (err) {
+      console.warn('[props upload] failed for', file.name, err?.message || err);
+    }
+  }
+}
+
+const PROP_GROUP_META = {
+  Resizable:   { cat: 'Stage',       icon: '🎭', accent: '#fbbf24' },
+  Sound:       { cat: 'Sound',       icon: '🔊', accent: '#38bdf8' },
+  Lights:      { cat: 'Lights',      icon: '💡', accent: '#7dd3fc' },
+  Instruments: { cat: 'Instruments', icon: '🎸', accent: '#34d399' },
+  Furniture:   { cat: 'Furniture',   icon: '🪑', accent: '#d4a353' },
+  Booths:      { cat: 'Booths',      icon: '🎪', accent: '#fb7185' },
+  Props:       { cat: 'Booths',      icon: '🎬', accent: '#a78bfa' },
+  People:      { cat: 'People',      icon: '🧍', accent: '#2dd4bf' },
+};
+const _skuThumbCache = new Map();
+function thumbForSku(sku, meta) {
+  if (_skuThumbCache.has(sku)) return _skuThumbCache.get(sku);
+  const gm = PROP_GROUP_META[meta.group] || PROP_GROUP_META.Furniture;
+  const wft = ((meta.w_m || (meta.r_m ? meta.r_m * 2 : 1.0)) / FT).toFixed(1);
+  const dft = ((meta.d_m || (meta.r_m ? meta.r_m * 2 : 1.0)) / FT).toFixed(1);
+  const url = makePropBadgeThumb(gm.icon, meta.label || sku, gm.accent, `${wft}×${dft} ft`);
+  _skuThumbCache.set(sku, url);
+  return url;
+}
+
+let propSearchQuery = '';
+let propCategory = 'all';
+
+function renderPropsSidebar() {
+  const host = $('#prop-cards');
+  if (!host) return;
+  const qStr = propSearchQuery.trim().toLowerCase();
+  const sections = [];
+
+  // 1) My Uploaded Assets section at top when non-empty
+  const ups = [...uploadedAssets.values()].filter((u) => {
+    if (propCategory !== 'all' && propCategory !== 'uploaded') return false;
+    return !qStr || u.name.toLowerCase().includes(qStr) || u.kind.includes(qStr);
+  });
+  if (ups.length) {
+    sections.push({
+      title: `My Uploaded Assets (${ups.length})`,
+      cards: ups.map((u) => ({
+        kind: 'upload', id: u.id, label: u.name, thumb: u.thumb,
+        dims: `${(u.w_m / FT).toFixed(1)}×${(u.d_m / FT).toFixed(1)} ft`,
+        badge: u.kind === 'glb' ? '3D GLB' : 'Photo',
+      })),
+    });
+  }
+
+  // 2) Built-in catalog SKUs grouped by category
+  if (propCategory !== 'uploaded') {
+    const byCat = new Map();
+    for (const [sku, meta] of Object.entries(CATALOG)) {
+      if (sku === 'custom_prop_standee') continue;
+      const gm = PROP_GROUP_META[meta.group] || PROP_GROUP_META.Furniture;
+      if (propCategory !== 'all' && gm.cat !== propCategory) continue;
+      const lbl = meta.label || sku;
+      if (qStr && !lbl.toLowerCase().includes(qStr) && !sku.toLowerCase().includes(qStr) && !gm.cat.toLowerCase().includes(qStr)) continue;
+      if (!byCat.has(gm.cat)) byCat.set(gm.cat, []);
+      const w_m = meta.w_m || (meta.r_m ? meta.r_m * 2 : 0.8);
+      const d_m = meta.d_m || (meta.r_m ? meta.r_m * 2 : 0.8);
+      const badge = meta.resizable ? 'Resizable' : (meta.seated ? `${meta.seated} seat` : (meta.standing ? `${meta.standing} stnd` : '1:1'));
+      byCat.get(gm.cat).push({
+        kind: 'sku', sku, label: lbl, thumb: thumbForSku(sku, meta),
+        dims: `${(w_m / FT).toFixed(1)}×${(d_m / FT).toFixed(1)} ft`,
+        badge,
+      });
+    }
+    for (const [cat, cards] of byCat.entries()) sections.push({ title: cat, cards });
+  }
+
+  host.innerHTML = '';
+  if (!sections.length) {
+    host.innerHTML = '<div style="color:var(--ink-dim);font-size:11px;padding:12px 2px">No matching props. Try clearing search or upload a .GLB / image above.</div>';
+    return;
+  }
+  for (const sec of sections) {
+    const h = document.createElement('div');
+    h.className = 'prop-sec';
+    h.textContent = sec.title;
+    host.appendChild(h);
+    const grid = document.createElement('div');
+    grid.className = 'prop-grid';
+    for (const c of sec.cards) {
+      const card = document.createElement('div');
+      card.className = 'prop-card';
+      if (c.kind === 'sku') card.dataset.propSku = c.sku;
+      else card.dataset.uploadId = c.id;
+      card.title = `Drag "${c.label}" onto any 3D floor/stage target and release to place`;
+      card.innerHTML = `<div class="thumb"><img src="${c.thumb}" alt="${esc(c.label)}" draggable="false" /></div>`
+        + `<div class="ptitle">${esc(c.label)}</div>`
+        + `<div class="pmeta"><span>${esc(c.dims)}</span><span class="pbadge">${esc(c.badge)}</span></div>`;
+      if (c.kind === 'upload') {
+        const del = document.createElement('button');
+        del.className = 'pdel';
+        del.type = 'button';
+        del.title = 'Remove uploaded asset';
+        del.textContent = '×';
+        del.addEventListener('pointerdown', (e) => e.stopPropagation());
+        del.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          uploadedAssets.delete(c.id);
+          uploadedTemplates.delete(c.id);
+          await dbDeleteAsset(c.id);
+          renderPropsSidebar();
+        });
+        card.appendChild(del);
+      }
+      card.addEventListener('pointerdown', (ev) => {
+        if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+        ev.preventDefault();
+        armPropDrag(c.kind === 'sku' ? { kind: 'sku', sku: c.sku, label: c.label } : { kind: 'upload', id: c.id, label: c.label }, ev.clientX, ev.clientY);
+      });
+      grid.appendChild(card);
+    }
+    host.appendChild(grid);
+  }
+}
+
+// Wire search, category tabs, and upload input / file drop zone
+$('#prop-search')?.addEventListener('input', (ev) => { propSearchQuery = ev.target.value || ''; renderPropsSidebar(); });
+document.querySelectorAll('[data-pcat]').forEach((b) => b.addEventListener('click', () => {
+  propCategory = b.dataset.pcat || 'all';
+  document.querySelectorAll('[data-pcat]').forEach((x) => x.classList.toggle('on', x === b));
+  renderPropsSidebar();
+}));
+{
+  const zone = $('#prop-upload-zone');
+  const inp = $('#prop-upload-input');
+  const btn = $('#prop-upload-btn');
+  btn?.addEventListener('click', (e) => { e.stopPropagation(); inp?.click(); });
+  zone?.addEventListener('click', () => inp?.click());
+  inp?.addEventListener('change', async () => {
+    if (inp.files?.length) await handleUploadedFiles(inp.files);
+    inp.value = '';
+  });
+  if (zone) {
+    zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('over'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+    zone.addEventListener('drop', async (e) => {
+      e.preventDefault(); zone.classList.remove('over');
+      if (e.dataTransfer?.files?.length) await handleUploadedFiles(e.dataTransfer.files);
+    });
+  }
+}
+
+// ---- Live 3D Target Position Marker (Reticle + Footprint Box + Translucent 3D Ghost Preview) ----
+const dragTargetGroup = new THREE.Group();
+dragTargetGroup.name = 'prop_drag_target_marker';
+dragTargetGroup.visible = false;
+const dragReticleRing = new THREE.Mesh(
+  new THREE.RingGeometry(0.42, 0.56, 48),
+  new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthTest: false }));
+dragReticleRing.rotation.x = -Math.PI / 2;
+dragReticleRing.position.y = 0.03;
+const dragCrossX = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.045),
+  new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthTest: false }));
+dragCrossX.rotation.x = -Math.PI / 2; dragCrossX.position.y = 0.035;
+const dragCrossZ = new THREE.Mesh(new THREE.PlaneGeometry(0.045, 1.3),
+  new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthTest: false }));
+dragCrossZ.rotation.x = -Math.PI / 2; dragCrossZ.position.y = 0.035;
+const dragFootprintMat = new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
+const dragFootprint = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), dragFootprintMat);
+dragFootprint.rotation.x = -Math.PI / 2; dragFootprint.position.y = 0.025;
+const dragGhostSlot = new THREE.Group();
+dragTargetGroup.add(dragReticleRing, dragCrossX, dragCrossZ, dragFootprint, dragGhostSlot);
+scene.add(dragTargetGroup);
+
+let propDrag = null;   // { payload, startX, startY, active, validTarget, target:{x,y,z}, w_m, d_m, h_m, adaClear }
+const dragBadge = $('#drag-badge');
+
+function dimsForDragPayload(payload) {
+  if (payload.kind === 'upload') {
+    const u = uploadedAssets.get(payload.id);
+    if (u) return { w_m: u.w_m, d_m: u.d_m, h_m: u.h_m };
+  }
+  const m = metaOf(payload.sku) || {};
+  return {
+    w_m: m.w_m || (m.r_m ? m.r_m * 2 : 1.0),
+    d_m: m.d_m || (m.r_m ? m.r_m * 2 : 1.0),
+    h_m: m.h_m || 1.2,
+  };
+}
+
+function buildDragGhost(payload, dims) {
+  while (dragGhostSlot.children.length) dragGhostSlot.remove(dragGhostSlot.children[0]);
+  const ghostMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.36, depthWrite: false });
+  if (payload.kind === 'upload' && uploadedTemplates.has(payload.id)) {
+    const clone = uploadedTemplates.get(payload.id).clone(true);
+    clone.traverse((o) => { if (o.isMesh) o.material = ghostMat; });
+    dragGhostSlot.add(clone);
+    return;
+  }
+  const box = new THREE.Mesh(new THREE.BoxGeometry(dims.d_m, dims.h_m, dims.w_m), ghostMat);
+  box.position.y = dims.h_m / 2;
+  const wire = new THREE.LineSegments(new THREE.EdgesGeometry(box.geometry),
+    new THREE.LineBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.85 }));
+  wire.position.y = dims.h_m / 2;
+  dragGhostSlot.add(box, wire);
+}
+
+function raycastWalkableTarget(clientX, clientY) {
+  // Reject drops directly over the open right sidebar drawer
+  const rd = $('#drawer-right');
+  if (rd && rd.classList.contains('open')) {
+    const rr = rd.getBoundingClientRect();
+    if (clientX >= rr.left && clientX <= rr.right && clientY >= rr.top && clientY <= rr.bottom) return null;
+  }
+  const r = renderer.domElement.getBoundingClientRect();
+  if (clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) return null;
+  pointer.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  const roots = [modelRoot, exteriorRoot, billiardsRoot, skyLoungeRoot, floor3KitchenRoot,
+    f1LobbyRoot, floor2BathsRoot, westCorridorRoot, wrapStaircaseRoot].filter((x) => x && x.visible);
+  const hits = raycaster.intersectObjects(roots, true);
+  const nrm = new THREE.Vector3();
+  const nMat = new THREE.Matrix3();
+  for (const h of hits) {
+    let vis = true, p = h.object;
+    while (p) { if (p.visible === false) { vis = false; break; } p = p.parent; }
+    if (!vis) continue;
+    if (FLY_GLASS_RE.test(h.object.name || '')) continue;
+    if (h.face) {
+      nMat.getNormalMatrix(h.object.matrixWorld);
+      nrm.copy(h.face.normal).applyMatrix3(nMat).normalize();
+      if (nrm.y > 0.45) {
+        const gx = snapOn ? Math.round(h.point.x / FT) * FT : h.point.x;
+        const gz = snapOn ? Math.round(h.point.z / FT) * FT : h.point.z;
+        return { x: +gx.toFixed(3), y: +h.point.y.toFixed(3), z: +gz.toFixed(3) };
+      }
+    }
+  }
+  const pt = new THREE.Vector3();
+  if (raycaster.ray.intersectPlane(floorPlane, pt)) {
+    const gx = snapOn ? Math.round(pt.x / FT) * FT : pt.x;
+    const gz = snapOn ? Math.round(pt.z / FT) * FT : pt.z;
+    return { x: +gx.toFixed(3), y: 0, z: +gz.toFixed(3) };
+  }
+  return null;
+}
+
+function checkTargetAdaClear(pt, dims) {
+  if (Math.abs(pt.y) > 0.5) return true;   // F1 / F3 / balcony floors exempt from F2 hall door arcs
+  const rItem = Math.max(dims.w_m, dims.d_m) * 0.45;
+  for (const d of DOORS) {
+    if (Math.hypot(pt.x - d.x, pt.z - d.z) < ADA_R + rItem) return false;
+  }
+  return true;
+}
+
+function armPropDrag(payload, startX, startY, immediate = false) {
+  const dims = dimsForDragPayload(payload);
+  propDrag = { payload, startX, startY, active: false, validTarget: false, target: null, ...dims, adaClear: true };
+  if (immediate) activatePropDrag(startX, startY);
+}
+
+function activatePropDrag(clientX, clientY) {
+  if (!propDrag || propDrag.active) return;
+  propDrag.active = true;
+  // Auto-switch Scroll Walk -> Free Explore WITHOUT moving the camera!
+  if (navMode === 'rail') {
+    const savedPos = camera.position.clone();
+    const savedTgt = controls.target.clone();
+    setNavMode('free');
+    camera.position.copy(savedPos);
+    controls.target.copy(savedTgt);
+    controls.update();
+  }
+  buildDragGhost(propDrag.payload, propDrag);
+  dragFootprint.scale.set(propDrag.d_m, propDrag.w_m, 1);
+  const rad = Math.max(0.45, Math.max(propDrag.w_m, propDrag.d_m) * 0.55);
+  dragReticleRing.scale.setScalar(rad / 0.50);
+  if (dragBadge) {
+    dragBadge.textContent = `📦 ${propDrag.payload.label} · Release on 3D target to place · Esc to cancel`;
+    dragBadge.style.display = 'block';
+    dragBadge.style.left = clientX + 'px';
+    dragBadge.style.top = clientY + 'px';
+  }
+  updatePropDragPointer(clientX, clientY);
+}
+
+function updatePropDragPointer(clientX, clientY) {
+  if (!propDrag) return;
+  if (!propDrag.active) {
+    if (Math.hypot(clientX - propDrag.startX, clientY - propDrag.startY) < 4) return;
+    activatePropDrag(clientX, clientY);
+  }
+  if (dragBadge) { dragBadge.style.left = clientX + 'px'; dragBadge.style.top = clientY + 'px'; }
+  const pt = raycastWalkableTarget(clientX, clientY);
+  if (pt) {
+    propDrag.validTarget = true;
+    propDrag.target = pt;
+    propDrag.adaClear = checkTargetAdaClear(pt, propDrag);
+    dragTargetGroup.position.set(pt.x, pt.y, pt.z);
+    dragTargetGroup.visible = true;
+    const col = propDrag.adaClear ? 0x34d399 : 0xff2d55;
+    dragReticleRing.material.color.setHex(col);
+    dragFootprintMat.color.setHex(col);
+  } else {
+    propDrag.validTarget = false;
+    propDrag.target = null;
+    dragTargetGroup.visible = false;
+  }
+}
+
+function cancelPropDrag() {
+  propDrag = null;
+  dragTargetGroup.visible = false;
+  if (dragBadge) dragBadge.style.display = 'none';
+}
+
+async function spawnUploadedAssetAt(rec, x, y, z) {
+  if (rec.kind === 'image') {
+    return await spawnCustomProp({ label: rec.name, w_m: rec.w_m, h_m: rec.h_m, dataUrl: rec.dataUrl }, x, z, y);
+  }
+  const tpl = uploadedTemplates.get(rec.id);
+  if (!tpl) return null;
+  const g = new THREE.Group();
+  g.name = `uploaded_${rec.id}_${Date.now().toString(36).slice(-4)}`;
+  g.userData = {
+    sku: 'custom_prop_standee',
+    uploadedId: rec.id,
+    uploadedLabel: rec.name,
+    baseSize: new THREE.Vector3(rec.d_m, rec.h_m, rec.w_m),
+    unlocked: true,
+  };
+  g.add(tpl.clone(true));
+  g.position.set(x, y, z);
+  furnitureRoot.add(g);
+  refreshStats();
+  return g;
+}
+
+async function finishPropDrag(clientX, clientY) {
+  if (!propDrag) return null;
+  const d = propDrag;
+  if (d.active && typeof clientX === 'number' && typeof clientY === 'number') {
+    updatePropDragPointer(clientX, clientY);
+  }
+  const wasValid = d.active && d.validTarget && d.target;
+  const target = d.target ? { ...d.target } : null;
+  const payload = d.payload;
+  cancelPropDrag();
+  if (!wasValid || !target) return null;
+  pushHistory('place ' + payload.label);
+  let made = null;
+  if (payload.kind === 'sku') {
+    made = spawnItem(payload.sku, target.x, target.z, 0, true, null, { y: target.y });
+  } else if (payload.kind === 'upload') {
+    const rec = uploadedAssets.get(payload.id);
+    if (rec) made = await spawnUploadedAssetAt(rec, target.x, target.y, target.z);
+  }
+  if (made) {
+    select(made);
+    refreshStats();
+  }
+  return made;
+}
+
+function updatePropDragReticle(t) {
+  if (!dragTargetGroup.visible) return;
+  const pulse = 1.0 + 0.10 * Math.sin(t * 6.0);
+  dragCrossX.rotation.z = t * 1.4;
+  dragCrossZ.rotation.z = t * 1.4;
+  dragReticleRing.material.opacity = 0.72 + 0.25 * Math.sin(t * 6.0);
+  dragGhostSlot.position.y = 0.02 + 0.015 * Math.sin(t * 4.5);
+  dragFootprint.scale.set((propDrag?.d_m || 1) * pulse, (propDrag?.w_m || 1) * pulse, 1);
+}
+
+addEventListener('pointermove', (ev) => { if (propDrag) updatePropDragPointer(ev.clientX, ev.clientY); });
+addEventListener('pointerup', (ev) => { if (propDrag) finishPropDrag(ev.clientX, ev.clientY); });
+addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape' && propDrag) { ev.preventDefault(); cancelPropDrag(); }
+});
+
+// Boot sidebar prop cards + hydrate persisted IndexedDB uploads cleanly
+renderPropsSidebar();
+dbLoadAllAssets().then(async (recs) => {
+  for (const r of recs) {
+    try { await registerUploadedAsset({ ...r, skipPersist: true }); } catch { /* ignore stale record */ }
+  }
+});
+
+window.__VIEWER_PROPS_DND__ = {
+  openPropsTab: () => { openDrawer('right'); setRightTab('props'); },
+  listSidebarProps: () => ({
+    totalCards: document.querySelectorAll('#prop-cards .prop-card').length,
+    uploaded: [...uploadedAssets.values()].map((u) => ({ id: u.id, kind: u.kind, name: u.name, w_m: u.w_m, d_m: u.d_m, h_m: u.h_m })),
+    outdoorPalletsInScene: [
+      scene.getObjectByName('west_lot_apron'),
+      ...PALLETS.map((p) => scene.getObjectByName(`west_pallet_${p.id}`)),
+    ].filter(Boolean).length,
+    yardItemsInScene: furnitureRoot.children.filter((c) => isYard(c)).length,
+  }),
+  uploadAsset: (opts) => registerUploadedAsset(opts),
+  beginDrag: (skuOrUploadId, clientX = innerWidth * 0.5, clientY = innerHeight * 0.5) => {
+    const isUp = uploadedAssets.has(skuOrUploadId);
+    const payload = isUp
+      ? { kind: 'upload', id: skuOrUploadId, label: uploadedAssets.get(skuOrUploadId).name }
+      : { kind: 'sku', sku: skuOrUploadId, label: (metaOf(skuOrUploadId)?.label || skuOrUploadId) };
+    armPropDrag(payload, clientX, clientY, true);
+    return window.__VIEWER_PROPS_DND__.getDragState();
+  },
+  moveDrag: (clientX, clientY) => {
+    updatePropDragPointer(clientX, clientY);
+    return window.__VIEWER_PROPS_DND__.getDragState();
+  },
+  dropDrag: async (clientX, clientY) => {
+    const made = await finishPropDrag(clientX, clientY);
+    return {
+      placed: Boolean(made),
+      name: made ? made.name : null,
+      pos: made ? made.position.toArray().map((v) => +v.toFixed(3)) : null,
+      itemCount: furnitureRoot.children.length,
+    };
+  },
+  cancelDrag: () => { cancelPropDrag(); return window.__VIEWER_PROPS_DND__.getDragState(); },
+  getDragState: () => ({
+    active: Boolean(propDrag && propDrag.active),
+    validTarget: Boolean(propDrag && propDrag.validTarget),
+    targetVisible: Boolean(dragTargetGroup.visible),
+    target: propDrag?.target || null,
+    adaClear: Boolean(propDrag?.adaClear),
+  }),
+};
+
 // Job 503B: NO auto-play on page load — opens STILL on the hero shot in Scroll-Walk rail mode.
 // (?camera= / ?preset= already flipped navMode to 'free' via applyPreset — never overwrite.)
 if (navMode === 'rail') applyRailPose();
@@ -4793,6 +5421,7 @@ renderer.setAnimationLoop(() => {
   // rail INSTANTLY (even paused at tau=0), then the rail advances & applies the pose.
   applyWave12Look(dt);
   railUpdate(dt);
+  updatePropDragReticle(t);
   // Wave 12 Lane B: dynamic camera-angle cutaway + throttled UI sync.
   window.__QA_CAM__ = camera;   // t2h CAM_HOOK_JS probe fallback (WebGPU path skips onBeforeRender)
   if (viewCut) viewCut.update(camera, currentMode);

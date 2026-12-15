@@ -267,6 +267,41 @@
     background: #241c12; border: 1px solid #6b5a3e; color: #f3d9a4; text-decoration: none; font-size: 11px; }
   .ar-pill:hover { background: #362a1b; border-color: #e2c997; }
   .ar-pill img { width: 18px; height: 18px; border-radius: 4px; object-fit: cover; flex-shrink: 0; }
+  /* ---- Wave 15 · Sidebar Props Tab, Upload Zone, Draggable Prop Cards & Drag Badge ---- */
+  .rtabs { display: flex; gap: 4px; padding: 6px 10px; border-bottom: 1px solid var(--hairline); flex-shrink: 0; }
+  .rtabs button { flex: 1; padding: 5px 4px; font-size: 11px; border-radius: 7px; }
+  .rtabs button.on { background: #3d3323; border-color: var(--accent-right); color: #ffe9bd; }
+  .rtab-pane { display: none; }
+  .rtab-pane.on { display: block; }
+  #prop-upload-zone { display: flex; flex-direction: column; align-items: center; gap: 4px;
+    padding: 9px 8px; margin: 4px 0 8px; border: 1.5px dashed rgba(212,163,83,.55); border-radius: 9px;
+    background: rgba(36,28,18,.65); text-align: center; cursor: pointer; transition: background .15s, border-color .15s; }
+  #prop-upload-zone:hover, #prop-upload-zone.over { background: rgba(62,48,26,.85); border-color: #f3d9a4; }
+  #prop-upload-zone small { font-size: 9.5px; color: var(--ink-dim); }
+  #prop-search { width: 100%; box-sizing: border-box; margin-bottom: 6px; }
+  .prop-cats { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 7px; }
+  .prop-cats button { font-size: 10px; padding: 3px 7px; border-radius: 999px; }
+  .prop-sec { font-size: 10px; letter-spacing: .07em; color: var(--accent-right); margin: 8px 0 4px; text-transform: uppercase; }
+  .prop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .prop-card { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 6px;
+    border-radius: 8px; background: #1d1915; border: 1px solid #383027; cursor: grab; user-select: none;
+    touch-action: none; transition: border-color .14s, background .14s, transform .1s; }
+  .prop-card:hover { background: #2a241c; border-color: var(--accent-right); }
+  .prop-card:active { cursor: grabbing; transform: scale(.98); }
+  .prop-card .thumb { width: 100%; height: 54px; border-radius: 5px; object-fit: cover;
+    background: #12100d; display: flex; align-items: center; justify-content: center;
+    font-size: 20px; color: #f3d9a4; overflow: hidden; border: 1px solid rgba(235,215,180,.08); }
+  .prop-card .thumb img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+  .prop-card .ptitle { font-size: 10.5px; color: var(--ink); font-weight: 600; line-height: 1.2;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .prop-card .pmeta { font-size: 9.5px; color: var(--ink-dim); display: flex; justify-content: space-between; gap: 3px; }
+  .prop-card .pbadge { font-size: 9px; padding: 1px 4px; border-radius: 4px; background: #2d251b; color: #f3d9a4; }
+  .prop-card .pdel { position: absolute; top: 3px; right: 3px; width: 18px; height: 18px; padding: 0;
+    border-radius: 999px; font-size: 10px; line-height: 1; background: rgba(58,20,32,.9); border-color: #7a2438; color: #ffb4c4; }
+  #drag-badge { position: fixed; z-index: 60; display: none; pointer-events: none;
+    padding: 5px 10px; border-radius: 999px; background: rgba(20,16,10,.92);
+    border: 1px solid #f3d9a4; color: #ffe9bd; font-size: 11px; white-space: nowrap;
+    box-shadow: 0 8px 24px rgba(0,0,0,.55); transform: translate(14px, -28px); }
 </style>
 </head>
 <body>
@@ -324,119 +359,107 @@
   </div>
 </aside>
 
-<!-- ================= RIGHT slim icon rail · Staging, Assets & Inspector (warm brass) ================= -->
+<!-- ================= RIGHT slim icon rail · Props, Upload & Inspector (warm brass) ================= -->
 <div class="rail rail-r" id="rail-right">
-  <button class="railtab" data-drawer="right" title="Staging, Assets &amp; Inspector  ]">🧰</button>
+  <button class="railtab" data-drawer="right" title="Props, Upload &amp; Inspector  ]">📦</button>
 </div>
-<aside class="drawer d-right" id="drawer-right" data-side="right" aria-label="Staging, assets and inspector">
-  <header class="dhead"><span class="dot"></span><b>STAGING · ASSETS · INSPECTOR</b><span class="sp"></span>
+<aside class="drawer d-right" id="drawer-right" data-side="right" aria-label="Props, upload and inspector">
+  <header class="dhead"><span class="dot"></span><b>PROPS · UPLOAD · INSPECTOR</b><span class="sp"></span>
     <button class="hbtn pop" data-pop="right" title="Pop out to 2nd monitor ↗">↗</button>
     <button class="hbtn col" data-col="right" title="Collapse ✕">✕</button></header>
+  <div class="rtabs" role="tablist" aria-label="Sidebar tabs">
+    <button id="rtab-props" data-rtab="props" class="on" role="tab">📦 Props</button>
+    <button id="rtab-inspector" data-rtab="inspector" role="tab">🎛 Inspector</button>
+    <button id="rtab-layouts" data-rtab="layouts" role="tab">📐 Layouts</button>
+  </div>
   <div class="dbody">
-    <div class="row"><label class="t">SPATIAL TOOLS · LEFT-CLICK WORKFLOW</label>
-      <button id="btn-place-asset" data-tool="place_asset" title="Left-click a floor/stage target pin, then click a West Pallet asset">+ Place Asset</button>
-      <button id="btn-pin-role" data-tool="pin_role_task" title="Left-click any spot to drop a Role/Task pin">+ Pin Role / Task</button>
-      <button id="btn-photo-prop" data-tool="prop" title="Custom photo prop standee">+ Photo Prop</button>
-    </div>
-    <div class="row"><label class="t">LAYOUT PRESET</label>
-      <select id="layout-select" style="width:100%">
-        <option value="staging_yard" selected>Empty Hall + Exterior Staging Yard</option>
-        <option value="big_stage_minimal">Big Stage + Perimeter Sound/Lights/Instruments</option>
-        <option value="minimal_open_hall">Minimal Open Hall</option>
-        <option value="empty_shell">Empty Shell Only</option>
-        <option value="banquet_dinner">Banquet Dinner</option>
-        <option value="dance_party">Dance Party</option>
-        <option value="cocktail_mixer">Cocktail Mixer</option>
-      </select>
-    </div>
-    <div class="row"><label class="t">+ STAGE &amp; RIGS (RESIZABLE)</label>
-      <button data-sku="big_stage_deck">Big Stage</button>
-      <button data-sku="stage_truss_rig">Truss Rig</button>
-      <button data-sku="projection_screen">Proj Screen</button>
-      <button data-sku="fabric_drape_wall">Drape Wall</button>
-      <button data-sku="fabric_canopy_swag">Fabric Swag</button>
-    </div>
-    <div class="row"><label class="t">+ ADD ASSET · SOUND</label>
-      <button data-sku="pa_speaker_stack">PA Stack</button>
-      <button data-sku="stage_monitor">Monitor</button>
-      <button data-sku="foh_console">FOH Console</button>
-      <button data-sku="mixing_board">Mixing Board</button>
-    </div>
-    <div class="row"><label class="t">LIGHTS</label>
-      <button data-sku="led_light_tower">LED Tower</button>
-      <button data-sku="floor_uplight">Floor Uplight</button>
-    </div>
-    <div class="row"><label class="t">INSTRUMENTS &amp; BACKLINE</label>
-      <button data-sku="drum_kit">Drum Kit</button>
-      <button data-sku="synth_guitar_rig">Synth+Amp</button>
-      <button data-sku="guitar_on_stand">Guitar Stand</button>
-      <button data-sku="mic_stand">Mic Stand</button>
-      <button data-sku="keyboard_on_stand">Keyboard Stand</button>
-      <button data-sku="conga_drums">Conga Drums</button>
-      <button data-sku="percussion_table">Percussion Table</button>
-    </div>
-    <div class="row"><label class="t">COSTUMES &amp; THEATER / IMPROV PROPS</label>
-      <button data-sku="costume_rack">Costume Rack</button>
-      <button data-sku="prop_trunk">Prop Trunk</button>
-      <button data-sku="improv_stools">Improv Stools</button>
-    </div>
-    <div class="row"><label class="t">EXPERIENCE BOOTHS</label>
-      <button data-sku="story_booth_compact">Share Your Experience Booth</button>
-      <button data-sku="exit_story_kiosk">Exit Experience Booth</button>
-    </div>
-    <div class="row"><label class="t">+ PEOPLE (1:1 SCALE)</label>
-      <button data-sku="guest_figure_a">Guest A</button>
-      <button data-sku="guest_figure_b">Guest B</button>
-      <button data-sku="guest_figure_c">Guest C</button>
-      <button data-sku="guest_group_3">Social Trio</button>
-    </div>
-    <div class="row"><label class="t">OPTIONAL FURNITURE</label>
-      <button data-sku="round_60">60&quot; Round</button>
-      <button data-sku="table_8ft">8ft Table</button>
-      <button data-sku="table_6ft">6ft Table</button>
-      <button data-sku="highboy_30">Highboy</button>
-      <button data-sku="dj_pa">DJ+PA</button>
-      <button data-sku="bar_8ft">8ft Bar</button>
-      <button data-sku="lounge_vip">VIP Lounge</button>
-    </div>
-    <div id="inspector" style="display:none">
-      <div id="insp-badge" style="margin-bottom:4px"></div>
-      <div id="insp-name" style="color:#ffd98a;margin-bottom:2px">—</div>
-      <div id="insp-dims" style="color:#9fd0ff;margin-bottom:6px">—</div>
-      <div class="row"><label class="t">RESIZE (STEP)</label>
-        <button id="rz-step1" class="on">1 ft</button>
-        <button id="rz-step2">2 ft</button>
+    <!-- TAB 1 · PROPS (Drag-to-3D-Target + User Asset Upload) -->
+    <div id="rtab-pane-props" class="rtab-pane on">
+      <div id="prop-upload-zone" role="button" tabindex="0" title="Upload a 3D .GLB/.GLTF model or .PNG/.JPG photo prop into the sidebar">
+        <button id="prop-upload-btn" type="button" style="background:#3d3323;border-color:#d4a353;color:#ffe9bd">+ Upload Asset (.GLB / Image)</button>
+        <small>Drop .glb, .gltf, .png, .jpg here · Drag any card onto the 3D floor</small>
+        <input id="prop-upload-input" type="file" accept=".glb,.gltf,.png,.jpg,.jpeg,.webp,model/gltf-binary,image/*" multiple style="display:none" />
       </div>
-      <div class="row">
-        <button id="rz-wm">W−</button><button id="rz-wp">W+</button>
-        <button id="rz-dm">D−</button><button id="rz-dp">D+</button>
-        <button id="rz-hm">H−</button><button id="rz-hp">H+</button>
+      <input id="prop-search" type="text" placeholder="Search props &amp; uploaded assets…" aria-label="Search props" />
+      <div id="prop-cats" class="prop-cats">
+        <button data-pcat="all" class="on">All</button>
+        <button data-pcat="uploaded">Uploaded</button>
+        <button data-pcat="Stage">Stage</button>
+        <button data-pcat="Sound">Sound</button>
+        <button data-pcat="Lights">Lights</button>
+        <button data-pcat="Instruments">Music</button>
+        <button data-pcat="Furniture">Tables</button>
+        <button data-pcat="Booths">Booths</button>
+        <button data-pcat="People">Cast</button>
       </div>
-      <div class="row" id="insp-quick" style="display:none"><label class="t">QUICK STAGE SIZE</label>
-        <button data-stage="12x8">12×8 ft</button>
-        <button data-stage="16x12">16×12 ft</button>
-        <button data-stage="20x12">20×12 ft</button>
-        <button data-stage="24x14">24×14 ft</button>
-      </div>
-      <div class="row"><label class="t">ROTATE</label>
-        <button id="rot-m90">−90°</button><button id="rot-m15">−15°</button>
-        <button id="rot-p15">+15°</button><button id="rot-p90">+90°</button>
-        <input id="rot-slider" type="range" min="0" max="360" step="1" value="0" />
-      </div>
-      <div class="row">
-        <button id="insp-dup">Duplicate</button>
-        <button id="insp-yard">Return to Yard</button>
-        <button id="insp-del" class="warnbtn">Delete</button>
-      </div>
-      <label style="font-size:11px;color:var(--ink-dim)"><input id="insp-unlock" type="checkbox" /> Unlock Custom Scale</label>
+      <div id="prop-cards"></div>
     </div>
-    <div class="row"><label class="t">LAYOUT I/O</label>
-      <button id="btn-export">Export JSON</button>
-      <button id="btn-import">Import JSON</button>
-      <input id="file-import" type="file" accept=".json,application/json" style="display:none" />
+
+    <!-- TAB 2 · INSPECTOR (Selected Prop Controls) -->
+    <div id="rtab-pane-inspector" class="rtab-pane">
+      <div id="insp-empty" style="color:var(--ink-dim);font-size:11px;padding:10px 2px">
+        Select any placed prop in the 3D scene to resize, rotate, duplicate, or delete it.<br/><br/>
+        Tip: <b>Double-click</b> any placed prop to move it with Shift (Height) · Ctrl (Rotate) · Option (Pan) · Cmd (Fwd/Back).
+      </div>
+      <div id="inspector" style="display:none">
+        <div id="insp-badge" style="margin-bottom:4px"></div>
+        <div id="insp-name" style="color:#ffd98a;margin-bottom:2px">—</div>
+        <div id="insp-dims" style="color:#9fd0ff;margin-bottom:6px">—</div>
+        <div class="row"><label class="t">RESIZE (STEP)</label>
+          <button id="rz-step1" class="on">1 ft</button>
+          <button id="rz-step2">2 ft</button>
+        </div>
+        <div class="row">
+          <button id="rz-wm">W−</button><button id="rz-wp">W+</button>
+          <button id="rz-dm">D−</button><button id="rz-dp">D+</button>
+          <button id="rz-hm">H−</button><button id="rz-hp">H+</button>
+        </div>
+        <div class="row" id="insp-quick" style="display:none"><label class="t">QUICK STAGE SIZE</label>
+          <button data-stage="12x8">12×8 ft</button>
+          <button data-stage="16x12">16×12 ft</button>
+          <button data-stage="20x12">20×12 ft</button>
+          <button data-stage="24x14">24×14 ft</button>
+        </div>
+        <div class="row"><label class="t">ROTATE</label>
+          <button id="rot-m90">−90°</button><button id="rot-m15">−15°</button>
+          <button id="rot-p15">+15°</button><button id="rot-p90">+90°</button>
+          <input id="rot-slider" type="range" min="0" max="360" step="1" value="0" />
+        </div>
+        <div class="row">
+          <button id="insp-dup">Duplicate</button>
+          <button id="insp-del" class="warnbtn">Delete</button>
+        </div>
+        <label style="font-size:11px;color:var(--ink-dim)"><input id="insp-unlock" type="checkbox" /> Unlock Custom Scale</label>
+      </div>
+    </div>
+
+    <!-- TAB 3 · LAYOUTS & SPATIAL PINS -->
+    <div id="rtab-pane-layouts" class="rtab-pane">
+      <div class="row"><label class="t">SPATIAL TOOLS</label>
+        <button id="btn-pin-role" data-tool="pin_role_task" title="Left-click any spot to drop a Role/Task pin">+ Pin Role / Task</button>
+        <button id="btn-photo-prop" data-tool="prop" title="Custom photo prop standee">+ Photo Prop</button>
+        <button id="btn-undo-side" title="Undo (Cmd/Ctrl+Z)">↶ Undo</button>
+        <button id="btn-redo-side" title="Redo (Cmd/Ctrl+Shift+Z)">↷ Redo</button>
+      </div>
+      <div class="row"><label class="t">LAYOUT PRESET</label>
+        <select id="layout-select" style="width:100%">
+          <option value="empty_shell" selected>Clean 1899 Odd Fellows Hall (Default)</option>
+          <option value="big_stage_minimal">Big Stage + Perimeter Sound/Lights/Instruments</option>
+          <option value="minimal_open_hall">Minimal Open Hall</option>
+          <option value="banquet_dinner">Banquet Dinner</option>
+          <option value="dance_party">Dance Party</option>
+          <option value="cocktail_mixer">Cocktail Mixer</option>
+        </select>
+      </div>
+      <div class="row"><label class="t">LAYOUT I/O</label>
+        <button id="btn-export">Export JSON</button>
+        <button id="btn-import">Import JSON</button>
+        <input id="file-import" type="file" accept=".json,application/json" style="display:none" />
+      </div>
     </div>
   </div>
 </aside>
+<div id="drag-badge">📦 Dragging Prop · Release on 3D target to place · Esc to cancel</div>
 
 <!-- ================= TOP minimal pill + pull-down · Walkthrough & Atmosphere (champagne) ================= -->
 <div id="toppill" role="toolbar" aria-label="Walkthrough controls">
@@ -452,10 +475,10 @@
   <input id="top-speed-slider" type="range" min="0.25" max="10" step="0.25" value="1"
     style="width:96px;accent-color:#e2c997;vertical-align:middle" title="Scroll Walk & Free Explore speed multiplier" />
   <span id="top-speed-readout" style="font-size:11px;color:#f3d9a4;min-width:38px;text-align:right;font-variant-numeric:tabular-nums">1.0×</span>
-  <!-- Wave 12 undo-redo QA flow: always-visible '+ Place Asset' entry point (drawer-free) -->
-  <button id="btn-place-asset-top" class="toolchip" data-tool="place_asset"
-    style="font-size:11px;padding:3px 9px;border-radius:999px;border:1px solid #6b5a3e;background:#241c12;color:#f3d9a4;cursor:pointer"
-    title="Crosshair place mode (P)">+ Place Asset</button>
+  <!-- Wave 15 · prominent Props pill button opening Sidebar Props Tab -->
+  <button id="btn-props-top" class="toolchip"
+    style="font-size:11px;padding:3px 10px;border-radius:999px;border:1px solid #d4a353;background:#2d2314;color:#ffe9bd;cursor:pointer"
+    title="Open Props &amp; Upload Sidebar (drag props onto 3D floor)">📦 Props</button>
   <button id="top-toggle" title="Lighting &amp; atmosphere  L">▾</button>
 </div>
 <!-- Wave 12 Addendum 3 · on-screen vertical elevation hold buttons -->
@@ -474,11 +497,10 @@
       <button data-jump="hall">Grand Hall</button>
       <button data-jump="billiards">Billiards</button>
       <button data-jump="fl3">3rd Fl</button>
-      <button data-jump="pallets">West Pallets</button>
       <button data-jump="topdown">Top-Down</button>
     </div>
     <div class="row"><label class="t">SPATIAL TOOLS</label>
-      <button data-tool="place_asset">+ Place Asset</button>
+      <button id="btn-props-drawer" title="Open Props &amp; Upload Sidebar">📦 Props &amp; Upload</button>
       <button data-tool="pin_role_task">+ Pin Role / Task</button>
       <button data-tool="prop">+ Photo Prop</button>
       <button id="btn-tape" title="3D tape measure (M) — magnetic corner/edge snap, LEVEL by default, SHIFT = free angle">📏 Tape Measure</button>
