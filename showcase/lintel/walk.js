@@ -1,3 +1,5 @@
+import {installClosure} from './closure.js';
+import {timing,duration,chapters,reveals,makeRoute,ramp,clamp} from './timing.js';
 import * as T from 'three';
 import {loadImaginariumBuilding,resolveBase,designerUrl} from '../shared/showcase_core.js';
 import {arrival} from '../../arrival.js';
@@ -34,7 +36,7 @@ for(const [x,y,z,power,range] of [[0,3.5,13,16,7],[0,5.6,7,12,8],[1.5,7.1,2,7,7]
 scene.updateMatrixWorld(true);
 const doors=['l','r'].map((side,i)=>{
   const pivot=new T.Group();
-  pivot.position.set(i?.88:-.88,0,13.22);
+  pivot.position.set(i ? .88 : -.88,0,13.22);
   b.groups.f1.add(pivot);
   for(const item of ['leaf','glass_lower','glass_upper','hardware']){
     pivot.attach(b.exterior.getObjectByName('entrance_door_'+item+'_'+side));
@@ -58,24 +60,17 @@ ground.rotation.x=-Math.PI/2;
 ground.position.y=-.045;
 ground.receiveShadow=true;
 scene.add(ground);
+const closeRoof=installClosure(renderer,b.root);
 const render=planRenderer(renderer,scene,b,camera);
-const curve=offset=>new T.CatmullRomCurve3(arrival.slice(2).map(p=>new T.Vector3(...p.slice(offset,offset+3))));
-const path=curve(0), gaze=curve(3);
+const stops=arrival.slice(2);
+const path=new T.CatmullRomCurve3(stops.map(p=>new T.Vector3(...p.slice(0,3))));
+const views=new T.CatmullRomCurve3(stops.map((p,i)=>
+  new T.Vector3(...p.slice(3,6)).sub(path.points[i]).normalize()));
+const direction=t=>views.getPoint(t).normalize();
+const route=makeRoute(path,direction);
 path.arcLengthDivisions=4096;
 const lerp=T.MathUtils.lerp;
-const ramp=(a,b,x)=>T.MathUtils.smoothstep(x,a,b);
-const clamp=x=>T.MathUtils.clamp(x,0,1);
 const eye=new T.Vector3(),look=new T.Vector3();
-const chapters=[
-  [0,'Plan','Middle floor','A–102   /   MODEL DIMENSIONS'],
-  [.164,'Rise','Walls in section','02   /   VERTICAL CUT'],
-  [.32,'Pearl St','Pearl Street','03   /   CENTRAL ENTRY'],
-  [.49,'Stair','The public stair','04   /   GROUND TO MIDDLE'],
-  [.65,'Hall','Grand Hall','05   /   MIDDLE FLOOR'],
-  [.71,'Dais','North dais','06   /   STAGE END'],
-  [.90,'West stair','West stair','07   /   GALLERY ACCESS'],
-  [1,'Gallery','West gallery','08   /   TOP FLOOR']
-];
 for(const [p,label] of chapters){
   const button=document.createElement('button');
   button.textContent=label;
@@ -84,45 +79,51 @@ for(const [p,label] of chapters){
 }
 function draw(p){
   const wide=camera.aspect>1.08;
-  const height=lerp(5.5,16.6,ramp(.052,.239,p));
-  const flat=ramp(.014,.254,p);
-  const near=ramp(.245,.362,p);
-  ground.visible=p>.245;
-  const walk=clamp((p-.362)/.638);
-  const parameter=path.getUtoTmapping(walk);
+  const {rise,close,turn,approach,colors,chapter:current}=timing(p);
+  const height=lerp(5.5,16.6,rise);
+  const covers=closeRoof(close);
+  ground.visible=close===1;
+  const parameter=route(p);
+  // A high view protects the floor plan until the ceiling and roof are on.
   const initial=wide?Math.max(27.6,47/camera.aspect):Math.max(53,24/camera.aspect);
-  const frame=lerp(initial,Math.max(32,44/camera.aspect),flat)+5*Math.sin(Math.PI*flat);
-  const lens=lerp(2.4,35,flat);
+  const frame=lerp(initial,Math.max(33,43/camera.aspect),turn)+7*Math.sin(Math.PI*turn);
+  const lens=2.4+7*rise+25.6*turn;
   const distance=frame/(2*Math.tan(T.MathUtils.degToRad(lens*.5)));
-  const azimuth=lerp(wide?Math.PI*.5:0,.41,ramp(.063,.26,p));
-  const zenith=1.34*flat+.00001;
-  look.set(0,lerp(4.3,7,flat),lerp(-2.3,-1,flat));
+  const azimuth=lerp(wide?Math.PI*.5-.12*rise:0,.57,turn);
+  const zenith=lerp((wide ? .265 : .16)*rise,1.215,turn)+.00001;
+  look.set(0,lerp(4.3,4.7,turn),lerp(-2.3,1.35,turn));
   eye.setFromSphericalCoords(distance,zenith,azimuth).add(look);
-  // Descend onto the pavement first. The rest of the shot shares the designer rail.
-  eye.lerp(path.getPoint(parameter),near);
-  look.lerp(gaze.getPoint(parameter),near);
+  // Ease the apparent scale change on approach. A linear position blend
+  // would speed up sharply in the last few metres before the doorway.
+  const blend=1-Math.expm1((1-approach)*1.65)/Math.expm1(1.65);
+  const railEye=path.getPoint(parameter);
+  eye.lerp(railEye,blend);
+  look.lerp(railEye.addScaledVector(direction(parameter),7),blend);
   camera.position.copy(eye);
   camera.lookAt(look);
   camera.near=Math.max(.04,eye.distanceTo(look)-39);
   camera.far=eye.distanceTo(look)+100;
-  camera.fov=lerp(lens,lerp(65,76,ramp(.36,.43,p)),near);
+  camera.fov=lerp(lens,lerp(65,73,ramp(.445,.474,p)),approach);
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
-  doors.forEach((g,i)=>g.rotation.y=(i?-1:1)*1.52*ramp(.355,.421,p));
-  render(p,height);
-  annotate($('keys'),camera,1-ramp(.024,.074,p),wide,path);
-  const current=[0,.063,.249,.439,.606,.683,.839,.956].findLastIndex(v=>v<=p);
+  doors.forEach((g,i)=>g.rotation.y=(i?-1:1)*1.52*ramp(.435,.466,p));
+  render(p,height,colors);
+  annotate($('keys'),camera,1-ramp(.005,.039,p),wide,path);
   for(const [i,button] of [...$('chapters').children].entries()){
     if(i===current) button.setAttribute('aria-current','step'); else button.removeAttribute('aria-current');
   }
-  document.querySelector('h1').textContent=chapters[current][2];
+  const roofing=p>=.18&&p<.228;
+  document.querySelector('h1').textContent=roofing?'Roof enclosure':chapters[current][2];
   $('sheet').textContent=chapters[current][3];
-  $('readout').textContent=p<.24 ? 'Cut +'+(height-4.3).toFixed(2)+' m above F2   ·   Model estimate' :
-    '1543 Pearl Street    /    Boulder, CO';
+  const reveal=reveals.findIndex(r=>p>=r.start&&p<r.resume);
+  $('readout').textContent=roofing?'Roof   ·   '+Math.round(close*100)+'%':
+    p<.18?'Cut +'+(height-4.3).toFixed(2)+' m above F2   ·   Model estimate':
+    reveal>=0?'Color   ·   '+Math.round(colors[reveal]*100)+'%':'1543 Pearl Street    /    Boulder, CO';
   $('percent').textContent=Math.round(p*100)+'%';
   $('progress').value=Math.round(p*10000);
   $('progress').style.setProperty('--filled',100*p+'%');
   window.__SHOWCASE_STATE__={ready:true,tau:p,height,eye:eye.toArray(),aim:look.toArray(),chapter:current,
+    covers,close,colors,fov:camera.fov,duration,playing,
     components:b.root.children.filter(o=>o.isGroup).map(o=>o.name)};
 }
 
@@ -139,6 +140,7 @@ function resize(){
 function play(on){
   playing=on;
   $('play').textContent=on?'Ⅱ Pause':'▶ Play';
+  dirty=true;
   if(!on)aim=progress;
 }
 function seek(p){
@@ -147,32 +149,60 @@ function seek(p){
   dirty=true;
 }
 function jump(p){play(false);seek(p)}
-function toggle(){if(progress>=.999)seek(0);play(!playing)}
+function toggle(){if(!playing && progress>=1)seek(0);play(!playing)}
 $('play').onclick=toggle;
 $('rewind').onclick=()=>jump(0);
 $('progress').oninput=e=>jump(+e.target.value/10000);
-for(const event of ['wheel','touchstart'])addEventListener(event,()=>{if(playing)play(false)},{passive:true});
+const rate=()=>Number($('speed').value);
+function nudge(pixels){
+  if(playing)play(false);
+  // Limit queued motion. A strong trackpad flick must not skip a whole room.
+  const step=T.MathUtils.clamp(pixels,-400,400)*rate()/extent();
+  if(step*(aim-progress)<0)aim=progress;
+  const queue=.0025*rate();
+  aim=clamp(progress+T.MathUtils.clamp(aim-progress+step,-queue,queue));
+  scrollTo({top:aim*extent(),behavior:'instant'});
+}
+addEventListener('wheel',e=>{
+  if(e.ctrlKey||e.metaKey||e.target.closest('select'))return;
+  e.preventDefault();
+  nudge(e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1));
+},{passive:false});
+let touchY;
+$('scene').addEventListener('touchstart',e=>{
+  if(playing)play(false);
+  touchY=e.touches[0].clientY;
+},{passive:true});
+$('scene').addEventListener('touchmove',e=>{
+  if(e.touches.length!==1)return;
+  nudge(touchY-e.touches[0].clientY);
+  touchY=e.touches[0].clientY;
+},{passive:true});
 addEventListener('scroll',()=>{
   const y=clamp(scrollY/extent());
   if(!playing && Math.abs(y-aim)>1/extent())aim=y;
 },{passive:true});
-addEventListener('resize',resize);
+addEventListener('resize',()=>{resize();seek(progress)});
 addEventListener('keydown',e=>{
-  if(e.target.matches('input,button,select,a'))return;
+  if(e.target.matches('input,select')||e.key===' '&&e.target.matches('a,button'))return;
   if(e.key===' '){e.preventDefault();toggle()}
   else if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){
     e.preventDefault();
-    jump(e.key==='Home'?0:e.key==='End'?1:progress+(e.key==='ArrowRight'?.015:-.015));
+    jump(e.key==='Home'?0:e.key==='End'?1:progress+(e.key==='ArrowRight' ? .001 : -.001));
   }else if(playing)play(false);
 });
 function animate(now){
   const dt=Math.min(.1,(now-previous)/1000);
   previous=now;
   if(playing){
-    seek(progress+dt*Number($('speed').value)/67);
-    if(progress===1)play(false);
+    const next=progress+dt*rate()/duration;
+    const stop=$('hold').checked&&reveals.find(r=>progress<r.end&&next>=r.end);
+    seek(stop?stop.end:next);
+    if(stop||progress===1)play(false);
   }else if(progress!==aim){
-    progress=Math.abs(aim-progress)<.00005?aim:lerp(progress,aim,1-Math.exp(-dt*11));
+    const limit=dt*2*rate()/duration;
+    const delta=(aim-progress)*(1-Math.exp(-dt*15));
+    progress=Math.abs(aim-progress)<.00002?aim:progress+T.MathUtils.clamp(delta,-limit,limit);
     dirty=true;
   }
   if(dirty){draw(progress);dirty=false}
