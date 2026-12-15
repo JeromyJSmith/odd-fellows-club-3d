@@ -88,10 +88,11 @@ export function planRenderer(renderer,scene,building,camera,cues,street,stops){
         bool envelope=cue.b>.1 && cue.b<.65;
         bool windowPane=cue.b>.4 && cue.b<.65;
         float when;
-        float pane=1.,clock=time;
+        float pane=1.,clock=time,feather=.004;
         if(pavement){
           // Jointed concrete at the actual curb step. Follow the corner
           // away from Pearl along the length of the east sidewalk.
+          feather=.003;
           bool east=w.x>7.93 && w.z<15.4;
           when=east ? .314+.008*clamp((15.4-w.z)/41.4,0.,1.):
                              .404+.012*clamp((8.-w.x)/12.,0.,1.)+.002*clamp((w.z-15.4)/3.,0.,1.);
@@ -126,12 +127,13 @@ export function planRenderer(renderer,scene,building,camera,cues,street,stops){
           if(windowPane && !south){
             // The individual pane cue climbs from zero to one. Let its
             // upper leadwork clear first, with no whole-window dissolve.
-            pane=step(.12+.68*down,cue.a);
+            pane=smoothstep(.25*down,.73+.25*down,cue.a);
           }
         }else{
           // Route distance is reversible. Keep each room behind its own
           // threshold, including where two floors share the same footprint.
           clock=travel;
+          feather=1.05;
           if(w.y<4.25 || (w.z>3.8 && abs(w.x)<1.32 && w.y<5.3 && w.z<7.76)){
             when=max(5.6,16.7-w.z+.25*abs(w.x));
           }else if(w.z<.94){
@@ -170,9 +172,9 @@ export function planRenderer(renderer,scene,building,camera,cues,street,stops){
             when=hall-10.3+(3.85-w.z)*.55+1.1*abs(w.x);
           }
         }
-        // Only smooth the edge at pixel scale, even at depth breaks.
-        float aa=clamp(.65*fwidth(when),.000002,time<.493?.00010:.018);
-        float fill=pane*smoothstep(-aa,aa,clock-when);
+        // Let the ink fall away gradually into the actual material.
+        // Exterior cues are in timeline units, interior cues in metres.
+        float fill=pane*smoothstep(when,when+feather,clock);
         if(cue.g>.5 && !pavement)fill=cue.r;
         // Cut faces carry a negative red marker, never a cyan pigment.
         if(c.r<0.)fill=0.;

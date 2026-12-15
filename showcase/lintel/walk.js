@@ -86,7 +86,7 @@ const chapters=[
   [.542,'Stair','The public stair','04   /   GROUND TO MIDDLE'],
   [.65,'Hall','Grand Hall','05   /   MIDDLE FLOOR'],
   [.682,'Dais','North dais','06   /   STAGE END'],
-  [marks.west+.007,'West stair','West stair','07   /   GALLERY ACCESS'],
+  [marks.doorway,'West stair','West stair','07   /   GALLERY ACCESS'],
   [marks.gallery,'Gallery','West gallery','08   /   TOP FLOOR'],
   [marks.return+.012,'Hall loop','Grand Hall','09   /   RETURN LOOP'],
   [marks.passage,'East passage','East passage','10   /   MIDDLE FLOOR'],
@@ -127,8 +127,12 @@ function draw(t){
   look.y+=lift;
   look.z-=track;
 
-  const {entry,target,m}=pose(p);
+  const {entry,target,m,turn}=pose(p);
   camera.fov=lerp(lens,lerp(65,76,ramp(.47,.512,p)),approach);
+  // Narrow the frame only as the windows enter it. Keep the four
+  // arches together in landscape and fit them to portrait screens.
+  const glassLens=T.MathUtils.radToDeg(2*Math.atan(.69/camera.aspect));
+  camera.fov=lerp(camera.fov,T.MathUtils.clamp(glassLens,43,108),ramp(.52,1,turn));
   if(approach===1){
     eye.copy(entry);look.copy(target);
   }else if(approach>0){
@@ -152,13 +156,17 @@ function draw(t){
   render(p,height,state,m);
   editor.update(t);
   annotate($('keys'),camera,1-ramp(.024,.074,p),wide,path,metres.hall);
-  const current=[0,.063,.229,.504,.616,.673,marks.west-.004,marks.gallery-.01,
+  const current=[0,.063,.229,.504,.616,.673,marks.doorway-.001,marks.gallery-.01,
     marks.return,marks.exit,marks.billiards,marks.rooms,marks.switchback-.007].findLastIndex(v=>v<=p);
   for(const [i,button] of [...$('chapters').children].entries()){
     if(i===current) button.setAttribute('aria-current','step'); else button.removeAttribute('aria-current');
   }
   document.querySelector('h1').textContent=chapters[current][2];
   $('sheet').textContent=chapters[current][3];
+  if(turn>.6){
+    document.querySelector('h1').textContent='Stained glass';
+    $('sheet').textContent='07   /   EAST WINDOWS';
+  }
   if(current===2){
     if(p>=.282&&p<.394){
       document.querySelector('h1').textContent='16th Street';
@@ -224,8 +232,12 @@ function animate(now){
   previous=now;
   if(playing){
     const seconds=dt*Number($('speed').value);
-    seek(progress<.47?progress+seconds/pace(progress):advance(progress,seconds));
-    if(progress===1)play(false);
+    const next=progress<.47?progress+seconds/pace(progress):advance(progress,seconds);
+    // Land on the same frame at every playback speed. Only a second
+    // explicit Play continues beyond this view.
+    const stop=progress<marks.glass&&next>=marks.glass;
+    seek(stop?marks.glass:next);
+    if(stop||progress===1)play(false);
   }else if(progress!==aim){
     // Slow scroll bursts through the elevations and thresholds. Direct
     // scrubbing, chapter jumps and the timing editor remain frame-exact.
@@ -256,7 +268,7 @@ T.DefaultLoadingManager.onLoad=()=>dirty=true;
 resize();
 // Both the hub and the earlier shared preview start on the flat drawing.
 // Only explicit editor links open partway through the sequence.
-jump(0);
+jump(query.get('shot')==='west'&&!editMode?marks.doorway:0);
 if(editMode==='color'||editMode==='layers'){
   jump(editMode==='color' ? .65 : .105);
   editor.open(editMode==='color'?'shell/floor':'overhead');

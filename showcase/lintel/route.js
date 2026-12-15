@@ -95,17 +95,29 @@ export function buildRoute(arrival){
   // of the timeline by travel time, including all new rooms.
   const anchors=[[0,.47],[hall,.62],[dais,.70],[length,1]];
   const span=anchors.map(([m,p])=>[samples[Math.round(m/ds)].elapsed,p]);
+  // The marked viewpoint is just inside the chamfer. Keep the walking
+  // distance fixed while the visitor turns left to the east windows.
+  const doorway=.7235, glass=.731, back=.7385, join=.746;
+  const [start,finish]=span.slice(-2);
+  const secondsAt=p=>T.MathUtils.mapLinear(p,start[1],finish[1],start[0],finish[0]);
+  const stop=secondsAt(doorway),panSeconds=5.6;
+  const exit=secondsAt(join)+2*panSeconds;
+  span.splice(-1,1,[stop,doorway],[stop+panSeconds,glass],[stop+2*panSeconds,back],
+    [exit,join],[elapsed+2*panSeconds,1]);
   function segment(s,key){
     let i=1;
     while(i<span.length-1&&s>span[i][key])i++;
     return [span[i-1],span[i]];
   }
   const timeAt=m=>{
-    const sec=samples[Math.round(m/ds)].elapsed;
+    const walked=samples[Math.round(m/ds)].elapsed;
+    const sec=walked>stop?walked+2*panSeconds:walked;
     const [[a,p],[b,q]]=segment(sec,0);
     return T.MathUtils.mapLinear(sec,a,b,p,q);
   };
   const marks=Object.fromEntries(Object.entries(metres).map(([key,m])=>[key,timeAt(m)]));
+  marks.doorway=doorway;
+  marks.glass=glass;
   function pace(p){
     const [[a,t],[b,u]]=segment(p,1);
     return (b-a)/(u-t);
@@ -115,13 +127,15 @@ export function buildRoute(arrival){
   // preceding chapter's scale and lurch forward at the dais.
   function advance(p,seconds){
     const [[a,t],[b,u]]=segment(p,1);
-    const next=T.MathUtils.clamp(T.MathUtils.mapLinear(p,t,u,a,b)+seconds,0,elapsed);
+    const next=T.MathUtils.clamp(T.MathUtils.mapLinear(p,t,u,a,b)+seconds,0,span.at(-1)[0]);
     const [[c,v],[d,w]]=segment(next,0);
     return T.MathUtils.mapLinear(next,c,d,v,w);
   }
   function pose(p){
     const [[a,t],[b,u]]=segment(p,1);
-    const sec=T.MathUtils.mapLinear(Math.max(.47,p),t,u,a,b);
+    const clock=T.MathUtils.mapLinear(Math.max(.47,p),t,u,a,b);
+    const sec=clock-T.MathUtils.clamp(clock-stop,0,2*panSeconds);
+    const turn=ramp(doorway,glass,p)-ramp(glass,back,p);
     let l=0,r=n;
     while(r-l>1){
       const k=(l+r)>>1;
@@ -130,8 +144,14 @@ export function buildRoute(arrival){
     const mix=k=>T.MathUtils.mapLinear(sec,samples[l].elapsed,samples[r].elapsed,samples[l][k],samples[r][k]);
     const yaw=mix('yaw'),pitch=mix('pitch'),m=mix('m');
     const entry=at(m);
-    const target=new T.Vector3().setFromSphericalCoords(5,Math.PI/2-pitch,Math.PI-yaw).add(entry);
-    return {entry,target,m};
+    // Aim between the two middle panes. Unwrap the angle across south
+    // so the camera never takes the long way around through the stair.
+    const east=7.7-entry.x,north=entry.z+6.7;
+    const delta=Math.atan2(east,north)-yaw;
+    const bearing=yaw+turn*Math.atan2(Math.sin(delta),Math.cos(delta));
+    const tilt=T.MathUtils.lerp(pitch,Math.atan2(7.4-entry.y,Math.hypot(east,north)),turn);
+    const target=new T.Vector3().setFromSphericalCoords(5,Math.PI/2-tilt,Math.PI-bearing).add(entry);
+    return {entry,target,m,turn};
   }
   return {path,pose,pace,advance,marks,metres,length};
 }
