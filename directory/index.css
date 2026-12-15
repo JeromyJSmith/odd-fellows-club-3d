@@ -177,3 +177,9 @@ h2 {font:400 32px/1.1 var(--serif);letter-spacing:-.03em}
 .study-index .intro p,.study-index .actions,.study-index .location{display:none}
 .study-index .drawing{right:0;height:115%;width:auto;top:4%}
 @media(max-width:635px){.study-index .drawing{display:none}}
+.plan-walk{display:inline-flex;gap:8px;align-items:center;color:var(--gold);margin-top:14px;font-weight:600;font-size:15px}
+.plan-walk svg{width:20px;height:20px}
+.plan-walk:hover{color:white}
+.study-index .intro{display:flex;align-items:center;gap:22px;flex-wrap:wrap}
+.study-index .plan-walk{margin:0;background:var(--gold);color:var(--ink);padding:10px 16px;border-radius:7px}
+@media(max-width:780px){.study-index .intro{justify-content:center;gap:12px}.study-index .drawing{display:none}}

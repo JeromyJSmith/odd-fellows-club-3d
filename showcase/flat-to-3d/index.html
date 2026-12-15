@@ -14,7 +14,7 @@
 <main>
   <nav id="master-bar" aria-label="Architectural studies">
     <a class="venue-index" aria-label="Return to index">Index</a>
-    <a class="hub" href="../#styles">Showcases</a>
+    <a class="walk" href="../lintel/">Plan walk</a>
     <div id="num-strip"></div>
     <a class="designer">Designer ↗</a>
   </nav>
@@ -39,5 +39,9 @@
     <a id="next"></a>
   </footer>
 </main>
-<script type="module" src="./player.js"></script>
+<script type="module">
+  const params=new URLSearchParams(location.search);
+  if(params.has('study')||params.has('mode'))await import('./player.js');
+  else location.replace('../lintel/'+location.search+location.hash);
+</script>
 </body></html>

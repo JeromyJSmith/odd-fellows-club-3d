@@ -373,7 +373,10 @@ export async function loadImaginariumBuilding(scene, opts = {}) {
   const jobs = [loader.loadAsync(modelUrl('models/exterior/odd_fellows_exterior.glb'))];
   // Graceful skip: a not-yet-shipped nested GLB (e.g. t2g Job 804 west_locker_corridor)
   // resolves to null instead of rejecting the whole scene.
-  for (const [, rel] of NESTED) jobs.push(loader.loadAsync(modelUrl(rel)).catch(() => null));
+  for (const [, rel] of NESTED) jobs.push(loader.loadAsync(modelUrl(rel)).catch(error => {
+    if (opts.requireComplete) throw error;
+    return null;
+  }));
   const results = await Promise.all(jobs);
 
   const exterior = results[0].scene;
@@ -678,12 +681,12 @@ export async function loadImaginariumBuilding(scene, opts = {}) {
 
 const STYLES = [
   ['hub', 'Hub', 'index.html'],
-  ['flat-to-3d', 'Flat-to-3D', 'flat-to-3d/'],
+  ['flat-to-3d', '7 studies', 'flat-to-3d/?study=01'],
   ['ferrow', 'Ferrow', 'ferrow/'],
   ['aerix', 'AERIX', 'aerix/'],
   ['kelingking', 'Kelingking', 'kelingking/'],
   ['veloce', 'Veloce', 'veloce/'],
-  ['lintel', 'Lintel', 'lintel/'],
+  ['lintel', 'Plan walk', 'lintel/'],
 ];
 
 export function mountStyleSwitcher(activeKey = 'hub') {

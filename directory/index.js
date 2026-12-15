@@ -34,7 +34,7 @@ for(const study of studies) entries.push({...study, category:'showcases',label:'
 for (const [id,title,label] of [
   ['','Showcase Collection','All 12 experiences'],
   ['ferrow','Ferrow','Drafting'],['aerix','Aerix','Aerial'],
-  ['kelingking','Kelingking','Descent'],['veloce','Veloce','Motion'],['lintel','Lintel','Details']
+  ['kelingking','Kelingking','Descent'],['veloce','Veloce','Motion'],['lintel','Walk the Floor Plan','Lintel · Plan to gallery']
 ]) {
   entries.push({id:id||'hub',title,label,category:'showcases',url:showcase+(id?id+'/':''),
     image:id?asset(id):showcase+'photos/grand_hall_glass.jpg',editor:designer});

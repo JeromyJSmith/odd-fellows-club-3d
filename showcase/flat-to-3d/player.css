@@ -67,3 +67,6 @@ figcaption{position:absolute;left:0;bottom:0;padding:5px 8px;background:#26231f;
   #bars:after{left:calc(var(--label) + 10px + (100% - var(--label) - 20px)*var(--today))}
 }
 @media(max-height:540px){#title{top:0;padding:5px 8px}h1{font-size:16px}#note{bottom:0;padding:5px}#bars>div,.axis{line-height:13px;font-size:9px}nav,footer,#num-strip{min-height:40px;height:40px}}
+.walk{color:var(--orange)}
+@media(max-width:1060px){.designer{display:none}}
+@media(max-width:420px){nav .walk{font-size:10px}nav a.venue-index{padding:6px!important}nav{gap:4px}}
