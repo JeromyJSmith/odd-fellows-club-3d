@@ -352,6 +352,39 @@
     #toppill button { padding-inline:6px; }
     #top-speed-slider { width:60px!important; }
   }
+
+  #arrange-toggle, [data-arrange-open] { color:#241905; background:#edcf96; font-weight:650; }
+  #arrange-bar { position:fixed; top:94px; left:50%; transform:translateX(-50%); z-index:55;
+    width:min(640px,calc(100vw - 24px)); box-sizing:border-box; max-height:calc(100dvh - 110px); overflow:auto;
+    padding:12px; border:1px solid #efcd8d66; border-radius:17px; background:#171512e8;
+    box-shadow:0 14px 40px #0007; backdrop-filter:blur(22px); color:#f7e8cf; }
+  #show-bar[hidden] + #arrange-bar { top:54px; }
+  #arrange-bar[hidden], #toolbar-more { display:none; }
+  #arrange-bar div { display:flex; flex-wrap:wrap; align-items:center; gap:5px; }
+  #arrange-bar button { font-size:11px; padding:6px 9px; border-radius:12px; white-space:normal; }
+  #arrange-input { color:#fff; background:#0005; border:1px solid #ebce966b; padding:9px; border-radius:10px;
+    font:14px system-ui; flex:1; min-width:0; width:100%; }
+  #arrange-bar .arrange-line { flex-wrap:nowrap; }
+  #arrange-bar [type=submit] { background:#edcf96; color:#261a0b; }
+  #arrange-bar .remixes { margin-top:9px; }
+  #arrange-status { display:block; margin:9px 0; overflow-wrap:anywhere; font:12px/1.4 system-ui; }
+  body.popout #arrange-bar { position:static; transform:none; width:100%; max-height:none; margin-bottom:12px; }
+  #toppill { box-sizing:border-box; }
+  @media(max-width:1320px) {
+    #toppill button { padding-inline:4px; }
+    #toppill #scenario-select { width:132px; }
+  }
+  @media(max-width:1260px) {
+    #toppill { width:max-content; max-width:calc(100vw - 72px); flex-wrap:wrap; justify-content:center; }
+    #toppill #scenario-select { width:clamp(80px,calc(100vw - 280px),160px); min-width:0; flex:0 1 auto; }
+    #toppill #toolbar-more { padding-inline:3px; }
+    #toolbar-more { display:block; order:-1; }
+    #arrange-toggle { order:-2; }
+    #toppill:not(.expanded) > :not(.venue-index,#scenario-select,#toolbar-more,#arrange-toggle) { display:none; }
+    #toppill.expanded { border-radius:16px; max-height:65dvh; overflow:auto; }
+    #toppill.expanded > * { order:0; }
+    #arrange-input { font-size:16px; }
+  }
 </style>
 <link rel="stylesheet" href="./index-link.css">
 </head>
@@ -483,6 +516,7 @@
 
     <!-- TAB 3 · LAYOUTS & SPATIAL PINS -->
     <div id="rtab-pane-layouts" class="rtab-pane">
+      <button data-arrange-open>✨ Arrange</button>
       <label class="t">EVENT SCENARIOS</label>
       <div class="show-controls" hidden></div>
       <div class="scenario-cards"></div>
@@ -520,10 +554,26 @@
 
 <!-- ================= TOP minimal pill + pull-down · Walkthrough & Atmosphere (champagne) ================= -->
 <div id="show-bar" class="show-controls" role="group" aria-label="Show time and capture lenses" hidden></div>
+<form id="arrange-bar" hidden aria-label="Arrange the hall">
+  <div class="arrange-line">
+    <input id="arrange-input" type="text" autocomplete="off" aria-label="Describe your arrangement" placeholder="Describe your event" required>
+    <button type="submit">Arrange</button>
+    <button type="button" data-close aria-label="Close Arrange">✕</button>
+  </div>
+  <div class="remixes" aria-label="Remix suggestions"></div>
+  <output id="arrange-status" role="status">Try a layout, then refine it with another prompt.</output>
+  <div>
+    <button type="button" data-undo disabled>Undo</button>
+    <button type="button" data-share disabled>Share</button>
+    <button type="button" data-export disabled>Export JSON</button>
+  </div>
+</form>
 <div id="toppill" role="toolbar" aria-label="Walkthrough controls">
   <a class="venue-index" href="./index.html" aria-label="Return to index">Index</a>
   <span class="brand">IMAGINARIUM</span>
-  <select id="scenario-select" aria-label="Event scenario" disabled><option value="">Scenario · Off</option></select>
+  <select id="scenario-select" aria-label="Event scenario" disabled><option value="">Scenario</option></select>
+  <button id="arrange-toggle" aria-controls="arrange-bar" aria-expanded="false" title="Arrange (/ or ⌘/Ctrl K)">✨ Arrange</button>
+  <button id="toolbar-more" aria-label="More controls" aria-expanded="false">•••</button>
   <button id="nav-rail" class="on" title="Guided scroll-along-path walkthrough (default)">Scroll Walk</button>
   <button id="nav-free" title="Look around, pan or walk with WASD">Free Explore</button>
   <button id="rail-play" title="Auto-advance the walkthrough">▶ Play</button>
@@ -764,6 +814,74 @@
  * time with the main 3D window via native BroadcastChannel('imaginarium-ui-sync').
  * Closing the pop-out posts {type:'popout_closed'} so the drawer re-docks cleanly. */
 (function () {
+  window.bindArrange=function(send,root) {
+    const form=document.getElementById('arrange-bar'), input=form.querySelector('input');
+    const detached=root!==document;
+    if(detached) root.querySelector('[data-arrange-open]').after(form);
+    const toggle=document.getElementById('arrange-toggle');
+    const status=form.querySelector('output');
+    const more=document.getElementById('toolbar-more'), pill=document.getElementById('toppill');
+    function expand(on) {
+      pill.classList.toggle('expanded',on);
+      more.setAttribute('aria-expanded',String(on));
+    }
+    more.onclick=()=>expand(!pill.classList.contains('expanded'));
+    let focus, link, lastMessage;
+    function open() {
+      if(form.hidden) focus=document.activeElement;
+      if(detached) root.querySelector('[data-rtab=layouts]').click();
+      else document.body.classList.remove('mnav');
+      expand(false);
+      form.hidden=false;
+      toggle.setAttribute('aria-expanded','true');
+      input.focus();
+    }
+    function close() {
+      form.hidden=true;
+      toggle.setAttribute('aria-expanded','false');
+      focus?.focus();
+    }
+    toggle.onclick=()=>form.hidden?open():close();
+    root.querySelector('[data-arrange-open]').onclick=open;
+    form.querySelector('[data-close]').onclick=close;
+    function submit(prompt) {
+      if(!prompt.trim()) return;
+      status.textContent='Arranging…';
+      send('arrange',prompt.trim());
+      input.value='';
+    }
+    form.onsubmit=e=>{ e.preventDefault(); submit(input.value); };
+    for(const text of ['Karaoke band','Improv circle','Packed dance party 4 cams','Candlelit banquet','Add capture cams','More crowd','Early doors 8 PM','Peak night 11 PM','Clear hall']) {
+      const b=document.createElement('button');
+      b.type='button'; b.textContent=text; b.dataset.remix=text;
+      b.onclick=()=>submit(text);
+      form.querySelector('.remixes').append(b);
+    }
+    form.querySelector('[data-undo]').onclick=()=>send('arrangeUndo');
+    form.querySelector('[data-export]').onclick=()=>send('arrangeExport');
+    form.querySelector('[data-share]').onclick=async()=>{
+      try { await navigator.clipboard.writeText(link); status.textContent='Arrangement link copied.'; }
+      catch { status.textContent=link; }
+    };
+    addEventListener('keydown',e=>{
+      if(e.key==='Escape'&&!form.hidden) { e.preventDefault(); e.stopImmediatePropagation(); close(); return; }
+      if(e.target.isContentEditable||e.target.closest?.('input,textarea,select')) return;
+      if((e.key==='/'&&!e.metaKey&&!e.ctrlKey)||((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k')) {
+        e.preventDefault(); e.stopImmediatePropagation(); open();
+      }
+    },true);
+    function render(state) {
+      if(!state) return;
+      link=state.link;
+      if(state.message && state.version!==lastMessage) {
+        status.textContent=state.message;
+        lastMessage=state.version;
+      }
+      form.querySelector('[data-undo]').disabled=!state.canUndo;
+      form.querySelector('[data-export]').disabled=form.querySelector('[data-share]').disabled=!link;
+    }
+    return {open,close,render};
+  };
   window.renderShowControls=function(root,state) {
     if(!state) return;
     for(const host of root.querySelectorAll('.show-controls')) {
@@ -773,12 +891,12 @@
         host.dataset.options=key;
         host.replaceChildren();
         host.hidden=!state.phases.length&&!state.cameras.length;
-        function add(kind,row) {
+        function add(kind,row,index) {
           const b=document.createElement('button');
           b.dataset[kind]=row.id;
           b.title=row.label;
           b.setAttribute('aria-label',row.label);
-          b.textContent=compact&&kind==='capture'?row.label.split(' · ')[0]:row.label;
+          b.textContent=compact&&kind==='capture'?(row.label.includes(' · ')?row.label.split(' · ')[0]:['A','B','C1','C2'][index]||String(index+1)):row.label;
           host.append(b);
         }
         state.phases.forEach(row=>add('phase',row));
@@ -786,7 +904,7 @@
           const title=document.createElement('strong');
           title.textContent='Capture Lenses';
           host.append(title);
-          state.cameras.forEach(row=>add('capture',row));
+          state.cameras.forEach((row,i)=>add('capture',row,i));
         }
       }
       for(const b of host.querySelectorAll('button')) {
@@ -832,6 +950,7 @@
     var bc = new BroadcastChannel('imaginarium-ui-sync');
     window.__UI_SYNC__ = bc;
     function send(action, value) { bc.postMessage({ type: 'action', action: action, value: value }); }
+    const arrangeUI=side==='right'?window.bindArrange(send,clone):null;
     clone.addEventListener('click', function (ev) {
       var t = ev.target.closest('button,[data-mode],[data-preset],[data-mood],[data-sku],[data-jump],[data-tool],[data-stage]');
       if (!t) return;
@@ -869,6 +988,7 @@
       var m = ev.data;
       if (!m || m.type !== 'state' || !m.state) return;
       var s = m.state;
+      arrangeUI?.render(s.arrangement);
       window.renderShowControls(clone,s.showControls);
       window.renderScenarioCards(clone,s.scenarioList,s.scenario);
       clone.querySelectorAll('[data-mode]').forEach(function (b) { b.classList.toggle('on', b.dataset.mode === s.mode); });

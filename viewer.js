@@ -134,7 +134,7 @@ let walkPref = true;                       // WASD walk-through-walls gate (only
 const DRAWER_SIDES = ['left', 'right', 'top', 'bottom'];
 const poppedSides = new Map();
 let uiSync = null;
-let scenarios;
+let scenarios,arranger,rawCatalog;
 
 // ---------------------------------------------------------------- light rig
 const hemi = new THREE.HemisphereLight(0xffffff, 0x8a7a66, 0.9);
@@ -1543,6 +1543,7 @@ async function loadCatalog() {
   if (!MODELSET.has(url)) return;
   try {
     const j = await (await fetch(url)).json();
+    rawCatalog=j;
     const entries = Array.isArray(j)
       ? j.map((c) => [c.sku || c.id || c.name, c])
       : Object.entries(j.sku || j.items || j);
@@ -1800,7 +1801,7 @@ async function applyLayout(input, label, scenarioCurrent) {
   applyFurnitureModeVisibility();   // re-apply cutaway-mode visibility AFTER async spawns
   window.__VIEWER_LAYOUT_SKIPPED__ = {hall_missing_glb:0,yard_pending_glb:0};
   window.__VIEWER_LAYOUT__ = json.id;
-  if (!scenarioCurrent && (scenarios || !q.get('scenario'))) window.__VIEWER_FURNITURE_DONE__ = true;
+  if (!scenarioCurrent && (scenarios || !q.get('scenario') && !q.get('arrange'))) window.__VIEWER_FURNITURE_DONE__ = true;
   refreshStats();
   return 0;
 }
@@ -3060,6 +3061,12 @@ function startCamFly(toPos, toTgt, toFov = 50, dur = 0.9, onDone = null, continu
     fromTgt: controls.target.clone(), toTgt: new THREE.Vector3(...toTgt),
     fromFov: camera.fov, toFov,
   };
+}
+function cancelArrangeArrival() {
+  if(camAnim?.arrangeArrival) camAnim=null;
+}
+for(const event of ['pointerdown','keydown','wheel','touchstart']) {
+  addEventListener(event,cancelArrangeArrival,{capture:true,passive:true});
 }
 function updateCamFly(dt) {
   if (!camAnim) return;
@@ -4656,6 +4663,7 @@ function broadcastState() {
   if (!uiSync) return;
   try {
     uiSync.postMessage({ type: 'state', state: {
+      arrangement:arranger?.panel(),
       showControls:scenarios?.panel(),
       scenario: scenarios?.getActive()?.id || '', scenarioList: scenarios?.list(),
       mode: currentMode, mood: currentMood, nav: navMode, playing: railPlaying,
@@ -4680,6 +4688,9 @@ function runRemoteAction(action, value) {
     case 'prop': openPropModal(null); break;
     case 'phase': scenarios?.setPhase(value); break;
     case 'capture': scenarios?.viewCamera(value); break;
+    case 'arrange': arranger?.arrange(value,{animate:true}).catch(console.warn); break;
+    case 'arrangeUndo': arranger?.undo().catch(console.warn); break;
+    case 'arrangeExport': arranger?.exportJSON(); break;
     case 'scenario': scenarios?.pick(value); break;
     case 'layout': loadLayoutById(value); break;
     case 'export': exportLayout(); break;
@@ -5436,10 +5447,12 @@ scenarios = await createScenarios({
   },
   notify(layoutChanged=true) {
     if(!layoutChanged) {
+      arranger?.sync();
       applyFurnitureModeVisibility();
       broadcastState();
       return;
     }
+    arranger?.sync();
     // Keep the scene-wide spotlight budget at four, including the default rig.
     const useHouseRig = !scenarios?.getActive()?.beams?.some(b=>b.spotIntensity>0);
     for (const light of [...spots,projSpot]) light.visible=useHouseRig;
@@ -5467,11 +5480,164 @@ scenarios = await createScenarios({
   },
 });
 window.__VIEWER_SCENARIO__=scenarios;
-if (q.get('scenario')) {
+
+// Keep prompt history independent of the editor's per-object undo stack.
+// Replay only the final scene, while solving every delta against its predecessor.
+function createArranger({parsePrompt,solveArrangement}) {
+  const ui=window.bindArrange(runRemoteAction,document);
+  let steps=[],base=null,version=0,message='',busy=false;
+  const current=()=>steps.at(-1)?.result;
+  const getState=()=>structuredClone(current()?.state??null);
+  const parse=prompt=>parsePrompt(prompt,getState());
+  function panel() {
+    return {version,message,canUndo:!!steps.length&&!busy,
+      link:steps.length&&!busy?location.href:null};
+  }
+  function publish(text) {
+    message=text;
+    version++;
+    ui.render(panel());
+    broadcastState();
+  }
+  function sync() {
+    if(busy) return;
+    if(steps.length && scenarios.getActive()!==current().spec) {
+      steps=[];
+      base=null;
+      publish('Describe a new arrangement.');
+    } else ui.render(panel());
+  }
+  function writeURL() {
+    const url=new URL(location.href);
+    const prompts=steps.map(step=>step.prompt);
+    url.searchParams.delete('scenario');
+    url.searchParams.set('arrange',prompts.length===1&&!prompts[0].startsWith('[')
+      ?prompts[0]:JSON.stringify(prompts));
+    for(const [key,value] of [['phase',scenarios.getPhase()],['capture',scenarios.getCapture()]]) {
+      if(value) url.searchParams.set(key,value);
+      else url.searchParams.delete(key);
+    }
+    history.replaceState(history.state,'',url);
+  }
+  async function change(operation) {
+    if(busy) throw Error('An arrangement is already loading.');
+    busy=true;
+    window.__VIEWER_ARRANGER_READY__=false;
+    publish('Arranging…');
+    try {
+      const result=await operation();
+      busy=false;
+      publish(result ? result.summary+' · G5: '+window.__VIEWER_STATS__.g5_violations : 'Previous layout restored.');
+      return result;
+    } catch(e) {
+      busy=false;
+      publish('Could not arrange · '+e.message);
+      throw e;
+    } finally {
+      window.__VIEWER_ARRANGER_READY__=true;
+    }
+  }
+  function snapshot() {
+    const url=new URL(location.href);
+    if(url.searchParams.has('arrange')) {
+      for(const key of ['arrange','phase','capture']) url.searchParams.delete(key);
+    }
+    return {url:url.href,spec:scenarios.getActive(),layout:buildLayoutDoc(),
+      phase:scenarios.getPhase(),capture:scenarios.getCapture(),nav:navMode,
+      pos:camera.position.toArray(),tgt:controls.target.toArray(),fov:camera.fov};
+  }
+  async function display(result,opts) {
+    const outside=navMode==='rail'||!['grand_hall','balcony'].includes(visitorRoomAt(camera.position));
+    const active=await scenarios.apply(result.spec,{camera:false,url:false,phase:opts.phase,capture:opts.capture});
+    if(!active) throw Error('Layout changed during arrangement.');
+    if(outside&&!scenarios.getCapture()) {
+      applyMode('full');
+      setCeiling(false);
+      // Cut across floors. Only the last 29 cm move, entirely inside the hall.
+      const end=[6.2,EYE_HEIGHT_M,3.6], target=[-5.8,3.1,-.6];
+      const glide=opts.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const start=glide?[6.46,EYE_HEIGHT_M,3.72]:end;
+      window.__VIEWER_NAV__.setCameraPose(start,target,74);
+      if(glide) {
+        startCamFly(end,target,74,.48);
+        camAnim.arrangeArrival=true;
+      }
+    }
+  }
+  function arrange(prompt,opts={}) {
+    return change(async()=>{
+      const prompts=Array.isArray(prompt)?prompt:[prompt];
+      if(!rawCatalog) throw Error('Furniture catalog unavailable');
+      if(!prompts.length||prompts.some(p=>typeof p!=='string'||!p.trim())) throw Error('Enter an event description.');
+      const next=steps.slice();
+      const before=base||snapshot();
+      for(const text of prompts) {
+        const intent=parsePrompt(text.trim(),structuredClone(next.at(-1)?.result.state??null));
+        const result=await solveArrangement(intent,rawCatalog);
+        next.push({prompt:text.trim(),result});
+      }
+      const result=next.at(-1).result;
+      await display(result,opts);
+      steps=next;
+      base=before;
+      writeURL();
+      return result;
+    });
+  }
+  async function undo() {
+    if(!steps.length) return null;
+    return change(async()=>{
+      if(steps.length>1) {
+        await display(steps.at(-2).result,{});
+        steps.pop();
+        writeURL();
+        return current();
+      }
+      if(base.spec) await scenarios.apply(base.spec,{camera:false,url:false,phase:base.phase,capture:base.capture});
+      else await applyLayout(base.layout,'before-arrange');
+      if(!base.capture) {
+        if(base.nav==='rail') setNavMode('rail');
+        else window.__VIEWER_NAV__.setCameraPose(base.pos,base.tgt,base.fov);
+      }
+      history.replaceState(history.state,'',base.url);
+      steps=[];
+      base=null;
+      return null;
+    });
+  }
+  function exportJSON() {
+    if(!current()) return;
+    const a=document.createElement('a');
+    a.download='quick-arrange.json';
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(current().spec,null,2)],{type:'application/json'}));
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+  return {arrange,parse,undo,getState,open:ui.open,close:ui.close,panel,sync,exportJSON};
+}
+window.__VIEWER_ARRANGER_READY__=false;
+try {
+  arranger=createArranger(await import('./arranger.js'));
+  window.__VIEWER_ARRANGER__=arranger;
+} catch(e) { console.warn('Arranger unavailable',e); }
+if (q.get('arrange') && arranger) {
+  const text=q.get('arrange');
+  try {
+    let prompts=text;
+    if(text.startsWith('[')) {
+      try { prompts=JSON.parse(text); } catch { /* literal prompt */ }
+    }
+    await arranger.arrange(prompts,{phase:q.get('phase'),capture:q.get('capture')});
+  } catch(e) { warn(e.message); window.__VIEWER_FURNITURE_DONE__=true; }
+} else if (q.get('scenario')) {
   try { await scenarios.apply(q.get('scenario'),{camera:!camParam,url:false,phase:q.get('phase'),capture:q.get('capture')}); }
   catch(e) { console.warn('[scenario]',e); }
-} else window.__VIEWER_SCENARIO_READY__=null;
+} else {
+  window.__VIEWER_SCENARIO_READY__=null;
+  window.__VIEWER_FURNITURE_DONE__=true;
+}
 
+window.__VIEWER_ARRANGER_READY__=!!arranger;
 // Resolve deep-linked props only after restoring the layout and initializing the inspector.
 const selParam = q.get('select');
 if (selParam) {

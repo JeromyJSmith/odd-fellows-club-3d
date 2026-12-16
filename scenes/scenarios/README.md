@@ -29,3 +29,22 @@ Open `designer.html?scenario=theatrical-karaoke-party` for the 10:30 PM show. Ap
 Use `window.__VIEWER_SCENARIO__` methods `setPhase(id)`, `getPhase()`, `listCameras()`, `viewCamera(id)` and `getCapture()`. Keep each capture item's ID paired with its bookmark when repositioning equipment. Measure the optical center above the local deck using catalog lens_y. Set pos and tgt in world metres and fov in degrees. Visitor presets retain their separate 1.524 m eye height.
 
 Run `uv run python scripts/compose_scenario.py --validate-all` then `node scripts/render_scenario.mjs --scenario theatrical-karaoke-party` to compare visitor views, lenses and both phases.
+
+### Quick Arrange
+
+Open **Arrange** with / or Cmd/Ctrl+K. Type an event, press Enter and refine it with another sentence. Use Esc to see the entire room. **Undo** steps back through prompts. **Share** copies a URL containing the prompts, so keep private details out of shared descriptions.
+
+1. Try `Theatrical karaoke with live band, 4 cameras, peak 11pm, marquee "BOULDER KARAOKE"`.
+2. Try `Candlelit banquet with 6 round tables, warm 8pm lighting, bar and toast podium` for a fresh plan.
+3. Follow up with `clear tables for bigger dance floor`, `double the crowd and add 4 capture cameras` and `switch to 11pm peak night marquee "AFTER PARTY"`.
+
+The local parser recognizes event types, counts, lighting, quoted titles and exact catalog IDs. It uses fixed venue anchors and searches open space for additional objects. The four lens types are master wide, reverse, roving and balcony. Requested counts are limited by available space. Solve time excludes fetching models and drawing the scene. G5 checks modeled door clearances only. Verify actual circulation and capacity with the venue.
+
+The CLI runs the same solver. Use fresh output paths for every version.
+
+```sh
+uv run python scripts/compose_scenario.py --arrange 'Improv circle with 3 cameras' --out research/improv-v1.json
+uv run python scripts/compose_scenario.py --previous research/improv-v1.json --arrange 'add 4 cocktail tables' --out research/improv-v2.json
+```
+
+Add `--register --new friday-improv` to publish a named preset in the local scenario index. Rebuild Pages to distribute it. Run `node scripts/test_arranger.mjs` for catalog and clearance tests and `node scripts/verify_arranger.mjs` for WebGPU screenshots and browser checks.

@@ -332,6 +332,8 @@ export async function createScenarios({scene,shell,place,chooseCamera,notify,war
   for(const row of list) select.add(new Option(row.title,row.id));
   function sync() {
     const id=active?.id||'';
+    select.querySelector('[value="quick-arrange"]')?.remove();
+    if(id==='quick-arrange') select.add(new Option('Arranged',id));
     select.value=id;
     window.renderShowControls(document,panel());
     window.renderScenarioCards(document,list,id);
@@ -349,7 +351,8 @@ export async function createScenarios({scene,shell,place,chooseCamera,notify,war
   }
   function url(id) {
     const next=new URL(location.href);
-    if(id) next.searchParams.set('scenario',id);
+    if(id!=='quick-arrange') next.searchParams.delete('arrange');
+    if(id && id!=='quick-arrange') next.searchParams.set('scenario',id);
     else next.searchParams.delete('scenario');
     for(const [key,value] of [['phase',phaseId],['capture',lens?.id]]) {
       if(value) next.searchParams.set(key,value);
