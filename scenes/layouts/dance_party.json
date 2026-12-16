@@ -6,11 +6,10 @@
   "items": [
     {
       "sku": "dj_booth_pa",
-      "x": -6.0,
-      "z": 0.0,
+      "x": -4,
+      "z": 0,
       "rot_deg": 0,
-      "y": 0.457,
-      "note": "on stage dais (auto-surface needs full dais containment)"
+      "y": 0
     },
     {
       "sku": "highboy_30",
@@ -38,8 +37,8 @@
     },
     {
       "sku": "vip_lounge_pod",
-      "x": 5.3,
-      "z": 0.0,
+      "x": 4.86,
+      "z": 0,
       "rot_deg": -90
     }
   ]

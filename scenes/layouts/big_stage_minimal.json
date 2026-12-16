@@ -7,9 +7,9 @@
   "items": [
     {
       "sku": "big_stage_deck",
-      "x": -5.6,
+      "x": -2.7,
       "y": 0.0,
-      "z": 0.0,
+      "z": 0,
       "rot_deg": 0,
       "custom_w_m": 6.096,
       "custom_d_m": 3.658,
@@ -17,54 +17,52 @@
     },
     {
       "sku": "stage_truss_rig",
-      "x": -6.6,
+      "x": -3.88,
       "y": 0.61,
-      "z": 0.0,
+      "z": 0,
       "rot_deg": 0,
       "custom_w_m": 6.096,
       "custom_d_m": 1.2,
-      "custom_h_m": 3.658,
-      "note": "overhead gantry over deck rear; top 4.268 m < cornice 4.969 m"
+      "custom_h_m": 3.658
     },
     {
       "sku": "pa_speaker_stack",
       "x": -3.45,
       "y": 0.0,
-      "z": -3.1,
-      "rot_deg": 0,
-      "note": "x nudged -3.55 -> -3.45 to clear the deck edge by 2 cm"
+      "z": -3.74,
+      "rot_deg": 0
     },
     {
       "sku": "pa_speaker_stack",
       "x": -3.45,
       "y": 0.0,
-      "z": 3.1,
+      "z": 3.74,
       "rot_deg": 0
     },
     {
       "sku": "stage_monitor",
-      "x": -4.1,
+      "x": -1.25,
       "y": 0.61,
       "z": -1.3,
       "rot_deg": 0
     },
     {
       "sku": "stage_monitor",
-      "x": -4.1,
+      "x": -1.25,
       "y": 0.61,
       "z": 1.3,
       "rot_deg": 0
     },
     {
       "sku": "drum_kit",
-      "x": -6.1,
+      "x": -2.45,
       "y": 0.61,
       "z": -1.1,
       "rot_deg": 0
     },
     {
       "sku": "synth_guitar_rig",
-      "x": -6.0,
+      "x": -2.48,
       "y": 0.61,
       "z": 1.35,
       "rot_deg": 0
@@ -78,7 +76,7 @@
     },
     {
       "sku": "floor_uplight",
-      "x": -4.55,
+      "x": -4.3,
       "y": 0.0,
       "z": -3.58,
       "rot_deg": 0
@@ -167,8 +165,25 @@
       "pallet": "pallet5_experience_hospitality",
       "note": "Job 501 Wave 5: re-slotted onto West Ground Pallet 5, grounded Y=-4.30"
     },
-
-    {"sku": "camera_360_rig", "x": -9.6, "y": -4.30, "z": 19.0, "rot_deg": 0, "zone": "yard", "pallet": "pallet1_stage_production", "note": "Job 803 Wave 8: 360 VR camera west of stage zone, clear of projection screen/LED towers"},
-    {"sku": "volumetric_cam_ring", "x": 0.6, "y": -4.30, "z": 17.0, "rot_deg": 0, "zone": "yard", "pallet": "pallet1_stage_production", "note": "Job 803 Wave 8: 4DGS cam arc south of projection screen, zero overlap"}
+    {
+      "sku": "camera_360_rig",
+      "x": -9.6,
+      "y": -4.3,
+      "z": 19.0,
+      "rot_deg": 0,
+      "zone": "yard",
+      "pallet": "pallet1_stage_production",
+      "note": "Job 803 Wave 8: 360 VR camera west of stage zone, clear of projection screen/LED towers"
+    },
+    {
+      "sku": "volumetric_cam_ring",
+      "x": 0.6,
+      "y": -4.3,
+      "z": 17.0,
+      "rot_deg": 0,
+      "zone": "yard",
+      "pallet": "pallet1_stage_production",
+      "note": "Job 803 Wave 8: 4DGS cam arc south of projection screen, zero overlap"
+    }
   ]
 }

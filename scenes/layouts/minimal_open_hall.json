@@ -6,14 +6,14 @@
   "items": [
     {
       "sku": "pa_speaker_stack",
-      "x": -6.2,
-      "z": -2.0,
+      "x": -4.1,
+      "z": -3.08,
       "rot_deg": 90
     },
     {
       "sku": "pa_speaker_stack",
-      "x": -6.2,
-      "z": 2.0,
+      "x": -4.1,
+      "z": 3.08,
       "rot_deg": 90
     },
     {
@@ -30,32 +30,32 @@
     },
     {
       "sku": "drum_kit",
-      "x": -6.3,
-      "z": 0.0,
+      "x": -3.61,
+      "z": 0,
       "rot_deg": 90
     },
     {
       "sku": "synth_guitar_rig",
-      "x": -5.8,
-      "z": 2.2,
+      "x": -3.97,
+      "z": 1.85,
       "rot_deg": 0
     },
     {
       "sku": "foh_console",
-      "x": 7.15,
-      "z": 0.0,
+      "x": 5.52,
+      "z": 0,
       "rot_deg": 0
     },
     {
       "sku": "led_light_tower",
-      "x": -4.5,
-      "z": 4.25,
+      "x": -4.1,
+      "z": 4.05,
       "rot_deg": 180
     },
     {
       "sku": "led_light_tower",
       "x": 4.5,
-      "z": -4.25,
+      "z": -4.05,
       "rot_deg": 0
     },
     {

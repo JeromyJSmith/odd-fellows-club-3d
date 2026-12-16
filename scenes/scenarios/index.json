@@ -1,0 +1,26 @@
+[
+  {
+    "id": "architectural-clean",
+    "title": "Architectural clean",
+    "tagline": "Daylight through the stained glass. The original dais and five chairs.",
+    "badge": "1899"
+  },
+  {
+    "id": "immersive-projection-show",
+    "title": "Under the aurora",
+    "tagline": "A live duet beneath a moving sky, with light spilling onto the gallery.",
+    "badge": "Immersive"
+  },
+  {
+    "id": "gala-banquet",
+    "title": "Gilded evening",
+    "tagline": "Candlelit rounds, a toast from the dais and a reception bar.",
+    "badge": "Gala"
+  },
+  {
+    "id": "live-concert",
+    "title": "Electric lodge",
+    "tagline": "A full band on a twenty-foot stage beneath cobalt and magenta lights.",
+    "badge": "Concert"
+  }
+]

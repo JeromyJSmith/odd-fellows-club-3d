@@ -1,0 +1,14 @@
+{
+  "id": "architectural-clean",
+  "title": "Architectural clean",
+  "tagline": "Daylight through the stained glass. The original dais and five chairs.",
+  "badge": "1899",
+  "schema_version": 2,
+  "recommended_camera": "stage_diagonal",
+  "lighting_mood": 0,
+  "hide_stage_ceremonial": false,
+  "projection_mapping": [],
+  "beams": [],
+  "uplights": [],
+  "items": []
+}

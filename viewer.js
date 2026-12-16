@@ -4,12 +4,13 @@
 // Z ±6.30 (stained glass -Z / balcony +Z), Y 0 floor .. 9.15 ceiling model.
 // Job 503 Wave 5: 6 distinct labeled WEST GROUND staging pallets at Y=-4.30 (ground level),
 // X[-10.5,+22.3] Z[14.50,34.70] — 4.15 m clear WEST of the west masonry & NW tower (Z=+10.35).
+import { createScenarios } from './scenarios.js';
 import * as THREE from 'three';
 import { createPropStudio } from './prop-preview.js';
 import { setupPropDrawer } from './prop-drawer.js';
 import { buildingToDesigner, SHELL_POS, registration, identify } from './registration.js';
 import './field-review.js';
-import { DOORS, RADIUS as ADA_R, hull, area, indexSupports, resolveSupport, addDeck, validatePlacement, placementObject as measureObject } from './planner.js';
+import { DOORS, RADIUS as ADA_R, hull, area, indexSupports, resolveSupport, addDeck, stageObstacles, validatePlacement, placementObject as measureObject } from './planner.js';
 import { migrateLayout, readLayout, legacyY } from './layout.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -133,6 +134,7 @@ let walkPref = true;                       // WASD walk-through-walls gate (only
 const DRAWER_SIDES = ['left', 'right', 'top', 'bottom'];
 const poppedSides = new Map();
 let uiSync = null;
+let scenarios;
 
 // ---------------------------------------------------------------- light rig
 const hemi = new THREE.HemisphereLight(0xffffff, 0x8a7a66, 0.9);
@@ -243,36 +245,36 @@ const bldgToViewer = buildingToDesigner;
 
 const PRESETS = [
   // 0: Outside hero shot (replaces old Iso Cutaway)
-  { name: 'Outside · Pearl & 16th St', key: 'iso_cutaway', pos: bldgToViewer(16.5, 8.2, 29.5), tgt: bldgToViewer(-1.0, 6.8, 5.0), fov: 56, ceil: false, mode: 'full' },
+  { name: 'Outside · Pearl & 16th St', key: 'iso_cutaway', pos: bldgToViewer(16.5, EYE_HEIGHT_M, 29.5), tgt: bldgToViewer(-1.0, 6.8, 5.0), fov: 56, ceil: false, mode: 'full' },
   // 1-3: Grand Hall interior at 5 ft (1.524 m) eye height with full soaring coved ceiling & pendants
-  { name: 'Grand Hall · Stained-Glass Arches', key: 'stained_glass', pos: [0.4, EYE_HEIGHT_M, 3.8], tgt: [0.0, 3.4, -5.0], fov: 74, ceil: false, mode: 'full' },
-  { name: 'Grand Hall · Stage & Ceiling', key: 'stage_diagonal', pos: [6.2, EYE_HEIGHT_M, 3.6], tgt: [-5.8, 3.1, -0.6], fov: 74, ceil: false, mode: 'full' },
-  { name: 'Grand Hall · Rear & Balcony', key: 'rear_reverse', pos: [-5.6, EYE_HEIGHT_M, -1.2], tgt: [6.5, 3.6, 2.4], fov: 74, ceil: false, mode: 'full' },
+  { name: 'Grand Hall · Stained-Glass Arches', key: 'stained_glass', pos: [-.7, EYE_HEIGHT_M, 4.52], tgt: [0.0, 3.4, -5.0], fov: 74, ceil: false, mode: 'full' },
+  { name: 'Grand Hall · Stage & Ceiling', key: 'stage_diagonal', pos: [1.57, EYE_HEIGHT_M, 4.52], tgt: [-4.6, 2.36, 0.1], fov: 74, ceil: false, mode: 'full' },
+  { name: 'Grand Hall · Rear & Balcony', key: 'rear_reverse', pos: [-5.6, .457 + EYE_HEIGHT_M, -1.2], tgt: [6.5, 3.6, 2.4], fov: 74, ceil: false, mode: 'full' },
   // 4-5: Legacy indices mapped cleanly to Grand Hall & Outside (zero cutaway)
   { name: 'Grand Hall · Center Floor', key: 'top_down', pos: [5.8, EYE_HEIGHT_M, 4.2], tgt: [-3.5, 3.6, -2.0], fov: 74, ceil: false, mode: 'full' },
   { name: 'Grand Hall · Stage Front', key: 'floor2_core_plan', pos: [-1.2, EYE_HEIGHT_M, 0.0], tgt: [-6.5, 3.2, 0.0], fov: 74, ceil: false, mode: 'full' },
   // 6-17: Exterior & allowed interior rooms (all mode: 'full', ceilings ON, 5 ft eye height indoors)
-  { name: 'Pearl St Facade', key: 'pearl_front', pos: bldgToViewer(0.0, 5.8, 32.0), tgt: bldgToViewer(0.0, 7.0, 15.0), fov: 56, ceil: false, mode: 'full' },
-  { name: 'Pearl & 16th Corner', key: 'se_corner', pos: bldgToViewer(16.5, 8.2, 29.5), tgt: bldgToViewer(-1.0, 6.8, 5.0), fov: 56, ceil: false, mode: 'full' },
+  { name: 'Pearl St Facade', key: 'pearl_front', pos: bldgToViewer(0.0, EYE_HEIGHT_M, 32.0), tgt: bldgToViewer(0.0, 7.0, 15.0), fov: 56, ceil: false, mode: 'full' },
+  { name: 'Pearl & 16th Corner', key: 'se_corner', pos: bldgToViewer(16.5, EYE_HEIGHT_M, 29.5), tgt: bldgToViewer(-1.0, 6.8, 5.0), fov: 56, ceil: false, mode: 'full' },
   { name: 'Billiards Lounge · East End', key: 'billiards', pos: bldgToViewer(5.8, 4.30 + EYE_HEIGHT_M, 9.6), tgt: bldgToViewer(-3.8, 5.65, 12.2), fov: 74, ceil: false, mode: 'full' },
   { name: 'Billiards Lounge', key: 'billiards_photo', pos: bldgToViewer(-6.0, 4.30 + EYE_HEIGHT_M, 10.0), tgt: bldgToViewer(4.5, 5.65, 11.9), fov: 74, ceil: false, mode: 'full' },
-  { name: 'Pearl & 16th · Full Exterior', key: 'dollhouse', pos: bldgToViewer(19.5, 9.2, 29.0), tgt: bldgToViewer(0.0, 6.8, 2.0), fov: 56, ceil: false, mode: 'full' },
-  { name: '16th St Full Facade', key: 'east_16th', pos: bldgToViewer(34.0, 6.8, 0.0), tgt: bldgToViewer(7.5, 6.6, 0.0), fov: 56, ceil: false, mode: 'full' },
-  { name: 'Outside · Pearl & 16th', key: 'north_alley', pos: bldgToViewer(16.5, 8.2, 29.5), tgt: bldgToViewer(-1.0, 6.8, 5.0), fov: 56, ceil: false, mode: 'full' },
-  { name: '16th St Stained Glass', key: 'east_north_sg', pos: bldgToViewer(26.0, 6.2, -6.5), tgt: bldgToViewer(7.5, 6.8, -6.5), fov: 56, ceil: false, mode: 'full' },
-  { name: '16th St Exterior', key: 'ne_alley', pos: bldgToViewer(26.0, 6.2, -6.5), tgt: bldgToViewer(7.5, 6.8, -6.5), fov: 56, ceil: false, mode: 'full' },
+  { name: 'Pearl & 16th · Full Exterior', key: 'dollhouse', pos: bldgToViewer(19.5, EYE_HEIGHT_M, 29.0), tgt: bldgToViewer(0.0, 6.8, 2.0), fov: 56, ceil: false, mode: 'full' },
+  { name: '16th St Full Facade', key: 'east_16th', pos: bldgToViewer(34.0, EYE_HEIGHT_M, 0.0), tgt: bldgToViewer(7.5, 6.6, 0.0), fov: 56, ceil: false, mode: 'full' },
+  { name: 'Outside · Pearl & 16th', key: 'north_alley', pos: bldgToViewer(16.5, EYE_HEIGHT_M, 29.5), tgt: bldgToViewer(-1.0, 6.8, 5.0), fov: 56, ceil: false, mode: 'full' },
+  { name: '16th St Stained Glass', key: 'east_north_sg', pos: bldgToViewer(26.0, EYE_HEIGHT_M, -6.5), tgt: bldgToViewer(7.5, 6.8, -6.5), fov: 56, ceil: false, mode: 'full' },
+  { name: '16th St Exterior', key: 'ne_alley', pos: bldgToViewer(26.0, EYE_HEIGHT_M, -6.5), tgt: bldgToViewer(7.5, 6.8, -6.5), fov: 56, ceil: false, mode: 'full' },
   { name: 'Sky Lounge', key: 'sky_lounge_photo', pos: bldgToViewer(5.8, 8.15 + EYE_HEIGHT_M, 4.2), tgt: bldgToViewer(1.8, 9.55, 13.5), fov: 74, ceil: false, mode: 'full' },
   { name: '1543 Pearl St · Front Door', key: 'pearl_storefront', pos: bldgToViewer(-2.2, EYE_HEIGHT_M, 23.8), tgt: bldgToViewer(0.0, 2.15, 13.5), fov: 62, ceil: false, mode: 'full' },
-  { name: 'Pediment & IO 1899 OF', key: 'pediment_closeup', pos: bldgToViewer(-1.4, 13.7, 22.6), tgt: bldgToViewer(0.0, 14.62, 15.4), fov: 52, ceil: false, mode: 'full' },
+  { name: 'Pediment & IO 1899 OF', key: 'pediment_closeup', pos: bldgToViewer(-1.4, EYE_HEIGHT_M, 22.6), tgt: bldgToViewer(0.0, 14.62, 15.4), fov: 52, ceil: false, mode: 'full' },
   // 18-23: Legacy indices mapped cleanly to Sky Lounge, Billiards, Outside & Grand Hall
   { name: 'Sky Lounge · Pearl Arches', key: 'f3_kitchen_west_nooks', pos: bldgToViewer(2.4, 8.15 + EYE_HEIGHT_M, 5.2), tgt: bldgToViewer(4.2, 9.55, 13.8), fov: 74, ceil: false, mode: 'full' },
   { name: 'Billiards Lounge · Pearl Windows', key: 'wrap_staircase_f2_baths', pos: bldgToViewer(-6.0, 4.30 + EYE_HEIGHT_M, 10.0), tgt: bldgToViewer(4.5, 5.65, 11.9), fov: 74, ceil: false, mode: 'full' },
-  { name: 'Outside · Pearl & 16th', key: 'west_pallets', pos: bldgToViewer(16.5, 8.2, 29.5), tgt: bldgToViewer(-1.0, 6.8, 5.0), fov: 56, ceil: false, mode: 'full' },
-  { name: 'Outside · 16th St', key: 'north_calendar', pos: bldgToViewer(26.0, 6.2, -6.5), tgt: bldgToViewer(7.5, 6.8, -6.5), fov: 56, ceil: false, mode: 'full' },
+  { name: 'Outside · Pearl & 16th', key: 'west_pallets', pos: bldgToViewer(16.5, EYE_HEIGHT_M, 29.5), tgt: bldgToViewer(-1.0, 6.8, 5.0), fov: 56, ceil: false, mode: 'full' },
+  { name: 'Outside · 16th St', key: 'north_calendar', pos: bldgToViewer(26.0, EYE_HEIGHT_M, -6.5), tgt: bldgToViewer(7.5, 6.8, -6.5), fov: 56, ceil: false, mode: 'full' },
   { name: 'Grand Hall · Coved Ceiling', key: 'jero_critique_cutaway', pos: [5.8, EYE_HEIGHT_M, 4.2], tgt: [-3.5, 4.2, -2.0], fov: 76, ceil: false, mode: 'full' },
   { name: 'Grand Hall · Cove & Stage', key: 'great_hall_cove_interior', pos: [5.8, EYE_HEIGHT_M, 4.2], tgt: [-3.5, 3.8, -2.0], fov: 76, ceil: false, mode: 'full' },
-  { name: 'Grand Hall Balcony', key: 'gallery_seat', pos: bldgToViewer(-6.22, 8.15 + EYE_HEIGHT_M, -6.5), tgt: bldgToViewer(1.6, 8.2, -9.2), fov: 72, ceil: false, mode: 'full' },
-  { name: 'Balcony from Grand Hall', key: 'gallery_hall', pos: [3.72, EYE_HEIGHT_M, -4.9], tgt: [-1.30, 4.2, 6.2], fov: 66, ceil: false, mode: 'full' },
+  { name: 'Grand Hall Balcony', key: 'gallery_seat', pos: bldgToViewer(-5.67, 8.15 + EYE_HEIGHT_M, -6.5), tgt: [-1.5, 1.55, -.7], fov: 72, ceil: false, mode: 'full' },
+  { name: 'Balcony from Grand Hall', key: 'gallery_hall', pos: [3.72, .14 + EYE_HEIGHT_M, -4.9], tgt: [-1.30, 4.2, 6.2], fov: 66, ceil: false, mode: 'full' },
   { name: 'Billiards Lounge', key: 'upper_approach', pos: bldgToViewer(-6.0, 4.30 + EYE_HEIGHT_M, 10.0), tgt: bldgToViewer(4.5, 5.65, 11.9), fov: 74, ceil: false, mode: 'full' },
   { name: 'Sky Lounge', key: 'third_approach', pos: bldgToViewer(5.8, 8.15 + EYE_HEIGHT_M, 4.2), tgt: bldgToViewer(1.8, 9.55, 13.5), fov: 74, ceil: false, mode: 'full' },
   { name: 'Sky Lounge', key: 'west_switchback', pos: bldgToViewer(5.8, 8.15 + EYE_HEIGHT_M, 4.2), tgt: bldgToViewer(1.8, 9.55, 13.5), fov: 74, ceil: false, mode: 'full' },
@@ -567,13 +569,22 @@ function syncOverlayVisibility() {
   for (const z of zoneMeshes) z.mesh.visible = adaOn && (currentMode === 'floor3' || (currentMode === 'floor2' && (z.def.y||0)<3.4));
 }
 
+// Exterior directional lights have no walls or falloff. Limit their spill only
+// while looking from inside a night event, retaining the exterior tour lighting.
+function updateDaylightFill() {
+  const room = scenarios?.getActive() && currentMood ? visitorRoomAt(camera.position) : null;
+  const indoor = room === 'grand_hall' || room === 'balcony';
+  const fill = !daylightOn ? 0 : indoor ? (currentMood === 1 ? .15 : .025) : 1;
+  extSun.intensity = 3.1 * fill;
+  skyFill.intensity = .95 * fill;
+  sidewalkBounce.intensity = .7 * fill;
+}
+
 function applyDaylight(on) {
   daylightOn = on;
   renderer.toneMapping = on ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
   renderer.toneMappingExposure = 1.12;
-  extSun.intensity = on ? 3.1 : 0;
-  skyFill.intensity = on ? 0.95 : 0;
-  sidewalkBounce.intensity = on ? 0.7 : 0;
+  updateDaylightFill();
   // crisp Colorado daylight sky (NEVER a floating backdrop plane — horizon is real geometry)
   scene.background = new THREE.Color(on ? 0xd8e9fb : MOODS[currentMood].bg);
 }
@@ -1324,7 +1335,9 @@ function applyMode(_mode) {
   if (xrayCtlExt) xrayCtlExt.set(currentMode === 'xray');          // cached ghost-brick clones; clean restore
   applyFurnitureModeVisibility();
   syncOverlayVisibility();
-  applyMood(currentMood);                                          // interior mood baseline
+  applyMood(currentMood);
+  const ambient = scenarios?.getActive()?.ambient_override;
+  if (Number.isFinite(ambient)) hemi.intensity = ambient;
   applyDaylight(currentMode !== 'floor3');                         // Colorado daylight for building views
   if (viewCut) viewCut.update(camera, currentMode);               // Wave 12 A5: immediate cutaway sync
   document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === currentMode));
@@ -1441,6 +1454,15 @@ window.__VIEWER_PALLETS__ = { pallets: [], apron: null };
 // Embedded fallback metadata for all SKUs (production + resizable rigs + furniture).
 // Overridden field-by-field by /models/furniture/catalog.json when it ships.
 const CATALOG_FALLBACK = {
+  podium_lectern: { label: 'Lectern', group: 'Furniture', seated: 0, standing: 0, radius: 0.42, scale_mode: 'locked', allow_on_stage: true, category: 'furniture' },
+  subwoofer_dual18: { label: 'Dual 18″ Sub', group: 'Sound', seated: 0, standing: 0, radius: 0.7, scale_mode: 'locked', allow_on_stage: true, category: 'sound' },
+  line_array_hang: { label: 'Line Array', group: 'Sound', seated: 0, standing: 0, radius: 0.52, scale_mode: 'locked', allow_on_stage: true, category: 'sound' },
+  projector_truss_unit: { label: 'Projector', group: 'Lights', seated: 0, standing: 0, radius: 0.45, scale_mode: 'locked', allow_on_stage: true, category: 'lights' },
+  actor_performer_lead: { label: 'Lead Actor', group: 'People', seated: 0, standing: 1, radius: 0.6, scale_mode: 'locked', allow_on_stage: true, category: 'people' },
+  actor_musician_pose: { label: 'Vocalist', group: 'People', seated: 0, standing: 1, radius: 0.5, scale_mode: 'locked', allow_on_stage: true, category: 'people' },
+  crew_tech_foh: { label: 'Technician', group: 'People', seated: 0, standing: 1, radius: 0.4, scale_mode: 'locked', allow_on_stage: true, category: 'people' },
+  guest_seated: { label: 'Seated Guest', group: 'People', seated: 0, standing: 0, radius: 0.4, scale_mode: 'locked', allow_on_stage: true, category: 'people' },
+  guest_crowd_cluster: { label: 'Crowd of Four', group: 'People', seated: 0, standing: 4, radius: 1, scale_mode: 'locked', allow_on_stage: true, category: 'people' },
   // minimalist production rig (true scale)
   pa_speaker_stack: { label: 'PA Stack',        group: 'Sound',       seated: 0, standing: 0, radius: 0.55, scale_mode: 'locked' },
   stage_monitor:    { label: 'Monitor',         group: 'Sound',       seated: 0, standing: 0, radius: 0.40, scale_mode: 'locked' },
@@ -1606,7 +1628,7 @@ let architecture = [];
 const placementObject = item => measureObject(item,THREE);
 function supports() {
   const surfaces = architecture.slice();
-  surfaces.obstacles=architecture.obstacles;
+  surfaces.obstacles=stageObstacles(architecture, modelRoot?.getObjectByName('stage_ceremonial')?.visible === false);
   for (const item of furnitureRoot.children) {
     if (item.userData.sku==='big_stage_deck' && !isYard(item) && item.children.length) {
       addDeck(surfaces,placementObject(item));
@@ -1656,9 +1678,9 @@ function spawnItem(sku, x, z, rotDeg = 0, silent = false, id = null, opts = {}) 
     if (opts.scale) item.scale.fromArray(opts.scale);
     else if (item.userData.custom) applyCustomSize(item);
     if (selected === item) { select(item); }   // refresh ring/dims once real geometry lands
-    refreshStats();
+    if (!opts.batch) refreshStats();
   }).catch(e => warn('Unable to load '+sku+' · '+e.message));
-  refreshStats();
+  if (!opts.batch) refreshStats();
   return item;
 }
 
@@ -1693,7 +1715,7 @@ function clearFurniture() {
 let layoutHeader = {};
 
 const sourceRows = new WeakMap();
-async function applyLayout(input, label) {
+async function applyLayout(input, label, scenarioCurrent) {
   const json = migrateLayout(input,registration.model_revision);
   const {items, ...header} = json;
   // Validate and load every referenced asset before swapping out the current scene.
@@ -1710,6 +1732,8 @@ async function applyLayout(input, label) {
       await getTemplate(it.sku);
     }
   }));
+  if (scenarioCurrent && !scenarioCurrent()) return;
+  if (!scenarioCurrent) scenarios?.detach();
   clearFurniture();
   layoutHeader = header;
 
@@ -1734,7 +1758,7 @@ async function applyLayout(input, label) {
     let made;
     if (it.custom_prop) made=await spawnCustomProp(it.custom_prop,it.x,it.z,y);
     else if (it.uploaded_id) made=await spawnUploadedAssetAt(uploadedAssets.get(it.uploaded_id),it.x,y,it.z);
-    else made=spawnItem(it.sku,it.x,it.z,it.rot_deg||0,true,it.id,{custom,y,scale:it.scale,restore:true});
+    else made=spawnItem(it.sku,it.x,it.z,it.rot_deg||0,true,it.id,{custom,y,scale:it.scale,restore:true,batch:!!scenarioCurrent});
     made.name=it.id;
     made.userData.id=it.id;
     made.userData.heightOffset=it.height_offset_m||0;
@@ -1760,7 +1784,7 @@ async function applyLayout(input, label) {
   applyFurnitureModeVisibility();   // re-apply cutaway-mode visibility AFTER async spawns
   window.__VIEWER_LAYOUT_SKIPPED__ = {hall_missing_glb:0,yard_pending_glb:0};
   window.__VIEWER_LAYOUT__ = json.id;
-  window.__VIEWER_FURNITURE_DONE__ = true;
+  if (!scenarioCurrent && (scenarios || !q.get('scenario'))) window.__VIEWER_FURNITURE_DONE__ = true;
   refreshStats();
   return 0;
 }
@@ -3530,13 +3554,13 @@ window.__VIEWER_PERF__ = {
 
 // Quick jumps: cleanly switch to Free Explore & fly at 5 ft eye height — keys 1-5 too.
 const JUMPS = {
-  exterior: () => { applyMode('full'); setCeiling(false); startCamFly(bldgToViewer(16.5, 8.2, 29.5), bldgToViewer(-1.0, 6.8, 5.0), 56, 0.9); },
+  exterior: () => { applyMode('full'); setCeiling(false); startCamFly(bldgToViewer(16.5, EYE_HEIGHT_M, 29.5), bldgToViewer(-1.0, 6.8, 5.0), 56, 0.9); },
   hall: () => { applyMode('full'); setCeiling(false); startCamFly([5.8, EYE_HEIGHT_M, 4.2], [-3.5, 3.8, -2.0], 74, 0.9); },
-  balcony: () => { applyMode('full'); setCeiling(false); startCamFly(bldgToViewer(-6.22, 8.15 + EYE_HEIGHT_M, -6.5), bldgToViewer(1.6, 8.2, -9.2), 72, 0.9); },
+  balcony: () => { applyMode('full'); setCeiling(false); startCamFly(bldgToViewer(-5.67, 8.15 + EYE_HEIGHT_M, -6.5), [-1.5, 1.55, -.7], 72, 0.9); },
   billiards: () => { applyMode('full'); setCeiling(false); startCamFly(bldgToViewer(-6.0, 4.30 + EYE_HEIGHT_M, 10.0), bldgToViewer(4.5, 5.65, 11.9), 74, 0.9); },
   skylounge: () => { applyMode('full'); setCeiling(false); startCamFly(bldgToViewer(5.8, 8.15 + EYE_HEIGHT_M, 4.2), bldgToViewer(1.8, 9.55, 13.5), 74, 0.9); },
   fl3: () => { applyMode('full'); setCeiling(false); startCamFly(bldgToViewer(5.8, 8.15 + EYE_HEIGHT_M, 4.2), bldgToViewer(1.8, 9.55, 13.5), 74, 0.9); },
-  pallets: () => { applyMode('full'); setCeiling(false); startCamFly(bldgToViewer(16.5, 8.2, 29.5), bldgToViewer(-1.0, 6.8, 5.0), 56, 0.9); },
+  pallets: () => { applyMode('full'); setCeiling(false); startCamFly(bldgToViewer(16.5, EYE_HEIGHT_M, 29.5), bldgToViewer(-1.0, 6.8, 5.0), 56, 0.9); },
   topdown: () => { applyMode('full'); setCeiling(false); startCamFly([5.8, EYE_HEIGHT_M, 4.2], [-3.5, 3.8, -2.0], 74, 0.9); },
 };
 function doJump(key) {
@@ -3595,53 +3619,59 @@ function isInsideBuildingFootprint(pos) {
   const xb = 0.888 - pos.z, zb = pos.x - 7.0;
   return xb > -7.65 && xb < 7.65 && zb > -15.15 && zb < 14.95;
 }
-function isAllowedVisitorPos(pos) {
+function visitorRoomAt(pos) {
   const xb = 0.888 - pos.z, yb = pos.y + 4.30, zb = pos.x - 7.0;
   // 1) Outside · Pearl St (South) & 16th St (East) street front
   if ((zb >= 15.35 || xb >= 7.95) && xb >= -11.5 && xb <= 38.0 && zb >= -15.5 && zb <= 38.0 && yb >= 1.30 && yb <= 15.2) {
-    return true;
+    return 'exterior';
   }
   // 2) 1543 Pearl St Front Vestibule & Straight Entrance Stairs
   if (xb >= -1.45 && xb <= 1.45 && zb >= 13.25 && zb <= 15.45 && yb >= 1.30 && yb <= 3.60) {
-    return true;
+    return 'entrance';
   }
   if (xb >= -1.04 && xb <= 1.04 && zb >= 3.70 && zb <= 13.40 && yb >= 1.30 && yb <= 7.35) {
-    return true;
+    return 'stairs';
   }
   // 3a) F2 Entrance Stair Foyer -> Grand Hall SE Door (excludes open stairwell drop Z > 3.92)
   if (xb >= -2.96 && xb <= 3.96 && zb >= 0.52 && zb <= 3.92 && yb >= 5.25 && yb <= 7.35) {
-    return true;
+    return 'foyer';
   }
   // 3b) F2 Enclosed Billiards West Vestibule (Entrance Stair Landing -> Billiards West Door)
   if (xb >= -2.96 && xb <= -1.26 && zb >= 3.85 && zb <= 7.95 && yb >= 5.25 && yb <= 7.35) {
-    return true;
+    return 'vestibule';
   }
   // 4) Grand Hall
   if (xb >= -5.60 && xb <= 7.32 && zb >= -14.75 && zb <= 0.65 && yb >= 5.25 && yb <= 12.60) {
-    return true;
+    return 'grand_hall';
   }
   // 5a) Balcony Stair Entry Throat (Grand Hall SW Chamfer Door -> Balcony Stair Foot)
   if (xb >= -6.65 && xb <= -4.15 && zb >= -0.55 && zb <= 0.88 && yb >= 5.25 && yb <= 7.45) {
-    return true;
+    return 'balcony_stairs';
   }
   // 5b) Enclosed Balcony Stair Flight
   if (xb >= -7.36 && xb <= -6.55 && zb >= -3.25 && zb <= 0.88 && yb >= 5.25 && yb <= 10.45) {
-    return true;
+    return 'balcony_stairs';
   }
   // 6) Grand Hall Balcony (Mezzanine)
   if (xb >= -7.34 && xb <= -5.22 && zb >= -12.20 && zb <= -1.35 && yb >= 9.10 && yb <= 10.75) {
-    return true;
+    return 'balcony';
   }
   // 7) 2nd-Floor Billiards Lounge
   if (xb >= -7.28 && xb <= 7.28 && zb >= 7.90 && zb <= 14.76 && yb >= 5.25 && yb <= 7.45) {
-    return true;
+    return 'billiards';
   }
   // 8) 3rd-Floor Sky Lounge
   if (xb >= 0.18 && xb <= 7.28 && zb >= 1.56 && zb <= 14.76 && yb >= 9.10 && yb <= 12.25) {
-    return true;
+    return 'sky_lounge';
   }
-  return false;
+  return null;
 }
+function isAllowedVisitorPos(pos) { return !!visitorRoomAt(pos); }
+window.__QA_ALLOWED_POS__=isAllowedVisitorPos;
+window.__QA_ZONE__=()=>({
+  roomId:visitorRoomAt(camera.position), locked:currentMode==='full',
+  ceilingLocked:!ceilingHidden && !roomsVis(currentMode).hideCeilings,
+});
 wallCol = createWallCollision(camera, controls, {
   getColliders: getLiveColliders,
   capsuleRadius: 0.32,
@@ -4610,6 +4640,7 @@ function broadcastState() {
   if (!uiSync) return;
   try {
     uiSync.postMessage({ type: 'state', state: {
+      scenario: scenarios?.getActive()?.id || '', scenarioList: scenarios?.list(),
       mode: currentMode, mood: currentMood, nav: navMode, playing: railPlaying,
       tau: +railTau.toFixed(3), selected: selected ? selected.name : null,
       g5: window.__VIEWER_G5__?.violations ?? 0,
@@ -4630,6 +4661,7 @@ function runRemoteAction(action, value) {
     case 'jump': doJump(value); break;
     case 'tool': startTool(value); break;
     case 'prop': openPropModal(null); break;
+    case 'scenario': scenarios?.pick(value); break;
     case 'layout': loadLayoutById(value); break;
     case 'export': exportLayout(); break;
     case 'nav': setNavMode(value); break;
@@ -4679,6 +4711,11 @@ if (uiSync) {
 
 // ---------------------------------------------------------------- __VIEWER_NAV__ QA/automation surface
 window.__VIEWER_NAV__ = {
+  jumpPreset(key) {
+    const i=PRESETS.findIndex(p=>p.key===key);
+    if(i<0) throw Error('Unknown preset '+key);
+    applyPreset(i);
+  },
   getMode: () => navMode,
   setMode: (m) => setNavMode(m),
   getTau: () => railTau,
@@ -4971,6 +5008,15 @@ async function handleUploadedFiles(fileList) {
 
 const resetPropGrid = setupPropDrawer($('#drawer-right'));
 const shortLabels = {
+  podium_lectern: 'Lectern',
+  subwoofer_dual18: 'Dual 18″ Sub',
+  line_array_hang: 'Line Array',
+  projector_truss_unit: 'Projector',
+  actor_performer_lead: 'Lead Actor',
+  actor_musician_pose: 'Vocalist',
+  crew_tech_foh: 'Technician',
+  guest_seated: 'Seated Guest',
+  guest_crowd_cluster: 'Crowd of Four',
   camera_360_rig:'360° Camera', volumetric_cam_ring:'Camera Arc', mixing_board:'Live Mixer',
   story_booth_compact:'Story Booth', exit_story_kiosk:'Exit Booth', keyboard_on_stand:'Keyboard',
   projection_screen:'Screen', guitar_on_stand:'Guitar', percussion_table:'Percussion',
@@ -5336,6 +5382,41 @@ if (draft) {
     window.__VIEWER_NAV__.setCameraPose(state.eye,state.target,state.fov);
   } catch(e) { warn('Restore failed · '+e.message); }
 }
+scenarios = await createScenarios({
+  scene, shell:modelRoot, hemi, warn,
+  notify() {
+    // Keep the scene-wide spotlight budget at four, including the default rig.
+    const useHouseRig = !scenarios?.getActive()?.beams?.some(b=>b.spotIntensity>0);
+    for (const light of [...spots,projSpot]) light.visible=useHouseRig;
+    refreshStats();
+    broadcastState();
+  },
+  async place(spec, current) {
+    const items=(spec?.items || []).map(row=>typeof row.scale==='number'
+      ? {...row,scale:Array(3).fill(row.scale)} : row);
+    await applyLayout({schema_version:2,id:spec?.id||'empty_shell',items,
+      lighting_mood:spec?.lighting_mood??0},'scenario',current);
+    if (!current() || !spec) return;
+    for (const item of furnitureRoot.children) {
+      const row=sourceRows.get(item);
+      item.traverse(node=>{
+        if (node===item || node.isMesh) Object.assign(node.userData,{
+          sku:row.sku, scenarioRole:row.role, label:row.label,
+        });
+      });
+    }
+  },
+  chooseCamera(key) {
+    const i=PRESETS.findIndex(p=>p.key===(CAM_ALIAS[key]||key));
+    if (i>=0) applyPreset(i);
+  },
+});
+window.__VIEWER_SCENARIO__=scenarios;
+if (q.get('scenario')) {
+  try { await scenarios.apply(q.get('scenario'),{camera:!camParam,url:false}); }
+  catch(e) { console.warn('[scenario]',e); }
+} else window.__VIEWER_SCENARIO_READY__=null;
+
 // Resolve deep-linked props only after restoring the layout and initializing the inspector.
 const selParam = q.get('select');
 if (selParam) {
@@ -5481,6 +5562,8 @@ renderer.setAnimationLoop(() => {
     }
   }
   window.__VIEWER_FRAMES__ = ++frames;
+  updateDaylightFill();
+  scenarios.update(t);
   renderer.render(scene, camera);
   if (frames === 3) {
     window.__VIEWER_READY__ = true;

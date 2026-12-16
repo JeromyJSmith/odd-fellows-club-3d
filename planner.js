@@ -221,6 +221,24 @@ export function doorConflict(poly,door) {
   if (distance(poly,[door.x,door.z])<RADIUS) return 'approach buffer';
   return null;
 }
+// Only the removable ceremony group leaves the stage. Curtain and perimeter stay solid.
+export function stageObstacles(architecture, hidden) {
+  return hidden ? architecture.obstacles.filter(o=>!/^shell\/stage_(chair|cushion|lectern)/.test(o.id))
+    : architecture.obstacles;
+}
+
+// The combined banquet model's convex hull encloses its eight chair sockets.
+// Accept a seated figure at a socket only, retaining all other collision checks.
+function occupiesChair(a,b) {
+  const [table,guest] = a.sku==='guest_seated' ? [b,a] : [a,b];
+  if (!['round_60_8chairs','round_60'].includes(table.sku) || guest.sku!=='guest_seated') return false;
+  // The centered guest mesh has its hips 195 mm behind its +X facing pivot.
+  const dx=guest.x-.195*Math.cos(guest.yaw)-table.x;
+  const dz=guest.z+.195*Math.sin(guest.yaw)-table.z;
+  const angle=Math.atan2(dz,dx)+(table.yaw||0);
+  return dx*Math.cos(guest.yaw)-dz*Math.sin(guest.yaw)<-.915 && Math.abs(table.bottom-guest.bottom)<.002 && Math.abs(Math.hypot(dx,dz)-.92)<.01
+    && Math.abs(Math.sin(angle*4))<.04;
+}
 export function validatePlacement(surfaces,objects) {
   const issues=[];
   const add=(o,msg,hard=true,door_id=null,other_id=null)=>issues.push({id:o.id,hard,reason:o.id+' · '+msg,door_id,other_id});
@@ -259,6 +277,7 @@ export function validatePlacement(surfaces,objects) {
     }
     for (const other of objects.slice(0,i)) {
       if (other.bottom>=top-.001 || bottom>=other.top-.001) continue;
+      if (occupiesChair(o,other)) continue;
       if (overlap(other.poly,poly)) add(o,'overlaps '+other.id,true,null,other.id);
       else if (/^round_60/.test(o.sku) && /^round_60/.test(other.sku) &&
         (poly.some(p=>distance(other.poly,p)<.91)||other.poly.some(p=>distance(poly,p)<.91))) add(o,'close to '+other.id,false,null,other.id);
@@ -290,7 +309,7 @@ export function placementObject(item,THREE) {
   }
   const b = new THREE.Box3().setFromObject(item);
   const {x,y,z} = item.position;
-  return {id:item.name, sku:item.userData.sku,x,y,z,bottom:b.min.y,top:b.max.y,
+  return {id:item.name, sku:item.userData.sku,yaw:item.rotation.y,x,y,z,bottom:b.min.y,top:b.max.y,
     poly:poly.map(([u,v])=>{
       const w = new THREE.Vector3(u,0,v).applyMatrix4(item.matrixWorld);
       return [w.x,w.z];

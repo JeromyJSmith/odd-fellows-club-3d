@@ -326,6 +326,19 @@
     padding: 5px 10px; border-radius: 999px; background: rgba(20,16,10,.92);
     border: 1px solid #f3d9a4; color: #ffe9bd; font-size: 11px; white-space: nowrap;
     box-shadow: 0 8px 24px rgba(0,0,0,.55); transform: translate(14px, -28px); }
+  #scenario-select { flex:none; width:153px; border-radius:20px; font-size:11px; padding:4px 6px; color:#ffe7b7; background:#312718; border:1px solid #997443; }
+  @media(max-width:767px) { #toppill { box-sizing:border-box; } #toppill .venue-index { order:-3; } #scenario-select { order:-2; } }
+  .scenario-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(185px,1fr)); gap:6px; margin:6px 0 14px; }
+  .scenario-cards button { text-align:left; white-space:normal; line-height:1.4; padding:10px; }
+  .scenario-cards small { display:block; color:#e2c997; letter-spacing:.08em; text-transform:uppercase; }
+  .scenario-cards strong { display:block; margin:3px 0; font-size:13px; }
+  .scenario-cards button[aria-pressed=true] { background:#45351e; border-color:#d4a353; }
+  @media(max-width:1450px) {
+    #toppill .brand { display:none; }
+    #toppill { gap:3px; overflow-x:auto; }
+    #toppill button { padding-inline:6px; }
+    #top-speed-slider { width:60px!important; }
+  }
 </style>
 <link rel="stylesheet" href="./index-link.css">
 </head>
@@ -456,6 +469,8 @@
 
     <!-- TAB 3 · LAYOUTS & SPATIAL PINS -->
     <div id="rtab-pane-layouts" class="rtab-pane">
+      <label class="t">EVENT SCENARIOS</label>
+      <div class="scenario-cards"></div>
       <div class="row"><label class="t">SPATIAL TOOLS</label>
         <button id="btn-pin-role" data-tool="pin_role_task" title="Left-click any spot to drop a Role/Task pin">+ Pin Role / Task</button>
         <button id="btn-photo-prop" data-tool="prop" title="Custom photo prop standee">+ Photo Prop</button>
@@ -492,6 +507,7 @@
 <div id="toppill" role="toolbar" aria-label="Walkthrough controls">
   <a class="venue-index" href="./index.html" aria-label="Return to index">Index</a>
   <span class="brand">IMAGINARIUM</span>
+  <select id="scenario-select" aria-label="Event scenario" disabled><option value="">Scenario · Off</option></select>
   <button id="nav-rail" class="on" title="Guided scroll-along-path walkthrough (default)">Scroll Walk</button>
   <button id="nav-free" title="Look around, pan or walk with WASD">Free Explore</button>
   <button id="rail-play" title="Auto-advance the walkthrough">▶ Play</button>
@@ -732,6 +748,25 @@
  * time with the main 3D window via native BroadcastChannel('imaginarium-ui-sync').
  * Closing the pop-out posts {type:'popout_closed'} so the drawer re-docks cleanly. */
 (function () {
+  window.renderScenarioCards=function(root,rows,id) {
+    const host=root.querySelector('.scenario-cards');
+    if (!host || !rows) return;
+    const key=JSON.stringify(rows);
+    if (host.dataset.rows!==key) {
+      host.dataset.rows=key;
+      host.replaceChildren();
+      for (const row of rows) {
+        const b=document.createElement('button');
+        b.dataset.scenario=row.id;
+        const badge=document.createElement('small'), title=document.createElement('strong');
+        badge.textContent=row.badge;
+        title.textContent=row.title;
+        b.append(badge,title,row.tagline);
+        host.append(b);
+      }
+    }
+    for (const b of host.children) b.setAttribute('aria-pressed',String(b.dataset.scenario===id));
+  };
   var side = new URLSearchParams(location.search).get('popout');
   if (!side || ['left', 'right', 'top', 'bottom'].indexOf(side) < 0) return;
   function boot() {
@@ -753,6 +788,7 @@
     clone.addEventListener('click', function (ev) {
       var t = ev.target.closest('button,[data-mode],[data-preset],[data-mood],[data-sku],[data-jump],[data-tool],[data-stage]');
       if (!t) return;
+      if (t.dataset.scenario) return send('scenario',t.dataset.scenario);
       if (t.dataset.mode) return send('mode', t.dataset.mode);
       if (t.dataset.preset !== undefined) return send('preset', t.dataset.preset);
       if (t.dataset.mood !== undefined) return send('mood', t.dataset.mood);
@@ -784,6 +820,7 @@
       var m = ev.data;
       if (!m || m.type !== 'state' || !m.state) return;
       var s = m.state;
+      window.renderScenarioCards(clone,s.scenarioList,s.scenario);
       clone.querySelectorAll('[data-mode]').forEach(function (b) { b.classList.toggle('on', b.dataset.mode === s.mode); });
       clone.querySelectorAll('[data-mood]').forEach(function (b) { b.classList.toggle('on', +b.dataset.mood === s.mood); });
       for (const key of ['tour','free']) {

@@ -42,17 +42,15 @@
     },
     {
       "sku": "highboy_30",
-      "x": -4.6,
-      "z": 0.0,
-      "rot_deg": 90,
-      "note": "nudged from (\u00b1/-4.6,\u00b13.6) step-up straddle to clear floor flanks"
+      "x": -4.1,
+      "z": 0,
+      "rot_deg": 90
     },
     {
       "sku": "highboy_30",
-      "x": 6.1,
+      "x": 5.54,
       "z": -0.2,
-      "rot_deg": 90,
-      "note": "nudged from (\u00b1/-4.6,\u00b13.6) step-up straddle to clear floor flanks"
+      "rot_deg": 90
     }
   ]
 }
