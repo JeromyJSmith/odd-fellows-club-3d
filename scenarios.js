@@ -22,6 +22,63 @@ function canvasMap(w,h,draw) {
   return map;
 }
 
+// Marquee bulbs chase around a gathered velvet border. Keep type in the
+// upper half of the stage, above the performers and the audience.
+function marquee(c,w,h,p,t,ink) {
+  const stage=p.surface==='stage_backdrop', banner=h<w*.3;
+  c.globalCompositeOperation='source-over';
+  c.globalAlpha=1;
+  const folds=c.createLinearGradient(0,0,w,0);
+  for(let i=0;i<=48;i++) folds.addColorStop(i/48,i%2?'#8c0036':'#20001a');
+  c.fillStyle=folds;
+  c.fillRect(0,0,w,h);
+  const inset=Math.min(w,h)*.08;
+  c.fillStyle='#16051e';
+  c.fillRect(inset,inset,w-2*inset,h-2*inset);
+  c.strokeStyle='#fbac59';
+  c.lineWidth=2;
+  c.strokeRect(inset,inset,w-2*inset,h-2*inset);
+  c.globalCompositeOperation='lighter';
+  const r=Math.min(8,h*.021);
+  for(let i=0;i<2;i++) {
+    c.save();
+    if(i) { c.translate(w,h); c.rotate(PI); }
+    for(let j=0;j<32;j++) {
+      const x=(j+.5)*w/32;
+      c.fillStyle='#ffcc72';
+      c.globalAlpha=.62+.38*Math.cos(j*1.4-t*6);
+      c.beginPath();
+      c.arc(x,inset/2,r,0,2*PI);
+      c.fill();
+    }
+    const x=w*(.12+.045*Math.cos(t)), y=h*.5;
+    const glow=c.createRadialGradient(x,y,0,x,y,h*.38);
+    glow.addColorStop(0,'#ffe8bd');
+    glow.addColorStop(.12,ink(i));
+    glow.addColorStop(1,'transparent');
+    c.fillStyle=glow;
+    c.globalAlpha=.8;
+    c.fillRect(0,0,w,h);
+    c.fillStyle='#ffce93';
+    c.fillRect(x-1,y-h*.25,2,h*.5);
+    c.fillRect(x-w*.08,y-1,w*.16,2);
+    c.restore();
+  }
+  for(let i=0;i<56;i++) {
+    const rise=h*(.04+.19*Math.abs(Math.sin(i*.48+t*3)*Math.cos(i*.21-t)));
+    c.globalAlpha=.88;
+    c.fillStyle=ink(Math.floor(i/7));
+    c.fillRect(w*(.095+i*.0145),h-inset-rise,w*.009,rise);
+  }
+  c.globalAlpha=1;
+  c.textAlign='center';
+  c.fillStyle='#fff4ce';
+  c.font='900 '+Math.round(h*(banner ? .46 : .215))+'px Arial';
+  c.fillText(p.title||'',w/2,h*(stage ? .32 : .62),w*(stage ? .5 : .77));
+  c.font='bold '+Math.round(h*.081)+'px Arial';
+  c.fillText(p.subtitle||'',w/2,h*.445,w*(stage ? .51 : .74));
+}
+
 function paint(map,p,time) {
   const {width:w,height:h}=map.image;
   const c=map.image.getContext('2d');
@@ -30,6 +87,12 @@ function paint(map,p,time) {
   const ink=i=>colors[i%colors.length];
   c.clearRect(0,0,w,h);
   c.save();
+  if(p.theme==='karaoke_theatrical') {
+    marquee(c,w,h,p,t,ink);
+    c.restore();
+    map.needsUpdate=true;
+    return;
+  }
   c.globalCompositeOperation='lighter';
   const wash=c.createLinearGradient(0,0,w,h);
   colors.forEach((color,i)=>wash.addColorStop(i/Math.max(1,colors.length-1),color));
@@ -112,7 +175,7 @@ function paint(map,p,time) {
 function buildFX(spec) {
   const root=new THREE.Group();
   root.name='ScenarioFX';
-  const updates=[];
+  const updates=[],phaseChanges=[];
   function mesh(kind,geometry,map,color,opacity) {
     const m=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({
       map,color:color??0xffffff,opacity:opacity??.7,transparent:true,depthWrite:false,
@@ -132,7 +195,11 @@ function buildFX(spec) {
     plane.position.set(...pos);
     plane.rotation.set(...rot);
     plane.userData.surface=p.surface;
-    updates.push(t=>paint(map,p,t));
+    const projection={...p};
+    if(p.surface==='stage_backdrop') phaseChanges.push(phase=>{
+      projection.subtitle=phase.subtitle??p.subtitle;
+    });
+    updates.push(t=>paint(map,projection,t));
   }
   // White alpha masks, tinted independently for each fixture.
   function mask(kind) {
@@ -157,10 +224,15 @@ function buildFX(spec) {
     beam.material.side=THREE.DoubleSide;
     const pool=mesh('pool',new THREE.PlaneGeometry(bottom*3,bottom*3),mask('pool'),b.color,(b.opacity??.4)*1.5);
     pool.rotation.x=-PI/2;
+    phaseChanges.push(phase=>{
+      beam.material.opacity=phase.beam_opacity??b.opacity??.7;
+      pool.material.opacity=(phase.beam_opacity??b.opacity??.4)*1.5;
+    });
     if(b.spotIntensity>0 && spots++<4) {
       const spot=new THREE.SpotLight(b.color,b.spotIntensity,0,Math.atan2(bottom,origin.distanceTo(end)),.75);
       spot.position.copy(origin);
       spot.target=pool;
+      phaseChanges.push(phase=>{ spot.intensity=phase.spot_intensity??b.spotIntensity; });
       root.add(spot);
     }
     const axis=new THREE.Vector3(0,1,0), delta=new THREE.Vector3();
@@ -190,7 +262,10 @@ function buildFX(spec) {
     for(const draw of updates) draw(t);
   }
   update(0);
-  return {root,update,dispose(){
+  return {root,update,setPhase(phase) {
+    for(const change of phaseChanges) change(phase);
+    last=-Infinity;
+  },dispose(){
     root.removeFromParent();
     root.traverse(o=>{
       o.geometry?.dispose();
@@ -208,9 +283,47 @@ async function manifest(id) {
   return response.json();
 }
 
-export async function createScenarios({scene,shell,hemi,place,chooseCamera,notify,warn}) {
+export async function createScenarios({scene,shell,place,chooseCamera,notify,warn,light,aim,atLens,canView}) {
   const stage=shell?.getObjectByName('stage_ceremonial');
   const select=document.querySelector('#scenario-select');
+  let phaseId=null,lens=null;
+  const listCameras=()=>active?.capture_cameras||[];
+  const phase=()=>active?.time_phases?.[phaseId]||{};
+  function panel() {
+    const phases=Object.entries(active?.time_phases||{}).map(([id,p])=>({id,label:p.label}));
+    const cameras=listCameras().map(({id,label})=>({id,label}));
+    return {phases,cameras,phase:phaseId,capture:lens?.id};
+  }
+  function refreshPanel() {
+    window.renderShowControls(document,panel());
+    notify(false);
+  }
+  function setPhase(id) {
+    if(!Object.hasOwn(active?.time_phases||{},id)) return false;
+    phaseId=id;
+    fx.setPhase(phase());
+    light(active,phase());
+    url(active.id);
+    refreshPanel();
+    return true;
+  }
+  function viewCamera(id,write=true) {
+    const next=listCameras().find(c=>c.id===id);
+    if(!next || !canView(next)) return false;
+    lens=next;
+    aim(next);
+    if(write) {
+      url(active.id);
+      refreshPanel();
+    }
+    return true;
+  }
+  function leaveCamera() {
+    if(!lens) return;
+    lens=null;
+    url(active.id);
+    refreshPanel();
+  }
   let list=[],active=null,fx,stageVisible,revision=0;
   try {
     const rows=await manifest('index');
@@ -220,6 +333,7 @@ export async function createScenarios({scene,shell,hemi,place,chooseCamera,notif
   function sync() {
     const id=active?.id||'';
     select.value=id;
+    window.renderShowControls(document,panel());
     window.renderScenarioCards(document,list,id);
     window.__VIEWER_SCENARIO_READY__=id||null;
     window.__VIEWER_FURNITURE_DONE__=true;
@@ -229,12 +343,18 @@ export async function createScenarios({scene,shell,hemi,place,chooseCamera,notif
     fx?.dispose();
     fx=null;
     if(stage && active) stage.visible=stageVisible;
+    lens=null;
+    phaseId=null;
     active=null;
   }
   function url(id) {
     const next=new URL(location.href);
     if(id) next.searchParams.set('scenario',id);
     else next.searchParams.delete('scenario');
+    for(const [key,value] of [['phase',phaseId],['capture',lens?.id]]) {
+      if(value) next.searchParams.set(key,value);
+      else next.searchParams.delete(key);
+    }
     history.replaceState(history.state,'',next);
   }
   function detach() {
@@ -264,8 +384,11 @@ export async function createScenarios({scene,shell,hemi,place,chooseCamera,notif
         stageVisible=stage.visible;
         if(spec?.hide_stage_ceremonial) stage.visible=false;
       }
-      if(spec && opts.camera!==false) chooseCamera(spec.recommended_camera);
-      if(Number.isFinite(spec?.ambient_override)) hemi.intensity=spec.ambient_override;
+      phaseId=Object.hasOwn(spec?.time_phases||{},opts.phase)?opts.phase:spec?.default_phase??null;
+      if(phaseId) fx.setPhase(phase());
+      if(spec && !(opts.capture && viewCamera(opts.capture,false)) && opts.camera!==false)
+        chooseCamera(spec.recommended_camera);
+      light(spec,phase());
       if(opts.url!==false) url(spec?.id);
       return active;
     } finally {
@@ -276,6 +399,11 @@ export async function createScenarios({scene,shell,hemi,place,chooseCamera,notif
   function pick(id) {
     return apply(id||null).catch(e=>{ console.warn(e); warn(e.message); });
   }
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('[data-phase],[data-capture]');
+    if(b?.dataset.phase) setPhase(b.dataset.phase);
+    if(b?.dataset.capture) viewCamera(b.dataset.capture);
+  });
   select.onchange=()=>pick(select.value);
   document.querySelector('.scenario-cards').onclick=e=>{
     const button=e.target.closest('[data-scenario]');
@@ -283,5 +411,7 @@ export async function createScenarios({scene,shell,hemi,place,chooseCamera,notif
   };
   select.disabled=false;
   window.renderScenarioCards(document,list,'');
-  return {list:()=>list,getActive:()=>active,apply,clear:()=>apply(null),update:t=>fx?.update(t),detach,pick};
+  return {list:()=>list,getActive:()=>active,apply,clear:()=>apply(null),setPhase,listCameras,viewCamera,
+    getPhase:()=>phaseId,getCapture:()=>lens?.id??null,phase,panel,leaveCamera,detach,pick,
+    update(t){ if(lens && !atLens(lens)) leaveCamera(); fx?.update(t); }};
 }

@@ -629,5 +629,50 @@
     "standing_capacity": 4,
     "allow_on_stage": true,
     "scale_mode": "locked"
+  },
+  {
+    "sku": "camera_broadcast_tripod",
+    "label": "Broadcast camera on fluid-head tripod",
+    "category": "production",
+    "glb": "/models/furniture/camera_broadcast_tripod.glb",
+    "shape": "rect",
+    "width_m": 0.786,
+    "depth_m": 0.7767,
+    "height_m": 1.62,
+    "lens_y": 1.524,
+    "seated_capacity": 0,
+    "standing_capacity": 0,
+    "allow_on_stage": true,
+    "scale_mode": "locked"
+  },
+  {
+    "sku": "camera_roving_gimbal",
+    "label": "Roving camera and gimbal operator",
+    "category": "production",
+    "glb": "/models/furniture/camera_roving_gimbal.glb",
+    "shape": "rect",
+    "width_m": 0.575,
+    "depth_m": 0.562,
+    "height_m": 1.79455,
+    "lens_y": 1.48,
+    "seated_capacity": 0,
+    "standing_capacity": 0,
+    "allow_on_stage": true,
+    "scale_mode": "locked"
+  },
+  {
+    "sku": "crowd_reaction_cam_mic",
+    "label": "Audience reaction camera and microphone",
+    "category": "production",
+    "glb": "/models/furniture/crowd_reaction_cam_mic.glb",
+    "shape": "rect",
+    "width_m": 0.55,
+    "depth_m": 0.55,
+    "height_m": 1.72,
+    "lens_y": 1.46,
+    "seated_capacity": 0,
+    "standing_capacity": 0,
+    "allow_on_stage": true,
+    "scale_mode": "locked"
   }
 ]

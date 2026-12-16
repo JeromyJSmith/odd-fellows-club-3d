@@ -22,5 +22,11 @@
     "title": "Electric lodge",
     "tagline": "A full band on a twenty-foot stage beneath cobalt and magenta lights.",
     "badge": "Concert"
+  },
+  {
+    "id": "theatrical-karaoke-party",
+    "title": "Theatrical karaoke",
+    "tagline": "A live band, an open mic and an audience ready to take the stage.",
+    "badge": "Karaoke & improv"
   }
 ]

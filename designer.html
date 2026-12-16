@@ -328,6 +328,19 @@
     box-shadow: 0 8px 24px rgba(0,0,0,.55); transform: translate(14px, -28px); }
   #scenario-select { flex:none; width:153px; border-radius:20px; font-size:11px; padding:4px 6px; color:#ffe7b7; background:#312718; border:1px solid #997443; }
   @media(max-width:767px) { #toppill { box-sizing:border-box; } #toppill .venue-index { order:-3; } #scenario-select { order:-2; } }
+  .show-controls:not([hidden]) { display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin:8px 0; }
+  .show-controls button { border-radius:14px; font-size:11px; padding:6px 9px; }
+  .show-controls button[aria-pressed=true] { color:#21180b; background:#f1d29a; border-color:#f1d29a; }
+  .show-controls strong { flex-basis:100%; font-size:11px; color:#e2c997; margin-top:5px; }
+  #show-bar { position:fixed; z-index:23; top:50px; left:50%; transform:translateX(-50%); margin:0;
+    max-width:calc(100vw - 20px); width:max-content; box-sizing:border-box; justify-content:center;
+    border-radius:18px; padding:4px; background:var(--obsidian); border:1px solid var(--hairline); }
+  #show-bar strong { flex-basis:auto; margin:0 4px; }
+  body.popout #show-bar, body.mnav #show-bar { display:none; }
+  @media(max-width:680px) {
+    #show-bar button { font-size:10px; padding:7px 6px; }
+    #show-bar strong { display:none; }
+  }
   .scenario-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(185px,1fr)); gap:6px; margin:6px 0 14px; }
   .scenario-cards button { text-align:left; white-space:normal; line-height:1.4; padding:10px; }
   .scenario-cards small { display:block; color:#e2c997; letter-spacing:.08em; text-transform:uppercase; }
@@ -423,6 +436,7 @@
         <button data-pcat="Instruments">Music</button>
         <button data-pcat="Furniture">Furniture</button>
         <button data-pcat="Booths">Booths &amp; props</button>
+        <button data-pcat="Production">Production</button>
         <button data-pcat="People">Cast</button>
       </div>
       <div id="prop-cards"></div>
@@ -470,6 +484,7 @@
     <!-- TAB 3 · LAYOUTS & SPATIAL PINS -->
     <div id="rtab-pane-layouts" class="rtab-pane">
       <label class="t">EVENT SCENARIOS</label>
+      <div class="show-controls" hidden></div>
       <div class="scenario-cards"></div>
       <div class="row"><label class="t">SPATIAL TOOLS</label>
         <button id="btn-pin-role" data-tool="pin_role_task" title="Left-click any spot to drop a Role/Task pin">+ Pin Role / Task</button>
@@ -504,6 +519,7 @@
 <div id="drag-badge">📦 Dragging Prop · Release on 3D target to place · Esc to cancel</div>
 
 <!-- ================= TOP minimal pill + pull-down · Walkthrough & Atmosphere (champagne) ================= -->
+<div id="show-bar" class="show-controls" role="group" aria-label="Show time and capture lenses" hidden></div>
 <div id="toppill" role="toolbar" aria-label="Walkthrough controls">
   <a class="venue-index" href="./index.html" aria-label="Return to index">Index</a>
   <span class="brand">IMAGINARIUM</span>
@@ -748,6 +764,37 @@
  * time with the main 3D window via native BroadcastChannel('imaginarium-ui-sync').
  * Closing the pop-out posts {type:'popout_closed'} so the drawer re-docks cleanly. */
 (function () {
+  window.renderShowControls=function(root,state) {
+    if(!state) return;
+    for(const host of root.querySelectorAll('.show-controls')) {
+      const compact=host.id==='show-bar';
+      const key=JSON.stringify([state.phases,state.cameras]);
+      if(host.dataset.options!==key) {
+        host.dataset.options=key;
+        host.replaceChildren();
+        host.hidden=!state.phases.length&&!state.cameras.length;
+        function add(kind,row) {
+          const b=document.createElement('button');
+          b.dataset[kind]=row.id;
+          b.title=row.label;
+          b.setAttribute('aria-label',row.label);
+          b.textContent=compact&&kind==='capture'?row.label.split(' · ')[0]:row.label;
+          host.append(b);
+        }
+        state.phases.forEach(row=>add('phase',row));
+        if(state.cameras.length) {
+          const title=document.createElement('strong');
+          title.textContent='Capture Lenses';
+          host.append(title);
+          state.cameras.forEach(row=>add('capture',row));
+        }
+      }
+      for(const b of host.querySelectorAll('button')) {
+        const on=b.dataset.phase?state.phase===b.dataset.phase:state.capture===b.dataset.capture;
+        b.setAttribute('aria-pressed',String(on));
+      }
+    }
+  };
   window.renderScenarioCards=function(root,rows,id) {
     const host=root.querySelector('.scenario-cards');
     if (!host || !rows) return;
@@ -788,6 +835,8 @@
     clone.addEventListener('click', function (ev) {
       var t = ev.target.closest('button,[data-mode],[data-preset],[data-mood],[data-sku],[data-jump],[data-tool],[data-stage]');
       if (!t) return;
+      if (t.dataset.phase) return send('phase',t.dataset.phase);
+      if (t.dataset.capture) return send('capture',t.dataset.capture);
       if (t.dataset.scenario) return send('scenario',t.dataset.scenario);
       if (t.dataset.mode) return send('mode', t.dataset.mode);
       if (t.dataset.preset !== undefined) return send('preset', t.dataset.preset);
@@ -820,6 +869,7 @@
       var m = ev.data;
       if (!m || m.type !== 'state' || !m.state) return;
       var s = m.state;
+      window.renderShowControls(clone,s.showControls);
       window.renderScenarioCards(clone,s.scenarioList,s.scenario);
       clone.querySelectorAll('[data-mode]').forEach(function (b) { b.classList.toggle('on', b.dataset.mode === s.mode); });
       clone.querySelectorAll('[data-mood]').forEach(function (b) { b.classList.toggle('on', +b.dataset.mood === s.mood); });

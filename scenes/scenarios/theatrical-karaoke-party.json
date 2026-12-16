@@ -1,0 +1,856 @@
+{
+  "id": "theatrical-karaoke-party",
+  "title": "Theatrical karaoke",
+  "tagline": "A live band, an open mic and an audience ready to take the stage.",
+  "badge": "Karaoke & improv",
+  "schema_version": 2,
+  "recommended_camera": "stage_diagonal",
+  "lighting_mood": 2,
+  "ambient_override": 0.54,
+  "night_windows": true,
+  "hide_stage_ceremonial": true,
+  "default_phase": "peak_party",
+  "time_phases": {
+    "early_doors": {
+      "label": "8:00 PM · Doors",
+      "lighting_mood": 1,
+      "ambient_override": 0.57,
+      "night_windows": true,
+      "beam_opacity": 0.09,
+      "spot_intensity": 24,
+      "subtitle": "Sign up for a duet"
+    },
+    "peak_party": {
+      "label": "10:30 PM · Peak",
+      "lighting_mood": 2,
+      "ambient_override": 0.54,
+      "night_windows": true,
+      "beam_opacity": 0.225,
+      "spot_intensity": 75,
+      "subtitle": "Your turn to sing"
+    }
+  },
+  "projection_mapping": [
+    {
+      "surface": "stage_backdrop",
+      "theme": "karaoke_theatrical",
+      "palette": [
+        "#ff2373",
+        "#ffc750",
+        "#33e5f6"
+      ],
+      "opacity": 0.97,
+      "speed": 0.84,
+      "title": "SING IT!",
+      "subtitle": "Your turn to sing"
+    },
+    {
+      "surface": "rear_wall",
+      "theme": "karaoke_theatrical",
+      "palette": [
+        "#ff2373",
+        "#ffc750",
+        "#33e5f6"
+      ],
+      "opacity": 0.97,
+      "speed": 0.84,
+      "title": "ENCORE"
+    },
+    {
+      "surface": "balcony_fascia",
+      "theme": "karaoke_theatrical",
+      "palette": [
+        "#ff2373",
+        "#ffc750",
+        "#33e5f6"
+      ],
+      "opacity": 0.97,
+      "speed": 0.84,
+      "title": "ODD FELLOWS   •   LIVE"
+    },
+    {
+      "surface": "east_arches",
+      "theme": "karaoke_theatrical",
+      "palette": [
+        "#ff2373",
+        "#ffc750",
+        "#33e5f6"
+      ],
+      "opacity": 0.97,
+      "speed": 0.84
+    }
+  ],
+  "beams": [
+    {
+      "origin": [
+        -3.87,
+        4.32,
+        -0.32
+      ],
+      "target": [
+        -1.57,
+        0.61,
+        -0.66
+      ],
+      "color": "#ffd990",
+      "radiusTop": 0.055,
+      "radiusBottom": 1.07,
+      "opacity": 0.225,
+      "spotIntensity": 75,
+      "sway": 0.14
+    },
+    {
+      "origin": [
+        -3.87,
+        4.32,
+        -0.8800000000000001
+      ],
+      "target": [
+        1.42,
+        0,
+        -2.49
+      ],
+      "color": "#ffc750",
+      "radiusTop": 0.055,
+      "radiusBottom": 0.85,
+      "opacity": 0.225,
+      "spotIntensity": 75,
+      "sway": 0.29
+    },
+    {
+      "origin": [
+        -3.87,
+        4.32,
+        -1.4400000000000002
+      ],
+      "target": [
+        2.84,
+        0,
+        -1.5300000000000002
+      ],
+      "color": "#33e5f6",
+      "radiusTop": 0.055,
+      "radiusBottom": 0.85,
+      "opacity": 0.225,
+      "spotIntensity": 0,
+      "sway": 0.29
+    },
+    {
+      "origin": [
+        -3.87,
+        4.32,
+        -2
+      ],
+      "target": [
+        4.26,
+        0,
+        -0.5700000000000003
+      ],
+      "color": "#ff2373",
+      "radiusTop": 0.055,
+      "radiusBottom": 0.85,
+      "opacity": 0.225,
+      "spotIntensity": 0,
+      "sway": 0.29
+    },
+    {
+      "origin": [
+        -3.87,
+        4.32,
+        0.32
+      ],
+      "target": [
+        -1.57,
+        0.61,
+        0.39
+      ],
+      "color": "#ffe2ac",
+      "radiusTop": 0.055,
+      "radiusBottom": 1.07,
+      "opacity": 0.225,
+      "spotIntensity": 75,
+      "sway": 0.14
+    },
+    {
+      "origin": [
+        -3.87,
+        4.32,
+        0.8800000000000001
+      ],
+      "target": [
+        1.42,
+        0,
+        2.49
+      ],
+      "color": "#ffc750",
+      "radiusTop": 0.055,
+      "radiusBottom": 0.85,
+      "opacity": 0.225,
+      "spotIntensity": 75,
+      "sway": 0.29
+    },
+    {
+      "origin": [
+        -3.87,
+        4.32,
+        1.4400000000000002
+      ],
+      "target": [
+        2.84,
+        0,
+        1.5300000000000002
+      ],
+      "color": "#ff2373",
+      "radiusTop": 0.055,
+      "radiusBottom": 0.85,
+      "opacity": 0.225,
+      "spotIntensity": 0,
+      "sway": 0.29
+    },
+    {
+      "origin": [
+        -3.87,
+        4.32,
+        2
+      ],
+      "target": [
+        4.26,
+        0,
+        0.5700000000000003
+      ],
+      "color": "#33e5f6",
+      "radiusTop": 0.055,
+      "radiusBottom": 0.85,
+      "opacity": 0.225,
+      "spotIntensity": 0,
+      "sway": 0.29
+    }
+  ],
+  "uplights": [
+    {
+      "pos": [
+        -4,
+        0.28,
+        -5.94
+      ],
+      "wallNormal": [
+        0,
+        0,
+        1
+      ],
+      "color": "#ff3087",
+      "width": 1.65,
+      "height": 6.2,
+      "opacity": 0.85
+    },
+    {
+      "pos": [
+        -2,
+        0.28,
+        -5.94
+      ],
+      "wallNormal": [
+        0,
+        0,
+        1
+      ],
+      "color": "#ffae45",
+      "width": 1.65,
+      "height": 6.2,
+      "opacity": 0.85
+    },
+    {
+      "pos": [
+        0,
+        0.28,
+        -5.94
+      ],
+      "wallNormal": [
+        0,
+        0,
+        1
+      ],
+      "color": "#ffae45",
+      "width": 1.65,
+      "height": 6.2,
+      "opacity": 0.85
+    },
+    {
+      "pos": [
+        2,
+        0.28,
+        -5.94
+      ],
+      "wallNormal": [
+        0,
+        0,
+        1
+      ],
+      "color": "#ffae45",
+      "width": 1.65,
+      "height": 6.2,
+      "opacity": 0.85
+    },
+    {
+      "pos": [
+        4,
+        0.28,
+        -5.94
+      ],
+      "wallNormal": [
+        0,
+        0,
+        1
+      ],
+      "color": "#ffae45",
+      "width": 1.65,
+      "height": 6.2,
+      "opacity": 0.85
+    },
+    {
+      "pos": [
+        -4,
+        0.28,
+        5.94
+      ],
+      "wallNormal": [
+        0,
+        0,
+        -1
+      ],
+      "color": "#ff3087",
+      "width": 1.65,
+      "height": 3.1,
+      "opacity": 0.85
+    },
+    {
+      "pos": [
+        -2,
+        0.28,
+        5.94
+      ],
+      "wallNormal": [
+        0,
+        0,
+        -1
+      ],
+      "color": "#ffae45",
+      "width": 1.65,
+      "height": 3.1,
+      "opacity": 0.85
+    },
+    {
+      "pos": [
+        0,
+        0.28,
+        5.94
+      ],
+      "wallNormal": [
+        0,
+        0,
+        -1
+      ],
+      "color": "#ffae45",
+      "width": 1.65,
+      "height": 3.1,
+      "opacity": 0.85
+    },
+    {
+      "pos": [
+        2,
+        0.28,
+        5.94
+      ],
+      "wallNormal": [
+        0,
+        0,
+        -1
+      ],
+      "color": "#ffae45",
+      "width": 1.65,
+      "height": 3.1,
+      "opacity": 0.85
+    },
+    {
+      "pos": [
+        4,
+        0.28,
+        5.94
+      ],
+      "wallNormal": [
+        0,
+        0,
+        -1
+      ],
+      "color": "#ffae45",
+      "width": 1.65,
+      "height": 3.1,
+      "opacity": 0.85
+    }
+  ],
+  "capture_cameras": [
+    {
+      "id": "cam_foh_wide",
+      "label": "A · Master wide",
+      "pos": [
+        3.895,
+        1.524,
+        -0.0
+      ],
+      "tgt": [
+        -5.6,
+        2,
+        0
+      ],
+      "fov": 62
+    },
+    {
+      "id": "cam_apron_reverse45",
+      "label": "B · Audience reverse",
+      "pos": [
+        -1.41991,
+        1.46,
+        -3.3194
+      ],
+      "tgt": [
+        -0.55,
+        1.72,
+        0.6
+      ],
+      "fov": 68
+    },
+    {
+      "id": "cam_roving_gimbal",
+      "label": "C1 · Dance floor",
+      "pos": [
+        -0.60711,
+        1.48,
+        3.16436
+      ],
+      "tgt": [
+        -3.7,
+        1.93,
+        -0.4
+      ],
+      "fov": 66
+    },
+    {
+      "id": "cam_balcony_highwide",
+      "label": "C2 · Balcony wide",
+      "pos": [
+        -0.31265,
+        5.374,
+        6.69378
+      ],
+      "tgt": [
+        -2.2,
+        1.55,
+        -1
+      ],
+      "fov": 70
+    }
+  ],
+  "items": [
+    {
+      "sku": "camera_broadcast_tripod",
+      "role": "capture",
+      "x": 4.2,
+      "y": 0,
+      "z": 0,
+      "rot_deg": 180,
+      "id": "cam_foh_wide",
+      "label": "A · Master wide"
+    },
+    {
+      "sku": "crowd_reaction_cam_mic",
+      "role": "capture",
+      "x": -1.46,
+      "y": 0,
+      "z": -3.5,
+      "rot_deg": -77.486,
+      "id": "cam_apron_reverse45",
+      "label": "B · Audience reverse"
+    },
+    {
+      "sku": "camera_roving_gimbal",
+      "role": "capture",
+      "x": -0.42,
+      "y": 0,
+      "z": 3.38,
+      "rot_deg": 130.949,
+      "id": "cam_roving_gimbal",
+      "label": "C1 · Dance floor"
+    },
+    {
+      "sku": "camera_broadcast_tripod",
+      "role": "capture",
+      "x": -0.24,
+      "y": 3.85,
+      "z": 6.99,
+      "rot_deg": 103.78,
+      "id": "cam_balcony_highwide",
+      "label": "C2 · Balcony wide"
+    },
+    {
+      "sku": "big_stage_deck",
+      "role": "production",
+      "x": -2.7,
+      "y": 0,
+      "z": 0,
+      "rot_deg": 0,
+      "custom_w_m": 6.096,
+      "custom_d_m": 3.6576,
+      "custom_h_m": 0.61
+    },
+    {
+      "sku": "stage_truss_rig",
+      "role": "production",
+      "x": -3.87,
+      "y": 0.61,
+      "z": 0,
+      "rot_deg": 0,
+      "custom_w_m": 5.48,
+      "custom_d_m": 1.16,
+      "custom_h_m": 3.962
+    },
+    {
+      "sku": "line_array_hang",
+      "role": "production",
+      "x": -4.13,
+      "y": 0,
+      "z": -3.91,
+      "rot_deg": 0
+    },
+    {
+      "sku": "pa_speaker_stack",
+      "role": "production",
+      "x": -3.01,
+      "y": 0,
+      "z": -3.93,
+      "rot_deg": 0
+    },
+    {
+      "sku": "subwoofer_dual18",
+      "role": "production",
+      "x": -2.21,
+      "y": 0,
+      "z": -3.88,
+      "rot_deg": 0
+    },
+    {
+      "sku": "line_array_hang",
+      "role": "production",
+      "x": -4.13,
+      "y": 0,
+      "z": 3.91,
+      "rot_deg": 0
+    },
+    {
+      "sku": "pa_speaker_stack",
+      "role": "production",
+      "x": -2.33,
+      "y": 0,
+      "z": 4.13,
+      "rot_deg": 0
+    },
+    {
+      "sku": "subwoofer_dual18",
+      "role": "production",
+      "x": -1.48,
+      "y": 0,
+      "z": 3.91,
+      "rot_deg": 0
+    },
+    {
+      "sku": "drum_kit",
+      "role": "production",
+      "x": -2.46,
+      "y": 0.61,
+      "z": 2.06,
+      "rot_deg": 0
+    },
+    {
+      "sku": "keyboard_on_stand",
+      "role": "production",
+      "x": -2.08,
+      "y": 0.61,
+      "z": -2.13,
+      "rot_deg": 90
+    },
+    {
+      "sku": "synth_guitar_rig",
+      "role": "production",
+      "x": -6.29,
+      "y": 0.457,
+      "z": 1.85,
+      "rot_deg": 0
+    },
+    {
+      "sku": "guitar_on_stand",
+      "role": "production",
+      "x": -1.23,
+      "y": 0.61,
+      "z": 2.52,
+      "rot_deg": 0
+    },
+    {
+      "sku": "actor_musician_pose",
+      "role": "cast",
+      "x": -2.84,
+      "y": 0.61,
+      "z": -2,
+      "rot_deg": 0
+    },
+    {
+      "sku": "actor_musician_pose",
+      "role": "cast",
+      "x": -5.57,
+      "y": 0.457,
+      "z": 1.82,
+      "rot_deg": 0
+    },
+    {
+      "sku": "mic_stand",
+      "role": "production",
+      "x": -1.65,
+      "y": 0.61,
+      "z": 0,
+      "rot_deg": 180
+    },
+    {
+      "sku": "stage_monitor",
+      "role": "production",
+      "x": -1.15,
+      "y": 0.61,
+      "z": -0.57,
+      "rot_deg": 0
+    },
+    {
+      "sku": "actor_performer_lead",
+      "role": "cast",
+      "x": -2.47,
+      "y": 0.61,
+      "z": -0.84,
+      "rot_deg": 0,
+      "label": "Improv host"
+    },
+    {
+      "sku": "guest_figure_c",
+      "role": "guest",
+      "x": -2.26,
+      "y": 0.61,
+      "z": 0,
+      "rot_deg": 0,
+      "label": "Karaoke soloist"
+    },
+    {
+      "sku": "foh_console",
+      "role": "production",
+      "x": 5.1,
+      "y": 0,
+      "z": 0,
+      "rot_deg": 0
+    },
+    {
+      "sku": "crew_tech_foh",
+      "role": "crew",
+      "x": 5.79,
+      "y": 0,
+      "z": 0,
+      "rot_deg": 180
+    },
+    {
+      "sku": "vip_lounge_pod",
+      "role": "production",
+      "x": 4.43,
+      "y": 0,
+      "z": 2.91,
+      "rot_deg": 180
+    },
+    {
+      "sku": "bar_8ft",
+      "role": "production",
+      "x": 4.45,
+      "y": 0,
+      "z": -3.18,
+      "rot_deg": 0
+    },
+    {
+      "sku": "crew_tech_foh",
+      "role": "crew",
+      "x": 4.37,
+      "y": 0,
+      "z": -4.17,
+      "rot_deg": -90
+    },
+    {
+      "sku": "highboy_30",
+      "role": "production",
+      "x": 1.72,
+      "y": 0,
+      "z": 3.95,
+      "rot_deg": 0
+    },
+    {
+      "sku": "highboy_30",
+      "role": "production",
+      "x": 1.82,
+      "y": 0,
+      "z": -3.92,
+      "rot_deg": 0
+    },
+    {
+      "sku": "guest_crowd_cluster",
+      "role": "guest",
+      "x": 0.05,
+      "y": 0,
+      "z": -1.92,
+      "rot_deg": 180
+    },
+    {
+      "sku": "guest_group_3",
+      "role": "guest",
+      "x": 0.05,
+      "y": 0,
+      "z": 1.37,
+      "rot_deg": 180
+    },
+    {
+      "sku": "guest_figure_a",
+      "role": "guest",
+      "x": -0.39,
+      "y": 0,
+      "z": -0.65,
+      "rot_deg": 162
+    },
+    {
+      "sku": "guest_figure_b",
+      "role": "guest",
+      "x": 0.56,
+      "y": 0,
+      "z": 0.59,
+      "rot_deg": 195
+    },
+    {
+      "sku": "guest_figure_c",
+      "role": "guest",
+      "x": 1.55,
+      "y": 0,
+      "z": -0.57,
+      "rot_deg": 154
+    },
+    {
+      "sku": "guest_figure_a",
+      "role": "guest",
+      "x": 2.09,
+      "y": 0,
+      "z": 0.83,
+      "rot_deg": 210
+    },
+    {
+      "sku": "guest_group_3",
+      "role": "guest",
+      "x": 1.73,
+      "y": 0,
+      "z": 2.56,
+      "rot_deg": 145
+    },
+    {
+      "sku": "guest_group_3",
+      "role": "guest",
+      "x": 1.8,
+      "y": 0,
+      "z": -2.61,
+      "rot_deg": 225
+    },
+    {
+      "sku": "guest_figure_c",
+      "role": "guest",
+      "x": 2.65,
+      "y": 0,
+      "z": -3.94,
+      "rot_deg": 85
+    },
+    {
+      "sku": "guest_figure_b",
+      "role": "guest",
+      "x": 2.52,
+      "y": 0,
+      "z": 3.91,
+      "rot_deg": 198
+    },
+    {
+      "sku": "guest_figure_a",
+      "role": "guest",
+      "x": 3.69,
+      "y": 0,
+      "z": -1.95,
+      "rot_deg": 106
+    },
+    {
+      "sku": "guest_figure_b",
+      "role": "guest",
+      "x": 4.6,
+      "y": 0,
+      "z": -1.8,
+      "rot_deg": 98
+    },
+    {
+      "sku": "guest_figure_a",
+      "role": "guest",
+      "x": -3.55,
+      "y": 3.85,
+      "z": 6.94,
+      "rot_deg": 115
+    },
+    {
+      "sku": "guest_figure_b",
+      "role": "guest",
+      "x": -2.65,
+      "y": 3.85,
+      "z": 6.94,
+      "rot_deg": 115
+    },
+    {
+      "sku": "guest_figure_c",
+      "role": "guest",
+      "x": -1.55,
+      "y": 3.85,
+      "z": 6.94,
+      "rot_deg": 115
+    },
+    {
+      "sku": "guest_figure_a",
+      "role": "guest",
+      "x": 1.24,
+      "y": 3.85,
+      "z": 6.94,
+      "rot_deg": 115
+    },
+    {
+      "sku": "guest_figure_b",
+      "role": "guest",
+      "x": 2.28,
+      "y": 3.85,
+      "z": 6.94,
+      "rot_deg": 115
+    },
+    {
+      "sku": "guest_figure_c",
+      "role": "guest",
+      "x": 3.4,
+      "y": 3.85,
+      "z": 6.94,
+      "rot_deg": 115
+    },
+    {
+      "sku": "actor_performer_lead",
+      "role": "guest",
+      "x": 1.51,
+      "z": -1.49,
+      "y": 0,
+      "rot_deg": 195,
+      "label": "Front-row volunteer"
+    }
+  ]
+}

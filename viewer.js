@@ -180,10 +180,33 @@ const MOODS = [
 ];
 let currentMood = 0;
 let paneMeshes = null;
+const facadeGlass=[];
+const nightWindows=()=>scenarios?.phase().night_windows??scenarios?.getActive()?.night_windows??false;
+function updateGlass() {
+  const night=nightWindows();
+  for(const {material,color} of facadeGlass) {
+    material.color.copy(color).multiplyScalar(night ? .14 : 1);
+    material.emissiveIntensity=night ? .18 : .78;
+  }
+  for(const mesh of paneMeshes||[]) {
+    for(const mat of [mesh.material].flat()) {
+      if(!mat?.emissive) continue;
+      mat.color.setScalar(night ? .14 : 1);
+      mat.emissive.setHex(night||currentMood===0?0xffffff:0x222222);
+      mat.emissiveIntensity=night ? .18 : currentMood===0 ? .55 : .12;
+    }
+  }
+}
+function scenarioLighting(spec,phase) {
+  applyMood(moodIndex(phase.lighting_mood??spec?.lighting_mood??0));
+  const ambient=phase.ambient_override??spec?.ambient_override;
+  if(Number.isFinite(ambient)) hemi.intensity=ambient;
+  applyDaylight(daylightOn);
+}
 function applyMood(i) {
   currentMood = i;
   const m = MOODS[i];
-  scene.background = new THREE.Color(m.bg);
+  scene.background = new THREE.Color(nightWindows()?0x080b22:m.bg);
   hemi.intensity = m.hemi;
   dir.intensity = m.dir;
   pendants.forEach((p) => { p.intensity = m.pend; });
@@ -192,18 +215,7 @@ function applyMood(i) {
     s.color.set(m.uplight ? (k === 1 ? 0x2d6bff : 0xff2d78) : 0xff2d78);
   });
   projSpot.intensity = m.proj;
-  // Daylight mood makes the stained-glass panes read as luminous glazing.
-  if (paneMeshes) {
-    for (const mesh of paneMeshes) {
-      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      for (const mm of mats) {
-        if (!mm || !('emissiveIntensity' in mm)) continue;
-        if (i === 0) { mm.emissiveIntensity = 0.55; mm.emissive.setHex(0xffffff); }
-        else { mm.emissiveIntensity = 0.12; mm.emissive.setHex(0x222222); }
-        mm.needsUpdate = true;
-      }
-    }
-  }
+  updateGlass();
   document.querySelectorAll('[data-mood]').forEach((b) => b.classList.toggle('on', +b.dataset.mood === i));
 }
 
@@ -574,7 +586,7 @@ function syncOverlayVisibility() {
 function updateDaylightFill() {
   const room = scenarios?.getActive() && currentMood ? visitorRoomAt(camera.position) : null;
   const indoor = room === 'grand_hall' || room === 'balcony';
-  const fill = !daylightOn ? 0 : indoor ? (currentMood === 1 ? .15 : .025) : 1;
+  const fill = !daylightOn ? 0 : nightWindows() ? .018 : indoor ? (currentMood === 1 ? .15 : .025) : 1;
   extSun.intensity = 3.1 * fill;
   skyFill.intensity = .95 * fill;
   sidewalkBounce.intensity = .7 * fill;
@@ -586,7 +598,7 @@ function applyDaylight(on) {
   renderer.toneMappingExposure = 1.12;
   updateDaylightFill();
   // crisp Colorado daylight sky (NEVER a floating backdrop plane — horizon is real geometry)
-  scene.background = new THREE.Color(on ? 0xd8e9fb : MOODS[currentMood].bg);
+  scene.background = new THREE.Color(nightWindows()?0x080b22:on ? 0xd8e9fb : MOODS[currentMood].bg);
 }
 
 // Job 806: the 1899 plaster cove is a SMOOTH sweeping surface — never ribbed flat facets.
@@ -963,6 +975,7 @@ async function applyExteriorPBR(root) {
       map: tex, emissiveMap: tex, emissive: new THREE.Color(0xffffff), emissiveIntensity: 0.78,
       transparent: false, roughness: 0.28, metalness: 0.0, side: THREE.DoubleSide,
     });
+    facadeGlass.push({material:sg.material,color:sg.material.color.clone()});
   }
 }
 
@@ -1301,7 +1314,7 @@ function applyFurnitureModeVisibility() {
   if (apron) apron.visible = showYard;
   for (const it of furnitureRoot.children) {
     if (isYard(it)) { it.visible = false; continue; }
-    it.visible = true;
+    it.visible = it.name!==scenarios?.getCapture();
     for (const ring of warnRings) if (ring.userData.item===it.name) ring.visible=it.visible;
     if (selected===it && selRing) selRing.visible=it.visible;
   }
@@ -1336,7 +1349,7 @@ function applyMode(_mode) {
   applyFurnitureModeVisibility();
   syncOverlayVisibility();
   applyMood(currentMood);
-  const ambient = scenarios?.getActive()?.ambient_override;
+  const ambient = scenarios?.phase().ambient_override??scenarios?.getActive()?.ambient_override;
   if (Number.isFinite(ambient)) hemi.intensity = ambient;
   applyDaylight(currentMode !== 'floor3');                         // Colorado daylight for building views
   if (viewCut) viewCut.update(camera, currentMode);               // Wave 12 A5: immediate cutaway sync
@@ -1460,6 +1473,9 @@ const CATALOG_FALLBACK = {
   projector_truss_unit: { label: 'Projector', group: 'Lights', seated: 0, standing: 0, radius: 0.45, scale_mode: 'locked', allow_on_stage: true, category: 'lights' },
   actor_performer_lead: { label: 'Lead Actor', group: 'People', seated: 0, standing: 1, radius: 0.6, scale_mode: 'locked', allow_on_stage: true, category: 'people' },
   actor_musician_pose: { label: 'Vocalist', group: 'People', seated: 0, standing: 1, radius: 0.5, scale_mode: 'locked', allow_on_stage: true, category: 'people' },
+  camera_broadcast_tripod: { label:'Broadcast tripod', group:'Production', category:'production', w_m:0.78, d_m:0.78, radius:0.39, seated:0, standing:0, allow_on_stage:true, scale_mode:'locked' },
+  camera_roving_gimbal: { label:'Roving gimbal', group:'Production', category:'production', w_m:0.56, d_m:0.64, radius:0.32, seated:0, standing:0, allow_on_stage:true, scale_mode:'locked' },
+  crowd_reaction_cam_mic: { label:'Reaction camera', group:'Production', category:'production', w_m:0.55, d_m:0.55, radius:0.275, seated:0, standing:0, allow_on_stage:true, scale_mode:'locked' },
   crew_tech_foh: { label: 'Technician', group: 'People', seated: 0, standing: 1, radius: 0.4, scale_mode: 'locked', allow_on_stage: true, category: 'people' },
   guest_seated: { label: 'Seated Guest', group: 'People', seated: 0, standing: 0, radius: 0.4, scale_mode: 'locked', allow_on_stage: true, category: 'people' },
   guest_crowd_cluster: { label: 'Crowd of Four', group: 'People', seated: 0, standing: 4, radius: 1, scale_mode: 'locked', allow_on_stage: true, category: 'people' },
@@ -4640,6 +4656,7 @@ function broadcastState() {
   if (!uiSync) return;
   try {
     uiSync.postMessage({ type: 'state', state: {
+      showControls:scenarios?.panel(),
       scenario: scenarios?.getActive()?.id || '', scenarioList: scenarios?.list(),
       mode: currentMode, mood: currentMood, nav: navMode, playing: railPlaying,
       tau: +railTau.toFixed(3), selected: selected ? selected.name : null,
@@ -4661,6 +4678,8 @@ function runRemoteAction(action, value) {
     case 'jump': doJump(value); break;
     case 'tool': startTool(value); break;
     case 'prop': openPropModal(null); break;
+    case 'phase': scenarios?.setPhase(value); break;
+    case 'capture': scenarios?.viewCamera(value); break;
     case 'scenario': scenarios?.pick(value); break;
     case 'layout': loadLayoutById(value); break;
     case 'export': exportLayout(); break;
@@ -5014,6 +5033,9 @@ const shortLabels = {
   projector_truss_unit: 'Projector',
   actor_performer_lead: 'Lead Actor',
   actor_musician_pose: 'Vocalist',
+  camera_broadcast_tripod: 'Broadcast tripod',
+  camera_roving_gimbal: 'Roving gimbal',
+  crowd_reaction_cam_mic: 'Reaction camera',
   crew_tech_foh: 'Technician',
   guest_seated: 'Seated Guest',
   guest_crowd_cluster: 'Crowd of Four',
@@ -5382,9 +5404,42 @@ if (draft) {
     window.__VIEWER_NAV__.setCameraPose(state.eye,state.target,state.fov);
   } catch(e) { warn('Restore failed · '+e.message); }
 }
+const captureGaze=new THREE.Quaternion();
 scenarios = await createScenarios({
-  scene, shell:modelRoot, hemi, warn,
-  notify() {
+  scene, shell:modelRoot, warn,
+  light:scenarioLighting,
+  canView({pos,tgt,fov}) {
+    return [pos,tgt].every(v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite))
+      && pos.some((v,k)=>Math.abs(v-tgt[k])>1e-6)
+      && Number.isFinite(fov) && fov>0 && fov<180 && isAllowedVisitorPos(new THREE.Vector3(...pos));
+  },
+  aim({pos,tgt,fov}) {
+    setNavMode('free'); // cancels camAnim, tour playback and queued scroll
+    // Flush any orbit inertia before placing the optical centre.
+    const damping=controls.enableDamping;
+    controls.enableDamping=false;
+    controls.update();
+    controls.enableDamping=damping;
+    camera.position.set(...pos);
+    controls.target.set(...tgt);
+    fovManual=false;
+    camera.fov=fov;
+    camera.updateProjectionMatrix();
+    controls.update();
+    captureGaze.copy(camera.quaternion);
+    applyFurnitureModeVisibility();
+  },
+  atLens({pos}) {
+    return navMode==='free' && !camAnim && Math.abs(camera.quaternion.dot(captureGaze))>1-1e-7
+      && Math.abs(camera.position.x-pos[0])<.001 && Math.abs(camera.position.y-pos[1])<.001
+      && Math.abs(camera.position.z-pos[2])<.001;
+  },
+  notify(layoutChanged=true) {
+    if(!layoutChanged) {
+      applyFurnitureModeVisibility();
+      broadcastState();
+      return;
+    }
     // Keep the scene-wide spotlight budget at four, including the default rig.
     const useHouseRig = !scenarios?.getActive()?.beams?.some(b=>b.spotIntensity>0);
     for (const light of [...spots,projSpot]) light.visible=useHouseRig;
@@ -5413,7 +5468,7 @@ scenarios = await createScenarios({
 });
 window.__VIEWER_SCENARIO__=scenarios;
 if (q.get('scenario')) {
-  try { await scenarios.apply(q.get('scenario'),{camera:!camParam,url:false}); }
+  try { await scenarios.apply(q.get('scenario'),{camera:!camParam,url:false,phase:q.get('phase'),capture:q.get('capture')}); }
   catch(e) { console.warn('[scenario]',e); }
 } else window.__VIEWER_SCENARIO_READY__=null;
 
