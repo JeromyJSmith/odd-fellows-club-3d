@@ -258,9 +258,9 @@ const PRESETS = [
   { name: 'Billiards Lounge', key: 'billiards_photo', pos: bldgToViewer(-6.0, 4.30 + EYE_HEIGHT_M, 10.0), tgt: bldgToViewer(4.5, 5.65, 11.9), fov: 74, ceil: false, mode: 'full' },
   { name: 'Pearl & 16th · Full Exterior', key: 'dollhouse', pos: bldgToViewer(19.5, 9.2, 29.0), tgt: bldgToViewer(0.0, 6.8, 2.0), fov: 56, ceil: false, mode: 'full' },
   { name: '16th St Full Facade', key: 'east_16th', pos: bldgToViewer(34.0, 6.8, 0.0), tgt: bldgToViewer(7.5, 6.6, 0.0), fov: 56, ceil: false, mode: 'full' },
-  { name: 'North Alley Exterior', key: 'north_alley', pos: bldgToViewer(3.5, 8.5, -36.0), tgt: bldgToViewer(-1.0, 7.6, -15.4), fov: 56, ceil: false, mode: 'full' },
+  { name: 'Outside · Pearl & 16th', key: 'north_alley', pos: bldgToViewer(16.5, 8.2, 29.5), tgt: bldgToViewer(-1.0, 6.8, 5.0), fov: 56, ceil: false, mode: 'full' },
   { name: '16th St Stained Glass', key: 'east_north_sg', pos: bldgToViewer(26.0, 6.2, -6.5), tgt: bldgToViewer(7.5, 6.8, -6.5), fov: 56, ceil: false, mode: 'full' },
-  { name: 'NE Corner Exterior', key: 'ne_alley', pos: bldgToViewer(19.0, 6.8, -30.0), tgt: bldgToViewer(-2.0, 6.8, -14.0), fov: 56, ceil: false, mode: 'full' },
+  { name: '16th St Exterior', key: 'ne_alley', pos: bldgToViewer(26.0, 6.2, -6.5), tgt: bldgToViewer(7.5, 6.8, -6.5), fov: 56, ceil: false, mode: 'full' },
   { name: 'Sky Lounge', key: 'sky_lounge_photo', pos: bldgToViewer(5.8, 8.15 + EYE_HEIGHT_M, 4.2), tgt: bldgToViewer(1.8, 9.55, 13.5), fov: 74, ceil: false, mode: 'full' },
   { name: '1543 Pearl St · Front Door', key: 'pearl_storefront', pos: bldgToViewer(-2.2, EYE_HEIGHT_M, 23.8), tgt: bldgToViewer(0.0, 2.15, 13.5), fov: 62, ceil: false, mode: 'full' },
   { name: 'Pediment & IO 1899 OF', key: 'pediment_closeup', pos: bldgToViewer(-1.4, 13.7, 22.6), tgt: bldgToViewer(0.0, 14.62, 15.4), fov: 52, ceil: false, mode: 'full' },
@@ -912,11 +912,20 @@ async function applyExteriorPBR(root) {
       map: hallWood, color: 0xe6cfa8, roughness: 0.44, metalness: 0.02,
     });
   });
-  // 1) Wave 9 P1-3: Realistic translucent architectural window glass on upper floors (ZERO neon-blue emissive!)
-  each(/^(f2_win_glass_[1-4]|fe_win_glass_[1-4]|f3_arch_glass_[1-4]|ea_arch_glass_[1-4]|na_arch_glass_[12]|rear_tower_win_[12]|skylight_glass)$/, (o) => {
+  // 1) Allowed upper-room window glass (Billiards F2, Sky Lounge F3 East/Pearl #3-#4, Grand Hall North stage arches)
+  each(/^(f2_win_glass_[1-4]|fe_win_glass_[12]|f3_arch_glass_[34]|ea_arch_glass_[1-4]|na_arch_glass_[12]|skylight_glass)$/, (o) => {
     o.material = std({
       color: 0x3b4d5e, emissive: new THREE.Color(0x000000), emissiveIntensity: 0.0,
       transparent: true, opacity: 0.34, roughness: 0.06, metalness: 0.15, depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+  });
+  // 1b) Opaque dark reflective architectural glass on ALL non-visited ground-floor retail shops,
+  //     F2 bathroom windows, F3 west workshop arches, and rear tower windows (hides unused interiors completely).
+  each(/^(storefront_pane_|vestibule_splay_glass_|f1e_win_glass_|oculus_glass_|fe_win_glass_[34]|f3_arch_glass_[12]|rear_tower_win_)/, (o) => {
+    o.material = std({
+      color: 0x1a222b, emissive: new THREE.Color(0x000000), emissiveIntensity: 0.0,
+      transparent: false, opacity: 1.0, roughness: 0.08, metalness: 0.28,
       side: THREE.DoubleSide,
     });
   });
@@ -1195,26 +1204,76 @@ function publishStatsSafe() { window.__VIEWER_BUILDING__ = BUILDING_STATS; }
 
 function setupBackOfHouseBarriers() {
   if (!exteriorRoot || exteriorRoot.getObjectByName('closed_back_of_house_doors')) return;
+  // Hide non-visited interior assemblies completely
+  if (wrapStaircaseRoot) wrapStaircaseRoot.visible = false;
+  if (floor2BathsRoot) floor2BathsRoot.visible = false;
+  if (floor3KitchenRoot) floor3KitchenRoot.visible = false;
+
   const grp = new THREE.Group();
   grp.name = 'closed_back_of_house_doors';
   const doorMat = TEX.wainscot
     ? texturedMat(TEX.wainscot, { roughness: 0.44, extra: { color: new THREE.Color(0x6e4a35) } })
     : new THREE.MeshStandardMaterial({ color: 0x4e3222, roughness: 0.48, metalness: 0.03 });
-  const addDoor = (name, x0, x1, y0, y1, z0, z1) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), doorMat);
+  const wainMat = TEX.wainscot
+    ? texturedMat(TEX.wainscot, { roughness: 0.40, extra: { color: new THREE.Color(0x7c543c) } })
+    : doorMat;
+  const plasterMat = new THREE.MeshStandardMaterial({ color: 0xe8e0d2, roughness: 0.92, metalness: 0.01 });
+  const ceilMat = new THREE.MeshStandardMaterial({ color: 0xf0eadf, roughness: 0.94, metalness: 0.0 });
+  const oakMat = TEX.floor
+    ? texturedMat(TEX.floor, { roughness: 0.48, extra: { color: new THREE.Color(0xd8a26a) } })
+    : new THREE.MeshStandardMaterial({ color: 0xb88655, roughness: 0.5 });
+
+  const addBox = (name, x0, x1, y0, y1, z0, z1, mat, tile = 0.9) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat);
     m.name = name;
     m.position.set((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5);
-    if (TEX.wainscot) boxProjectUV(m, 0.9);
+    if (mat.map) boxProjectUV(m, tile);
     grp.add(m);
+    return m;
   };
-  // 1) F2 West gallery-stair corridor north elevator doorway -> closed historic walnut door
-  addDoor('closed_door_f2_elevator', -7.01, -5.89, 4.30, 6.51, -14.73, -14.67);
+  const addPlasterWall = (prefix, x0, x1, yFloor, yTop, z0, z1) => {
+    const yWain = Math.min(yTop, yFloor + 1.02);
+    addBox(prefix + '_wainscot', x0, x1, yFloor, yWain, z0, z1, wainMat, 1.1);
+    if (yTop > yWain) addBox(prefix + '_plaster', x0, x1, yWain, yTop, z0, z1, plasterMat);
+  };
+
+  // 1) Grand Hall NW 45° stage-left chamfer doorway -> closed historic walnut door
+  const nwDoor = new THREE.Mesh(new THREE.BoxGeometry(1.24, 2.14, 0.08), doorMat);
+  nwDoor.name = 'closed_door_grand_hall_nw_chamfer';
+  nwDoor.position.set(-4.61, 5.37, -13.855);
+  nwDoor.rotation.y = Math.PI / 4;
+  if (doorMat.map) boxProjectUV(nwDoor, 0.9);
+  grp.add(nwDoor);
+
+  // 2) Grand Hall West unassigned reveal -> closed walnut panel
+  addBox('closed_door_grand_hall_west_reveal', -5.52, -5.38, 4.55, 6.70, -6.32, -5.20, doorMat);
+
+  // 3) Balcony Stair complete enclosure (seals West Locker Corridor & South Switchback shaft)
+  const swungStairLeaf = westCorridorRoot?.getObjectByName('wc_stair_door_leaf');
+  if (swungStairLeaf) swungStairLeaf.visible = false;
   const swungElev = westCorridorRoot?.getObjectByName('wc_elevator_door_leaf');
   if (swungElev) swungElev.visible = false;
-  // 2) F3 Grand Hall Balcony north exit to alley bridge -> closed historic walnut door
-  addDoor('closed_door_f3_balcony_north', -7.17, -5.96, 8.15, 10.38, -12.40, -12.33);
-  // 3) F3 SW Workshop double doorway -> closed historic walnut double door
-  addDoor('closed_door_f3_workshop', -4.30, -2.50, 8.15, 10.55, 7.69, 7.75);
+  addPlasterWall('seal_balc_stair_corridor', -6.64, -5.65, 4.30, 7.85, -0.12, -0.02);
+  addPlasterWall('seal_balc_stair_south', -7.48, -3.95, 4.30, 11.12, 0.94, 1.04);
+  addBox('seal_balc_stair_top_ceil', -7.48, -5.60, 11.04, 11.14, -1.70, 1.04, ceilMat);
+  addBox('closed_door_f3_balcony_north', -7.17, -5.96, 8.15, 10.38, -12.40, -12.33, doorMat);
+
+  // 4) Entrance Stairs Top F2 Foyer & Billiards West Vestibule (completely encloses F2 landing;
+  //    connects ONLY right into Grand Hall SE door & left into Billiards West door!)
+  addPlasterWall('seal_f2_foyer_east', 4.02, 4.12, 4.30, 7.88, 0.58, 2.52);
+  addPlasterWall('seal_f2_foyer_southeast', 1.14, 4.12, 4.30, 7.88, 2.42, 2.52);
+  addPlasterWall('seal_f2_foyer_west', -3.12, -3.02, 4.30, 7.88, 0.58, 7.88);
+  addBox('seal_f2_foyer_ceiling', -3.12, 4.12, 7.80, 7.90, 0.58, 3.92, ceilMat);
+  addBox('seal_f2_billiards_vest_ceiling', -3.12, -1.14, 7.80, 7.90, 3.90, 7.88, ceilMat);
+  addBox('seal_f2_billiards_vest_floor', -3.12, -1.14, 4.24, 4.302, 3.85, 7.88, oakMat, 2.0);
+  addBox('seal_f2_foyer_east_floor', -3.12, 4.12, 4.24, 4.302, 0.58, 3.90, oakMat, 2.0);
+
+  // 5) Billiards North-East doorway -> closed historic walnut door
+  addBox('closed_door_billiards_ne', 5.80, 6.95, 4.30, 6.75, 7.80, 7.88, doorMat);
+
+  // 6) Sky Lounge West archway -> closed historic walnut double door seated cleanly behind arch trim
+  addBox('closed_door_sky_lounge_west', -0.09, -0.005, 8.15, 11.15, 2.42, 4.58, doorMat);
+
   exteriorRoot.add(grp);
   colliderCache = null;
 }
@@ -1247,14 +1306,14 @@ function applyMode(_mode) {
   setExteriorGroups(exteriorRoot, ev);
   const para = exteriorRoot?.getObjectByName('brick_parapet_pediment');
   if (para) para.visible = currentMode !== 'floor3' && ev.f3;       // keep West parapet bar off Staging Yard Row 1
-  if (modelRoot) modelRoot.visible = rv.shell;                     // double-height F2 Grand Hall
-  if (skyLoungeRoot) skyLoungeRoot.visible = rv.skyLounge;           // floor2 drops F3 Sky Lounge
-  if (billiardsRoot) billiardsRoot.visible = rv.billiards;           // F2 Billiards visible in both cuts
-  if (wrapStaircaseRoot) wrapStaircaseRoot.visible = rv.staircase;   // staircase solid in every cutaway
-  if (floor2BathsRoot) floor2BathsRoot.visible = rv.f2Baths;         // F2 baths visible in both cuts
-  if (floor3KitchenRoot) floor3KitchenRoot.visible = rv.f3Kitchen;   // floor2 hides F3 Kitchen/Rooms
-  if (westCorridorRoot) westCorridorRoot.visible = rv.westCorridor;  // Job 806: solid in full/floor2/floor3/xray
-  if (f1LobbyRoot) f1LobbyRoot.visible = rv.f1Lobby;                 // Wave 10: F1 Entry Lobby in every cutaway
+  if (modelRoot) modelRoot.visible = true;                         // double-height F2 Grand Hall
+  if (skyLoungeRoot) skyLoungeRoot.visible = true;                 // F3 Sky Lounge
+  if (billiardsRoot) billiardsRoot.visible = true;                 // F2 Billiards Lounge
+  if (wrapStaircaseRoot) wrapStaircaseRoot.visible = false;        // non-visited West Switchback hidden
+  if (floor2BathsRoot) floor2BathsRoot.visible = false;            // non-visited F2 Baths hidden
+  if (floor3KitchenRoot) floor3KitchenRoot.visible = false;        // non-visited F3 Kitchen/Workshop hidden
+  if (westCorridorRoot) westCorridorRoot.visible = true;           // Balcony stair flight (corridor sealed)
+  if (f1LobbyRoot) f1LobbyRoot.visible = true;                     // Entrance Stairs & F2 landing door
   // Job 503 P0: Floor 3 cutaway slices the tall brick collar cleanly level with the interior
   // walls — hide pediment crest/dentils/finials, IOOF plaque frame & classical cornice.
   exteriorRoot?.traverse((o) => {
@@ -3522,36 +3581,66 @@ function getLiveColliders() {
   }
   return live;
 }
-// Scope boundary: allows ONLY Outside, 1543 Pearl St central entry stair, Grand Hall, Grand Hall
-// Balcony, 2nd-Floor Billiards Lounge, and 3rd-Floor Sky Lounge (blocks ground-floor F1 shops,
-// unfinished restrooms, SW workshop, and NW elevator tower).
+// STRICT POSITIVE ALLOWLIST: Visitors may ONLY occupy these exact spaces:
+//   1) Outside (Pearl St South & 16th St East street front)
+//   2) 1543 Pearl St Front Vestibule & Entrance Stairs (F1 -> F2)
+//   3) F2 Entrance Stair Foyer & Billiards West Vestibule
+//   4) Grand Hall (F2)
+//   5) Enclosed Balcony Stair (Grand Hall SW door -> Balcony)
+//   6) Grand Hall Balcony (F3 Mezzanine)
+//   7) 2nd-Floor Billiards Lounge
+//   8) 3rd-Floor Sky Lounge
+// Every other coordinate returns FALSE.
 function isInsideBuildingFootprint(pos) {
   const xb = 0.888 - pos.z, zb = pos.x - 7.0;
   return xb > -7.65 && xb < 7.65 && zb > -15.15 && zb < 14.95;
 }
 function isAllowedVisitorPos(pos) {
   const xb = 0.888 - pos.z, yb = pos.y + 4.30, zb = pos.x - 7.0;
-  if (yb < 0.80) return false;                              // never dive beneath street/sidewalk
-  // Block interior of rear NW elevator tower & NE service annex
-  if (zb < -14.85 && xb > -8.10 && xb < 7.65 && yb < 14.8) return false;
-  // Outside the main 1899 brick footprint is freely navigable
-  const inside = xb > -7.55 && xb < 7.55 && zb > -14.95 && zb < 14.95 && yb < 14.6;
-  if (!inside) return true;
-  // Ground floor (below F2 = 4.30 m): ONLY the enclosed 1543 Pearl St front vestibule & central stair!
-  if (yb < 4.05) {
-    return xb >= -1.06 && xb <= 1.06 && zb >= 3.80 && zb <= 14.95;
-  }
-  // Floor 2: block unfinished F2 restrooms & north elevator corridor beyond the gallery stair
-  if (yb < 7.90) {
-    if (xb > 1.35 && xb < 5.55 && zb > 2.52 && zb < 7.72) return false;
-    if (xb < -5.85 && zb < -3.20) return false;
+  // 1) Outside · Pearl St (South) & 16th St (East) street front
+  if ((zb >= 15.35 || xb >= 7.95) && xb >= -11.5 && xb <= 38.0 && zb >= -15.5 && zb <= 38.0 && yb >= 1.30 && yb <= 15.2) {
     return true;
   }
-  // Floor 3: block north balcony alley bridge, F3 bathroom, and F3 SW workshop
-  if (xb < -5.45 && zb < -12.15) return false;
-  if (xb > -2.20 && xb < 0.00 && zb > 5.60 && zb < 7.72) return false;
-  if (xb < -0.08 && zb > 7.62) return false;
-  return true;
+  // 2) 1543 Pearl St Front Vestibule & Straight Entrance Stairs
+  if (xb >= -1.45 && xb <= 1.45 && zb >= 13.25 && zb <= 15.45 && yb >= 1.30 && yb <= 3.60) {
+    return true;
+  }
+  if (xb >= -1.04 && xb <= 1.04 && zb >= 3.70 && zb <= 13.40 && yb >= 1.30 && yb <= 7.35) {
+    return true;
+  }
+  // 3a) F2 Entrance Stair Foyer -> Grand Hall SE Door (excludes open stairwell drop Z > 3.92)
+  if (xb >= -2.96 && xb <= 3.96 && zb >= 0.52 && zb <= 3.92 && yb >= 5.25 && yb <= 7.35) {
+    return true;
+  }
+  // 3b) F2 Enclosed Billiards West Vestibule (Entrance Stair Landing -> Billiards West Door)
+  if (xb >= -2.96 && xb <= -1.26 && zb >= 3.85 && zb <= 7.95 && yb >= 5.25 && yb <= 7.35) {
+    return true;
+  }
+  // 4) Grand Hall
+  if (xb >= -5.60 && xb <= 7.32 && zb >= -14.75 && zb <= 0.65 && yb >= 5.25 && yb <= 12.60) {
+    return true;
+  }
+  // 5a) Balcony Stair Entry Throat (Grand Hall SW Chamfer Door -> Balcony Stair Foot)
+  if (xb >= -6.65 && xb <= -4.15 && zb >= -0.55 && zb <= 0.88 && yb >= 5.25 && yb <= 7.45) {
+    return true;
+  }
+  // 5b) Enclosed Balcony Stair Flight
+  if (xb >= -7.36 && xb <= -6.55 && zb >= -3.25 && zb <= 0.88 && yb >= 5.25 && yb <= 10.45) {
+    return true;
+  }
+  // 6) Grand Hall Balcony (Mezzanine)
+  if (xb >= -7.34 && xb <= -5.22 && zb >= -12.20 && zb <= -1.35 && yb >= 9.10 && yb <= 10.75) {
+    return true;
+  }
+  // 7) 2nd-Floor Billiards Lounge
+  if (xb >= -7.28 && xb <= 7.28 && zb >= 7.90 && zb <= 14.76 && yb >= 5.25 && yb <= 7.45) {
+    return true;
+  }
+  // 8) 3rd-Floor Sky Lounge
+  if (xb >= 0.18 && xb <= 7.28 && zb >= 1.56 && zb <= 14.76 && yb >= 9.10 && yb <= 12.25) {
+    return true;
+  }
+  return false;
 }
 wallCol = createWallCollision(camera, controls, {
   getColliders: getLiveColliders,
@@ -3758,9 +3847,9 @@ function clickToFly(ptArr, nArr) {
 // Frames the SELECTED item (tight) or the whole building (fallback) with a smooth 0.55 s fly.
 // Never touches navMode — Free Explore stays Free Explore (verify contract fDoesNotToggleNav).
 function focusTarget() {
+  if (!selected) return;   // Only frame a selected placed prop inside the current room
   let box = null;
-  if (selected) { try { const b = new THREE.Box3().setFromObject(selected); if (!b.isEmpty()) box = b; } catch {} }
-  if (!box) { try { const b = new THREE.Box3().setFromObject(scene); if (!b.isEmpty()) box = b; } catch {} }
+  try { const b = new THREE.Box3().setFromObject(selected); if (!b.isEmpty()) box = b; } catch {}
   if (!box) return;
   const center = box.getCenter(new THREE.Vector3());
   const radius = Math.max(0.6, box.getSize(new THREE.Vector3()).length() * 0.5);
@@ -3768,9 +3857,10 @@ function focusTarget() {
   dir.y = 0;
   if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1);
   dir.normalize();
-  const dist = Math.min(60, radius * 1.9 + 1.5);
+  const dist = Math.min(8.0, radius * 1.9 + 1.5);
   const pos = center.clone().addScaledVector(dir, -dist);
-  pos.y = center.y + radius * 0.35;
+  pos.y = camera.position.y;
+  if (!isAllowedVisitorPos(pos)) return;
   startCamFly([pos.x, pos.y, pos.z], [center.x, center.y, center.z], camera.fov, 0.55);
 }
 window.__VIEWER_SELECT__ = { get: () => selected };
@@ -5321,6 +5411,9 @@ window.__VIEWER_PROPS_DND__ = {
 // (?camera= / ?preset= already flipped navMode to 'free' via applyPreset — never overwrite.)
 if (navMode === 'rail') applyRailPose();
 
+const _lastSafeCam = new THREE.Vector3();
+const _lastSafeOffset = new THREE.Vector3(0, 0, -1.5);
+let _hasSafeCam = false;
 let frames = 0;
 let uiTick = 0;                        // Wave 12: throttled HUD sync counter
 let lastT = 0;
@@ -5358,6 +5451,21 @@ renderer.setAnimationLoop(() => {
   }
   if (navMode === 'free') controls.update();
   ghostFly.update(dt);
+  // Hard per-frame allowlist enforcement: camera can NEVER leave the allowed rooms + entrance stairs + street front
+  if (navMode === 'free' && !camAnim) {
+    if (isAllowedVisitorPos(camera.position)) {
+      _lastSafeCam.copy(camera.position);
+      _lastSafeOffset.subVectors(controls.target, camera.position);
+      _hasSafeCam = true;
+    } else if (_hasSafeCam) {
+      camera.position.copy(_lastSafeCam);
+      controls.target.copy(_lastSafeCam).add(_lastSafeOffset);
+    }
+  } else if (isAllowedVisitorPos(camera.position)) {
+    _lastSafeCam.copy(camera.position);
+    _lastSafeOffset.subVectors(controls.target, camera.position);
+    _hasSafeCam = true;
+  }
   if (navMode==='free') updateEntranceDoors();
   // pulse violated door zones crimson
   for (const z of zoneMeshes) {
