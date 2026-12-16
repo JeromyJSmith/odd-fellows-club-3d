@@ -211,16 +211,18 @@ grid.position.y = 0.02;
 grid.visible = false;
 scene.add(grid);
 
+const EYE_HEIGHT_M = 1.524;   // 5 ft 0 in human eye height above floor
 const CEIL_RE = /ceiling|fixture/i;
 let ceilingHidden = false;
 const partRows = [];   // { input, obj } kept in sync so toggles never lie
-function setCeiling(hidden) {
-  ceilingHidden = hidden;
+function setCeiling(_hidden) {
+  // Ceilings & fixtures stay permanently visible (no cutaway / dollhouse ceiling removal).
+  ceilingHidden = false;
   if (!modelRoot) return;
-  modelRoot.traverse((o) => { if (CEIL_RE.test(o.name || '')) o.visible = !hidden; });
-  for (const r of partRows) if (CEIL_RE.test(r.obj.name || '')) r.input.checked = !hidden;
-  $('#tg-ceiling').classList.toggle('on', hidden);
-  $('#tg-ceiling').textContent = hidden ? 'Show Ceiling' : 'Hide Ceiling';
+  modelRoot.traverse((o) => { if (CEIL_RE.test(o.name || '')) o.visible = true; });
+  for (const r of partRows) if (CEIL_RE.test(r.obj.name || '')) r.input.checked = true;
+  const btn = $('#tg-ceiling');
+  if (btn) { btn.classList.remove('on'); btn.textContent = 'Hide Ceiling'; }
 }
 
 let wire = false;
@@ -240,64 +242,56 @@ function setWireframe(on) {
 const bldgToViewer = buildingToDesigner;
 
 const PRESETS = [
-  // Iso Cutaway frames BOTH the full building AND the entire grounded West Ground Pallet field (Job 503 P0).
-  { name: 'Iso Cutaway', key: 'iso_cutaway', pos: [24.0, 22.0, 46.0], tgt: [6.0, -1.0, 16.0], ceil: true },
-  // camera INSIDE the hall on the balcony side (+Z), looking at the glazing wall (-Z)
-  { name: 'Stained-Glass Wall', key: 'stained_glass', pos: [0, 2.2, 3.8], tgt: [0, 2.5, -5.0], ceil: false },
-  { name: 'Stage Diagonal', key: 'stage_diagonal', pos: [6.8, 2.2, 3.6], tgt: [-6.5, 1.6, -0.5], ceil: false },
-  { name: 'Rear Reverse', key: 'rear_reverse', pos: [-6.8, 2.0, 0.6], tgt: [7.9, 2.2, 0], ceil: false },
-  // Top-Down Architectural Cutaway — Jero's critique angle: full building + all 6 West pallets, zero clipping
-  { name: 'Top-Down Plan', key: 'top_down', pos: [6.0, 56.0, 15.0], tgt: [6.0, -1.0, 15.0], ceil: true },
-  // Job 809: tight Floor 2 Middle-Core plan — Grand Hall + West Locker Corridor + Front Stairs +
-  // drinking fountain + 2 bathrooms + tiny East anteroom w/ dresser + dual Pool Hall doors.
-  { name: 'Floor 2 Core Plan', key: 'floor2_core_plan', pos: [9.0, 32.0, 2.0], tgt: [9.0, 0.0, 2.0], ceil: true, mode: 'floor2' },
-  // ---- Wave 9 unified bldgToViewer() hero cameras (ZERO stale 2.435 drift!)
-  { name: 'Pearl St Facade', key: 'pearl_front', pos: bldgToViewer(0.0, 6.8, 34.0), tgt: bldgToViewer(0.0, 7.2, 15.0), ceil: null },
-  { name: 'Pearl & 16th Corner', key: 'se_corner', pos: bldgToViewer(20.5, 10.5, 29.5), tgt: bldgToViewer(0.0, 6.8, 2.0), ceil: null },
-  { name: 'Floor 2 Billiards', key: 'billiards', pos: bldgToViewer(20.0, 12.2, 22.0), tgt: bldgToViewer(0.0, 5.6, 11.3), ceil: null },
-  { name: 'Billiards Photo Angle', key: 'billiards_photo', pos: bldgToViewer(-6.2, 6.05, 10.0), tgt: bldgToViewer(4.5, 5.45, 11.9), ceil: null },
-  { name: 'Dollhouse Iso', key: 'dollhouse', pos: bldgToViewer(25.0, 18.5, 28.0), tgt: bldgToViewer(0.0, 6.8, 2.0), ceil: null },
-  { name: '16th St Full Facade', key: 'east_16th', pos: bldgToViewer(36.0, 7.2, 0.0), tgt: bldgToViewer(7.5, 6.6, 0.0), ceil: null },
-  { name: 'North Alley', key: 'north_alley', pos: bldgToViewer(3.5, 9.5, -39.0), tgt: bldgToViewer(-1.0, 7.8, -15.4), ceil: null },
-  { name: '16th St Stained Glass', key: 'east_north_sg', pos: bldgToViewer(27.0, 6.8, -6.5), tgt: bldgToViewer(7.5, 6.6, -6.5), ceil: null },
-  { name: 'NE Corner & Alley Tower', key: 'ne_alley', pos: bldgToViewer(19.0, 7.2, -32.0), tgt: bldgToViewer(-2.0, 6.8, -14.0), ceil: null },
-  { name: 'Sky Lounge Interior', key: 'sky_lounge_photo', pos: bldgToViewer(5.8, 9.75, 4.2), tgt: bldgToViewer(1.8, 9.45, 13.5), ceil: null, mode: 'full' },
-  { name: 'Pearl St Storefront', key: 'pearl_storefront', pos: bldgToViewer(-3.0, 1.85, 25.4), tgt: bldgToViewer(0.0, 1.75, 14.0), ceil: null },
-  { name: 'Pediment & IO 1899 OF', key: 'pediment_closeup', pos: bldgToViewer(-1.4, 13.7, 22.6), tgt: bldgToViewer(0.0, 14.62, 15.4), ceil: null },
-  // ---- Wave 5 / Wave 9 unobstructed cutaway views for nested interiors
-  { name: 'F3 Kitchen & West Nooks', key: 'f3_kitchen_west_nooks', pos: bldgToViewer(-12.5, 15.5, 14.5), tgt: bldgToViewer(-2.5, 9.2, 10.5), ceil: null, mode: 'floor3' },
-  { name: 'Wrap Staircase & F2 Baths', key: 'wrap_staircase_f2_baths', pos: bldgToViewer(-13.5, 14.2, 11.5), tgt: bldgToViewer(-1.0, 5.4, 4.2), ceil: null, mode: 'floor2' },
-  // ---- Wave 5 QA cameras: West Ground Pallet field + Giant North Sundance Calendar wall
-  { name: 'West Pallets Overview', key: 'west_pallets', pos: [6.0, 18.0, 42.0], tgt: [6.0, -4.1, 23.5], ceil: null },
-  { name: 'North Sundance Calendar', key: 'north_calendar', pos: [6.0, 10.5, 14.0], tgt: [-22.5, 9.5, 2.4], ceil: null },
-  // ---- Job 703: Jero critique cameras (great-hall height / stepped cove visibility)
-  { name: 'Jero Critique Cutaway', key: 'jero_critique_cutaway', pos: [12.0, 17.5, 29.0], tgt: [2.5, 4.5, -1.5], fov: 46, ceil: null, mode: 'floor3' },
-  // Job 806: frames the FULL 43.3 ft width + smooth plaster cove + recessed balcony +
-  // pleated curtain + stained glass + 0.22 m checkered tiles.
-  { name: 'Great Hall Cove Interior', key: 'great_hall_cove_interior', pos: [5.8, 3.6, 4.2], tgt: [-3.5, 3.4, -2.0], fov: 74, ceil: null, mode: 'full' },
-  { name:'Gallery Seat', key:'gallery_seat', pos:[0,5.07,6.45], tgt:[-5.15,1.85,-1.5], fov:60, mode:'full', ceil:false },
-  { name:'Gallery from Hall', key:'gallery_hall', pos:[3.72,1.62,-4.9], tgt:[-1.30,3.52,6.2], fov:56, mode:'full', ceil:false },
-  { name:'Upper floor · provisional', key:'upper_approach', pos:[8.18,1.54,-1.1], tgt:[9.6,1.32,-3.5], fov:77, mode:'full', ceil:false },
-  { name:'Third floor · provisional', key:'third_approach', pos:[13.31,5.46,5.08], tgt:[13.58,4.99,2.21], fov:70, mode:'full', ceil:false },
-  { name:'West Switchback', key:'west_switchback', pos:bldgToViewer(-12.4,7.52,2.1), tgt:bldgToViewer(-6.6,6.22,4.1), fov:58, mode:'floor3', ceil:true },
-  { name:'Lift Landing', key:'lift_landing', pos:bldgToViewer(-5.03,5.78,-17.85), tgt:bldgToViewer(-3.765,5.52,-20.4), fov:68, mode:'full', ceil:false },
-  { name:'Pearl Stair Landing', key:'pearl_landing', pos:bldgToViewer(2.21,6.72,1.64), tgt:bldgToViewer(-2.105,5.21,4.168), fov:50, mode:'full', ceil:false },
+  // 0: Outside hero shot (replaces old Iso Cutaway)
+  { name: 'Outside · Pearl & 16th St', key: 'iso_cutaway', pos: bldgToViewer(16.5, 8.2, 29.5), tgt: bldgToViewer(-1.0, 6.8, 5.0), fov: 56, ceil: false, mode: 'full' },
+  // 1-3: Grand Hall interior at 5 ft (1.524 m) eye height with full soaring coved ceiling & pendants
+  { name: 'Grand Hall · Stained-Glass Arches', key: 'stained_glass', pos: [0.4, EYE_HEIGHT_M, 3.8], tgt: [0.0, 3.4, -5.0], fov: 74, ceil: false, mode: 'full' },
+  { name: 'Grand Hall · Stage & Ceiling', key: 'stage_diagonal', pos: [6.2, EYE_HEIGHT_M, 3.6], tgt: [-5.8, 3.1, -0.6], fov: 74, ceil: false, mode: 'full' },
+  { name: 'Grand Hall · Rear & Balcony', key: 'rear_reverse', pos: [-5.6, EYE_HEIGHT_M, -1.2], tgt: [6.5, 3.6, 2.4], fov: 74, ceil: false, mode: 'full' },
+  // 4-5: Legacy indices mapped cleanly to Grand Hall & Outside (zero cutaway)
+  { name: 'Grand Hall · Center Floor', key: 'top_down', pos: [5.8, EYE_HEIGHT_M, 4.2], tgt: [-3.5, 3.6, -2.0], fov: 74, ceil: false, mode: 'full' },
+  { name: 'Grand Hall · Stage Front', key: 'floor2_core_plan', pos: [-1.2, EYE_HEIGHT_M, 0.0], tgt: [-6.5, 3.2, 0.0], fov: 74, ceil: false, mode: 'full' },
+  // 6-17: Exterior & allowed interior rooms (all mode: 'full', ceilings ON, 5 ft eye height indoors)
+  { name: 'Pearl St Facade', key: 'pearl_front', pos: bldgToViewer(0.0, 5.8, 32.0), tgt: bldgToViewer(0.0, 7.0, 15.0), fov: 56, ceil: false, mode: 'full' },
+  { name: 'Pearl & 16th Corner', key: 'se_corner', pos: bldgToViewer(16.5, 8.2, 29.5), tgt: bldgToViewer(-1.0, 6.8, 5.0), fov: 56, ceil: false, mode: 'full' },
+  { name: 'Billiards Lounge · East End', key: 'billiards', pos: bldgToViewer(5.8, 4.30 + EYE_HEIGHT_M, 9.6), tgt: bldgToViewer(-3.8, 5.65, 12.2), fov: 74, ceil: false, mode: 'full' },
+  { name: 'Billiards Lounge', key: 'billiards_photo', pos: bldgToViewer(-6.0, 4.30 + EYE_HEIGHT_M, 10.0), tgt: bldgToViewer(4.5, 5.65, 11.9), fov: 74, ceil: false, mode: 'full' },
+  { name: 'Pearl & 16th · Full Exterior', key: 'dollhouse', pos: bldgToViewer(19.5, 9.2, 29.0), tgt: bldgToViewer(0.0, 6.8, 2.0), fov: 56, ceil: false, mode: 'full' },
+  { name: '16th St Full Facade', key: 'east_16th', pos: bldgToViewer(34.0, 6.8, 0.0), tgt: bldgToViewer(7.5, 6.6, 0.0), fov: 56, ceil: false, mode: 'full' },
+  { name: 'North Alley Exterior', key: 'north_alley', pos: bldgToViewer(3.5, 8.5, -36.0), tgt: bldgToViewer(-1.0, 7.6, -15.4), fov: 56, ceil: false, mode: 'full' },
+  { name: '16th St Stained Glass', key: 'east_north_sg', pos: bldgToViewer(26.0, 6.2, -6.5), tgt: bldgToViewer(7.5, 6.8, -6.5), fov: 56, ceil: false, mode: 'full' },
+  { name: 'NE Corner Exterior', key: 'ne_alley', pos: bldgToViewer(19.0, 6.8, -30.0), tgt: bldgToViewer(-2.0, 6.8, -14.0), fov: 56, ceil: false, mode: 'full' },
+  { name: 'Sky Lounge', key: 'sky_lounge_photo', pos: bldgToViewer(5.8, 8.15 + EYE_HEIGHT_M, 4.2), tgt: bldgToViewer(1.8, 9.55, 13.5), fov: 74, ceil: false, mode: 'full' },
+  { name: '1543 Pearl St · Front Door', key: 'pearl_storefront', pos: bldgToViewer(-2.2, EYE_HEIGHT_M, 23.8), tgt: bldgToViewer(0.0, 2.15, 13.5), fov: 62, ceil: false, mode: 'full' },
+  { name: 'Pediment & IO 1899 OF', key: 'pediment_closeup', pos: bldgToViewer(-1.4, 13.7, 22.6), tgt: bldgToViewer(0.0, 14.62, 15.4), fov: 52, ceil: false, mode: 'full' },
+  // 18-23: Legacy indices mapped cleanly to Sky Lounge, Billiards, Outside & Grand Hall
+  { name: 'Sky Lounge · Pearl Arches', key: 'f3_kitchen_west_nooks', pos: bldgToViewer(2.4, 8.15 + EYE_HEIGHT_M, 5.2), tgt: bldgToViewer(4.2, 9.55, 13.8), fov: 74, ceil: false, mode: 'full' },
+  { name: 'Billiards Lounge · Pearl Windows', key: 'wrap_staircase_f2_baths', pos: bldgToViewer(-6.0, 4.30 + EYE_HEIGHT_M, 10.0), tgt: bldgToViewer(4.5, 5.65, 11.9), fov: 74, ceil: false, mode: 'full' },
+  { name: 'Outside · Pearl & 16th', key: 'west_pallets', pos: bldgToViewer(16.5, 8.2, 29.5), tgt: bldgToViewer(-1.0, 6.8, 5.0), fov: 56, ceil: false, mode: 'full' },
+  { name: 'Outside · 16th St', key: 'north_calendar', pos: bldgToViewer(26.0, 6.2, -6.5), tgt: bldgToViewer(7.5, 6.8, -6.5), fov: 56, ceil: false, mode: 'full' },
+  { name: 'Grand Hall · Coved Ceiling', key: 'jero_critique_cutaway', pos: [5.8, EYE_HEIGHT_M, 4.2], tgt: [-3.5, 4.2, -2.0], fov: 76, ceil: false, mode: 'full' },
+  { name: 'Grand Hall · Cove & Stage', key: 'great_hall_cove_interior', pos: [5.8, EYE_HEIGHT_M, 4.2], tgt: [-3.5, 3.8, -2.0], fov: 76, ceil: false, mode: 'full' },
+  { name: 'Grand Hall Balcony', key: 'gallery_seat', pos: bldgToViewer(-6.22, 8.15 + EYE_HEIGHT_M, -6.5), tgt: bldgToViewer(1.6, 8.2, -9.2), fov: 72, ceil: false, mode: 'full' },
+  { name: 'Balcony from Grand Hall', key: 'gallery_hall', pos: [3.72, EYE_HEIGHT_M, -4.9], tgt: [-1.30, 4.2, 6.2], fov: 66, ceil: false, mode: 'full' },
+  { name: 'Billiards Lounge', key: 'upper_approach', pos: bldgToViewer(-6.0, 4.30 + EYE_HEIGHT_M, 10.0), tgt: bldgToViewer(4.5, 5.65, 11.9), fov: 74, ceil: false, mode: 'full' },
+  { name: 'Sky Lounge', key: 'third_approach', pos: bldgToViewer(5.8, 8.15 + EYE_HEIGHT_M, 4.2), tgt: bldgToViewer(1.8, 9.55, 13.5), fov: 74, ceil: false, mode: 'full' },
+  { name: 'Sky Lounge', key: 'west_switchback', pos: bldgToViewer(5.8, 8.15 + EYE_HEIGHT_M, 4.2), tgt: bldgToViewer(1.8, 9.55, 13.5), fov: 74, ceil: false, mode: 'full' },
+  { name: 'Grand Hall', key: 'lift_landing', pos: [5.8, EYE_HEIGHT_M, 4.2], tgt: [-3.5, 3.8, -2.0], fov: 76, ceil: false, mode: 'full' },
+  { name: 'Pearl Stair Landing · F2', key: 'pearl_landing', pos: bldgToViewer(0.0, 4.30 + EYE_HEIGHT_M, 3.2), tgt: bldgToViewer(2.6, 5.824, 0.5), fov: 72, ceil: false, mode: 'full' },
 ];
 function applyPreset(i) {
   const p = PRESETS[i];
   if (!p) return;
-  // Job 503B fix: ANY manual camera jump cleanly switches to Free Explore so the rail
-  // never fights ?camera= / preset buttons / quick jumps.
   if (navMode !== 'free') setNavMode('free');
   camAnim = null;
   scrollMetres = riseMetres = 0;
   camKey = p.key;
-  const fovWant = typeof p.fov === 'number' ? p.fov : 58;   // Wave 12 P4: exterior hero default
+  const fovWant = typeof p.fov === 'number' ? p.fov : 68;
   if (Math.abs(camera.fov - fovWant) > 0.05) { camera.fov = fovWant; camera.updateProjectionMatrix(); }
   camera.position.set(...p.pos);
   controls.target.set(...p.tgt);
-  if (p.mode) applyMode(p.mode);                   // Job 703: preset-driven cutaway mode (camKey set first)
-  if (typeof p.ceil === 'boolean') setCeiling(p.ceil);
+  applyMode('full');
+  setCeiling(false);
   updateCeilingPolicy();
   document.querySelectorAll('[data-preset]').forEach((b) => b.classList.toggle('on', +b.dataset.preset === i));
 }
@@ -1177,6 +1171,7 @@ async function loadUnifiedBuilding() {
       }
     });
     setupEntranceDoorHinges();                       // Wave 10: hinge the front glass double doors
+    setupBackOfHouseBarriers();                      // Close elevator & workshop doors cleanly
     softenInteriorPlaster();                         // Wave 10: roughness >= 0.90 plaster, zero glare
     unifiedBuildingGroup.updateWorldMatrix(true, true);
     const probe = new THREE.Vector3(...SHELL_POS).applyMatrix4(unifiedBuildingGroup.matrixWorld);
@@ -1198,27 +1193,53 @@ async function loadUnifiedBuilding() {
 }
 function publishStatsSafe() { window.__VIEWER_BUILDING__ = BUILDING_STATS; }
 
+function setupBackOfHouseBarriers() {
+  if (!exteriorRoot || exteriorRoot.getObjectByName('closed_back_of_house_doors')) return;
+  const grp = new THREE.Group();
+  grp.name = 'closed_back_of_house_doors';
+  const doorMat = TEX.wainscot
+    ? texturedMat(TEX.wainscot, { roughness: 0.44, extra: { color: new THREE.Color(0x6e4a35) } })
+    : new THREE.MeshStandardMaterial({ color: 0x4e3222, roughness: 0.48, metalness: 0.03 });
+  const addDoor = (name, x0, x1, y0, y1, z0, z1) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), doorMat);
+    m.name = name;
+    m.position.set((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5);
+    if (TEX.wainscot) boxProjectUV(m, 0.9);
+    grp.add(m);
+  };
+  // 1) F2 West gallery-stair corridor north elevator doorway -> closed historic walnut door
+  addDoor('closed_door_f2_elevator', -7.01, -5.89, 4.30, 6.51, -14.73, -14.67);
+  const swungElev = westCorridorRoot?.getObjectByName('wc_elevator_door_leaf');
+  if (swungElev) swungElev.visible = false;
+  // 2) F3 Grand Hall Balcony north exit to alley bridge -> closed historic walnut door
+  addDoor('closed_door_f3_balcony_north', -7.17, -5.96, 8.15, 10.38, -12.40, -12.33);
+  // 3) F3 SW Workshop double doorway -> closed historic walnut double door
+  addDoor('closed_door_f3_workshop', -4.30, -2.50, 8.15, 10.55, 7.69, 7.75);
+  exteriorRoot.add(grp);
+  colliderCache = null;
+}
+
 const HERO_STREET_PRESETS = new Set([
   'pearl_front', 'se_corner', 'east_16th', 'north_alley', 'east_north_sg',
   'ne_alley', 'pearl_storefront', 'pediment_closeup',
 ]);
 function applyFurnitureModeVisibility() {
-  const hideYardForHero = currentMode === 'full' && (navMode === 'rail' || HERO_STREET_PRESETS.has(camKey));
-  const showYard = !hideYardForHero;
+  // Outdoor West Staging Pallets stay hidden cleanly so the 1899 exterior is uncluttered.
+  const showYard = false;
   for (const p of PALLETS) { const m = scene.getObjectByName(`west_pallet_${p.id}`); if (m) m.visible = showYard; }
   const apron = scene.getObjectByName('west_lot_apron');
   if (apron) apron.visible = showYard;
   for (const it of furnitureRoot.children) {
-    if (isYard(it)) { it.visible = showYard && !it.userData.hiddenYard; continue; }
-    it.visible = currentMode !== 'floor2' || it.position.y < 3.4;
+    if (isYard(it)) { it.visible = false; continue; }
+    it.visible = true;
     for (const ring of warnRings) if (ring.userData.item===it.name) ring.visible=it.visible;
     if (selected===it && selRing) selRing.visible=it.visible;
   }
 }
 
-// 1-click floor cutaway modes: full | floor3 (DEFAULT) | floor2 | xray
-function applyMode(mode) {
-  currentMode = MODES.includes(mode) ? mode : 'floor3';
+// Locked to full 1899 building + intact ceilings (no dollhouse or cutaway modes).
+function applyMode(_mode) {
+  currentMode = 'full';
   const ev = exteriorVis(currentMode);
   const rv = roomsVis(currentMode);
   // Wave 12 Addendum 5: NO hardcoded west-cut anymore — every facade stays solid in 'full';
@@ -1263,11 +1284,12 @@ const ghostFly = attachGhostFly(camera, controls, renderer.domElement, {
   resolveMove: (d, dt) => (wallCol && wallCol.enabled ? wallCol.resolveMove(d, dt) : d),
 });
 ghostFly.setSpeed(freeSpeed);
-$('#tg-ghostfly').addEventListener('click', () => {
+$('#tg-ghostfly')?.addEventListener('click', () => {
   walkPref = !walkPref;
   ghostFly.setEnabled(navMode === 'free' && walkPref);
-  $('#tg-ghostfly').classList.toggle('on', walkPref);
-  $('#tg-ghostfly').textContent = walkPref ? 'Ghost Fly: ON' : 'Ghost Fly: OFF';
+  $('#tg-ghostfly')?.classList.toggle('on', walkPref);
+  const b = $('#tg-ghostfly');
+  if (b) b.textContent = walkPref ? 'Ghost Fly: ON' : 'Ghost Fly: OFF';
 });
 // ---------------------------------------------------------------- West Ground Staging Pallets (Job 503 Wave 5)
 // 6 distinct labeled bright architectural ground pallet mats at GROUND LEVEL Y=-4.30 (mat tops
@@ -1922,10 +1944,10 @@ addEventListener('keydown', (ev) => {
     case ' ': if (navMode === 'rail') { ev.preventDefault(); railTogglePlay(); } break;
     case '1': doJump('exterior'); break;
     case '2': doJump('hall'); break;
-    case '3': doJump('billiards'); break;
-    case '4': doJump('fl3'); break;
-    case '5': doJump('pallets'); break;
-    case '6': doJump('topdown'); break;
+    case '3': doJump('balcony'); break;
+    case '4': doJump('billiards'); break;
+    case '5': doJump('skylounge'); break;
+    case '6': doJump('hall'); break;
     case 'Escape':
       camAnim=null;
       scrollMetres=riseMetres=0;
@@ -1953,24 +1975,26 @@ document.querySelectorAll('[data-sku]').forEach((b) => b.addEventListener('click
   const it = spawnItem(b.dataset.sku, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 0);
   if (it) select(it);
 }));
-$('#tg-ceiling').addEventListener('click', () => setCeiling(!ceilingHidden));
-$('#tg-grid').addEventListener('click', () => { grid.visible = !grid.visible; $('#tg-grid').classList.toggle('on', grid.visible); });
-$('#tg-wire').addEventListener('click', () => { setWireframe(!wire); $('#tg-wire').classList.toggle('on', wire); });
-$('#tg-parts').addEventListener('click', () => {
+$('#tg-ceiling')?.addEventListener('click', () => setCeiling(false));
+$('#tg-grid')?.addEventListener('click', () => { grid.visible = !grid.visible; $('#tg-grid')?.classList.toggle('on', grid.visible); });
+$('#tg-wire')?.addEventListener('click', () => { setWireframe(!wire); $('#tg-wire')?.classList.toggle('on', wire); });
+$('#tg-parts')?.addEventListener('click', () => {
   const el = $('#parts');
+  if (!el) return;
   el.style.display = el.style.display === 'none' ? '' : 'none';
-  $('#tg-parts').classList.toggle('on', el.style.display !== 'none');
+  $('#tg-parts')?.classList.toggle('on', el.style.display !== 'none');
 });
-$('#tg-ada').addEventListener('click', () => {
+$('#tg-ada')?.addEventListener('click', () => {
   adaOn = !adaOn;
-  $('#tg-ada').classList.toggle('on', adaOn);
+  $('#tg-ada')?.classList.toggle('on', adaOn);
   syncOverlayVisibility();
   refreshStats();
 });
-$('#tg-snap').addEventListener('click', () => {
+$('#tg-snap')?.addEventListener('click', () => {
   snapOn = !snapOn;
-  $('#tg-snap').classList.toggle('on', snapOn);
-  $('#tg-snap').textContent = snapOn ? 'Snap: 1 ft' : 'Snap: Free';
+  $('#tg-snap')?.classList.toggle('on', snapOn);
+  const b = $('#tg-snap');
+  if (b) b.textContent = snapOn ? 'Snap: 1 ft' : 'Snap: Free';
 });
 $('#rz-step1').addEventListener('click', () => { resizeStepFt = 1; $('#rz-step1').classList.add('on'); $('#rz-step2').classList.remove('on'); });
 $('#rz-step2').addEventListener('click', () => { resizeStepFt = 2; $('#rz-step2').classList.add('on'); $('#rz-step1').classList.remove('on'); });
@@ -2285,24 +2309,20 @@ function buildPartList(root) {
 
 // ---------------------------------------------------------------- boot
 applyMood(0);
-// Job 503B: NO applyPreset() at boot — it would flip navMode to 'free'. The bare load stays
-// in Scroll-Walk rail mode on the hero shot; ?camera=/?preset= explicitly opt into Free Explore.
-camKey = PRESETS[0].key;
+// Opens STILL on the Outside SE Pearl & 16th St hero shot in Scroll-Walk mode with full ceiling ON.
+camKey = 'se_corner';
 const loaded = await loadModel();
-setCeiling(PRESETS[0].ceil);
+setCeiling(false);
 // Wave 4: mount the unified 1899 building (exterior + nested F2 Billiards + street context)
 await loadUnifiedBuilding();
 architecture=indexSupports({shell:modelRoot,exterior:exteriorRoot,sky_lounge:skyLoungeRoot,billiards:billiardsRoot,
   floor1_entry_lobby:f1LobbyRoot,floor2_west_bathrooms:floor2BathsRoot,wrap_staircase:wrapStaircaseRoot,
   west_locker_corridor:westCorridorRoot,floor3_west_kitchen_rooms:floor3KitchenRoot});
-// Job 503: bare index.html load = FULL 1899 building hero (roof ON, IMAGINARIUM storefront,
-// 6 West Ground Pallets + Giant North Calendar) — completely STILL, NO auto-play.
-applyMode(q.get('mode') || 'full');
+applyMode('full');
 if (location.search === '') {
-  // Iconic SE Pearl & 16th St hero shot via bldgToViewer() (ZERO stale 2.435 drift)
-  camera.position.set(...bldgToViewer(16.5, 9.7, 30.8));
-  controls.target.set(...bldgToViewer(-1.5, 6.5, 6.0));
-  camera.fov = 50;
+  camera.position.set(...bldgToViewer(16.5, 8.2, 29.5));
+  controls.target.set(...bldgToViewer(-1.0, 6.8, 5.0));
+  camera.fov = 56;
   camera.updateProjectionMatrix();
 }
 
@@ -3449,14 +3469,16 @@ window.__VIEWER_PERF__ = {
   calendarTextureAllocated: () => Boolean(calTex),
 };
 
-// Quick jumps: cleanly switch to Free Explore & fly (or jump) — keys 1-6 too.
+// Quick jumps: cleanly switch to Free Explore & fly at 5 ft eye height — keys 1-5 too.
 const JUMPS = {
-  exterior: () => { applyMode('full'); startCamFly(bldgToViewer(16.5, 9.7, 30.8), bldgToViewer(-1.5, 6.5, 6.0), 50, 1.1); },
-  hall: () => { applyMode('full'); startCamFly([6.8, 2.2, 3.6], [-6.5, 1.6, -0.5], 62, 1.1); },
-  billiards: () => { applyMode('floor2'); startCamFly(bldgToViewer(-6.2, 6.05, 10.0), bldgToViewer(4.5, 5.45, 11.9), 76, 1.1); },
-  fl3: () => { applyMode('floor3'); startCamFly(bldgToViewer(-12.5, 15.5, 14.5), bldgToViewer(-2.5, 9.2, 10.5), 55, 1.1); },
-  pallets: () => { startCamFly([6.0, 18.0, 42.0], [6.0, -4.1, 23.5], 50, 1.1); },
-  topdown: () => { applyMode('floor3'); startCamFly([6.0, 56.0, 15.0], [6.0, -1.0, 15.0], 50, 1.1); },
+  exterior: () => { applyMode('full'); setCeiling(false); startCamFly(bldgToViewer(16.5, 8.2, 29.5), bldgToViewer(-1.0, 6.8, 5.0), 56, 0.9); },
+  hall: () => { applyMode('full'); setCeiling(false); startCamFly([5.8, EYE_HEIGHT_M, 4.2], [-3.5, 3.8, -2.0], 74, 0.9); },
+  balcony: () => { applyMode('full'); setCeiling(false); startCamFly(bldgToViewer(-6.22, 8.15 + EYE_HEIGHT_M, -6.5), bldgToViewer(1.6, 8.2, -9.2), 72, 0.9); },
+  billiards: () => { applyMode('full'); setCeiling(false); startCamFly(bldgToViewer(-6.0, 4.30 + EYE_HEIGHT_M, 10.0), bldgToViewer(4.5, 5.65, 11.9), 74, 0.9); },
+  skylounge: () => { applyMode('full'); setCeiling(false); startCamFly(bldgToViewer(5.8, 8.15 + EYE_HEIGHT_M, 4.2), bldgToViewer(1.8, 9.55, 13.5), 74, 0.9); },
+  fl3: () => { applyMode('full'); setCeiling(false); startCamFly(bldgToViewer(5.8, 8.15 + EYE_HEIGHT_M, 4.2), bldgToViewer(1.8, 9.55, 13.5), 74, 0.9); },
+  pallets: () => { applyMode('full'); setCeiling(false); startCamFly(bldgToViewer(16.5, 8.2, 29.5), bldgToViewer(-1.0, 6.8, 5.0), 56, 0.9); },
+  topdown: () => { applyMode('full'); setCeiling(false); startCamFly([5.8, EYE_HEIGHT_M, 4.2], [-3.5, 3.8, -2.0], 74, 0.9); },
 };
 function doJump(key) {
   setNavMode('free');
@@ -3473,7 +3495,9 @@ $('#rail-reset')?.addEventListener('click', railReset);
 // Real 3D wall/slab/railing collision for Free Explore WASD movement: 0.28 m human capsule,
 // horizontal+vertical raycasts against the cached architectural mesh list, smooth wall-sliding,
 // and the 2.0-second push-through breakthrough tolerance with HUD progress bar.
-const COLLIDER_EXCLUDE_RE = /(glass|pane_|sg_glass|arch_pane|window_pane|light|lamp|pendant|fixture|glow|seal|badge|sign_face|art_face|banner|calendar|pin_|ring|grid|apron|pallet|sidewalk|street_context|zone|curb|trim|finial|dentil|voussoir|sconce)/i;
+// Solid wall/floor/ceiling/window collision — window & storefront glass stay SOLID (only hinged
+// entrance_door_glass_ is excluded so visitors walk freely through the open 1543 Pearl St front doors).
+const COLLIDER_EXCLUDE_RE = /(^entrance_door_glass_|light|lamp|pendant|fixture|glow|seal|badge|sign_face|art_face|banner|calendar|pin_|ring|grid|apron|pallet|sidewalk|street_context|zone|curb|finial|dentil|sconce)/i;
 function getArchColliders() {
   if (colliderCache) return colliderCache;
   const roots = [exteriorRoot, billiardsRoot, skyLoungeRoot, wrapStaircaseRoot, floor2BathsRoot,
@@ -3498,7 +3522,43 @@ function getLiveColliders() {
   }
   return live;
 }
-wallCol = createWallCollision(camera, controls, { getColliders: getLiveColliders, capsuleRadius: 0.28 });
+// Scope boundary: allows ONLY Outside, 1543 Pearl St central entry stair, Grand Hall, Grand Hall
+// Balcony, 2nd-Floor Billiards Lounge, and 3rd-Floor Sky Lounge (blocks ground-floor F1 shops,
+// unfinished restrooms, SW workshop, and NW elevator tower).
+function isInsideBuildingFootprint(pos) {
+  const xb = 0.888 - pos.z, zb = pos.x - 7.0;
+  return xb > -7.65 && xb < 7.65 && zb > -15.15 && zb < 14.95;
+}
+function isAllowedVisitorPos(pos) {
+  const xb = 0.888 - pos.z, yb = pos.y + 4.30, zb = pos.x - 7.0;
+  if (yb < 0.80) return false;                              // never dive beneath street/sidewalk
+  // Block interior of rear NW elevator tower & NE service annex
+  if (zb < -14.85 && xb > -8.10 && xb < 7.65 && yb < 14.8) return false;
+  // Outside the main 1899 brick footprint is freely navigable
+  const inside = xb > -7.55 && xb < 7.55 && zb > -14.95 && zb < 14.95 && yb < 14.6;
+  if (!inside) return true;
+  // Ground floor (below F2 = 4.30 m): ONLY the enclosed 1543 Pearl St front vestibule & central stair!
+  if (yb < 4.05) {
+    return xb >= -1.06 && xb <= 1.06 && zb >= 3.80 && zb <= 14.95;
+  }
+  // Floor 2: block unfinished F2 restrooms & north elevator corridor beyond the gallery stair
+  if (yb < 7.90) {
+    if (xb > 1.35 && xb < 5.55 && zb > 2.52 && zb < 7.72) return false;
+    if (xb < -5.85 && zb < -3.20) return false;
+    return true;
+  }
+  // Floor 3: block north balcony alley bridge, F3 bathroom, and F3 SW workshop
+  if (xb < -5.45 && zb < -12.15) return false;
+  if (xb > -2.20 && xb < 0.00 && zb > 5.60 && zb < 7.72) return false;
+  if (xb < -0.08 && zb > 7.62) return false;
+  return true;
+}
+wallCol = createWallCollision(camera, controls, {
+  getColliders: getLiveColliders,
+  capsuleRadius: 0.32,
+  allowBreakthrough: false,
+  isAllowedPos: isAllowedVisitorPos,
+});
 
 // ---------------------------------------------------------------- P2/P3 · look rig + elevation input
 const lookInput = attachLookInput();
@@ -3612,6 +3672,8 @@ attachCameraMouse(canvas, camera, controls, {
   targets: () => [...archFlyTargets(), furnitureRoot],
   acceptHit: obj => chainVisible(obj) && !FLY_GLASS_RE.test(obj.name),
   canStart: () => !movingItem && !toolMode,
+  resolveMove: (d, dt) => (wallCol && wallCol.enabled ? wallCol.resolveMove(d, dt) : d),
+  maxRangeAt: (pos) => (isInsideBuildingFootprint(pos) ? 9.0 : 80.0),
   onStart() {
     dragMoved = true;
     if (navMode === 'rail') interruptToFree(null);
@@ -3662,9 +3724,8 @@ function clickToFly(ptArr, nArr) {
   const nY = Array.isArray(nArr) ? nArr[1] : 0;
   let dest, tgt;
   if (nY > 0.55) {
-    // Addendum 10a · FLOOR click: stand ON the spot at eye height and look naturally FORWARD
-    // (never stare straight down at own feet!).
-    dest = new THREE.Vector3(pt.x, pt.y + 1.65, pt.z);
+    // Stand on the floor/stair at exact 5 ft (1.524 m) human eye height and look naturally forward.
+    dest = new THREE.Vector3(pt.x, pt.y + EYE_HEIGHT_M, pt.z);
     const fwdH = pt.clone().sub(camera.position);
     fwdH.y = 0;
     if (fwdH.lengthSq() < 1e-6) { camera.getWorldDirection(fwdH); fwdH.y = 0; }
@@ -3672,14 +3733,20 @@ function clickToFly(ptArr, nArr) {
     fwdH.normalize();
     tgt = dest.clone().addScaledVector(fwdH, 1.6);
   } else {
-    // Addendum 10b · WALL / upper-floor / balcony click: FULL 3D fly-up preserving altitude
-    // (NO forced dest.y = camera.y!), clamped safely >= 0.4 m above any floor beneath dest.
     dest = pt.clone().addScaledVector(dir, -1.35);
-    const downRc = new THREE.Raycaster(dest.clone().add(new THREE.Vector3(0, 6, 0)), new THREE.Vector3(0, -1, 0), 0, 14);
+    const downRc = new THREE.Raycaster(dest.clone().add(new THREE.Vector3(0, 3.0, 0)), new THREE.Vector3(0, -1, 0), 0, 10);
     const fh = downRc.intersectObjects(getLiveColliders(), false)[0];
-    const floorY = fh ? fh.point.y : 0;
-    dest.y = Math.max(dest.y, floorY + 0.4);
+    if (fh && isInsideBuildingFootprint(dest)) dest.y = fh.point.y + EYE_HEIGHT_M;
+    else if (fh) dest.y = Math.max(dest.y, fh.point.y + EYE_HEIGHT_M);
     tgt = pt.clone();
+  }
+  if (!isAllowedVisitorPos(dest)) return;
+  // Never fly across a solid wall or glass pane between camera.position and dest
+  const flyVec = dest.clone().sub(camera.position);
+  const flyLen = flyVec.length();
+  if (flyLen > 0.25) {
+    const blockRc = new THREE.Raycaster(camera.position, flyVec.clone().divideScalar(flyLen), 0.05, flyLen - 0.15);
+    if (blockRc.intersectObjects(getLiveColliders(), false).length > 0) return;
   }
   showTransportRing(pt);
   startCamFly(dest.toArray(), tgt.toArray(), camera.fov, .35,
@@ -3708,7 +3775,8 @@ function focusTarget() {
 }
 window.__VIEWER_SELECT__ = { get: () => selected };
 
-const FLY_GLASS_RE = /(storefront_pane|entrance_door_glass|vestibule_splay_glass|f2_win_glass|fe_win_glass|f3_arch_glass|ea_arch_glass|na_arch_glass|sg_glass|arch_pane|window_pane)/i;
+// Only open entrance_door_glass_ passes double-click fly rays; storefront & upper window glass block cleanly.
+const FLY_GLASS_RE = /^entrance_door_glass_/i;
 function chainVisible(o) { let c = o; while (c) { if (c.visible === false) return false; c = c.parent; } return true; }
 function tryClickToFly(ev) {
   if (!downXY || toolMode || activePin || movingItem) return;

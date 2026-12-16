@@ -1,45 +1,25 @@
-import {studies} from '../showcase/flat-to-3d/studies.js';
 const $ = selector => document.querySelector(selector);
 const {designer,showcase,exports:files} = document.body.dataset;
 const viewer = new URL('./',new URL(designer,location.href));
 const asset = name => new URL('previews/'+name+'.webp',import.meta.url).href;
 const edit = camera => designer+'?camera='+camera;
 const entries = [
-  ['hall','Grand Hall','Floor 2',edit('great_hall_cove_interior')],
-  ['gallery_seat','West Gallery','Floor 3 · Seated',edit('gallery_seat')],
-  ['gallery_hall','Gallery from Below','Floor 2',edit('gallery_hall')],
-  ['billiards','Billiards Lounge','Floor 2',viewer+'billiards.html',edit('billiards_photo')],
-  ['sky_lounge_photo','Sky Lounge','Floor 3',edit('sky_lounge_photo')],
-  ['pearl_landing','Pearl Stair Landing','Middle floor · F2',edit('pearl_landing')],
-  ['west_switchback','West Switchback','F2 to F3 · Provisional',edit('west_switchback')],
-  ['lift_landing','Alley Elevator','Ground · Middle · Top',edit('lift_landing')],
-  ['upper_approach','Upper Floor Restrooms','F2 · Provisional',edit('upper_approach')],
-  ['third_approach','Third Floor Restroom Area','F3 · Provisional',edit('third_approach')],
-  ['map','Venue Map','Pearl & 16th',viewer+'map.html?view=hall',edit('se_corner')]
-].map(([id,title,label,url,editor])=>({id,title,label,url,editor,category:'spaces',image:asset(id)}));
+  ['outside','Outside · 1543 Pearl St','Pearl & 16th Streets',designer,designer,showcase+'photos/exterior_pearl.jpg'],
+  ['hall','Grand Hall','Main Lodge Hall · 2nd Floor',edit('great_hall_cove_interior')],
+  ['gallery_seat','Grand Hall Balcony','Mezzanine Overlook',edit('gallery_seat')],
+  ['billiards','Billiards Lounge','2nd Floor · Pearl St Windows',edit('billiards_photo')],
+  ['sky_lounge_photo','Sky Lounge','3rd Floor · Corner Arches',edit('sky_lounge_photo')],
+].map(([id,title,label,url,editor,img])=>({id,title,label,url,editor,category:'spaces',image:img||asset(id)}));
 
 for (const [id,title,label] of [
+  ['empty_shell','Empty Hall','Blank canvas'],
   ['evening','Sundance Evening','Jan 21'],
   ['changeover','Changeover','Jan 22'],
-  ['empty_shell','Empty Hall','Blank canvas'],
-  ['staging_yard','Staging Yard','Equipment'],
-  ['banquet_dinner','Banquet Dinner'],['cocktail_mixer','Cocktail Mixer'],
-  ['dance_party','Dance Party'],['minimal_open_hall','Minimal Open Hall'],
-  ['big_stage_minimal','Big Stage']
 ]) {
-  const url = edit(id==='staging_yard'?'west_pallets':'stage_diag')+'&yard=1&preset='+id;
-  entries.push({id,title,label:label || 'Review conflicts',url,category:'layouts',image:asset(id),conflict:!label});
+  const url = edit('stage_diagonal')+'&preset='+id;
+  entries.push({id,title,label,url,category:'layouts',image:asset(id),conflict:false});
 }
-for(const study of studies) entries.push({...study, category:'showcases',label:'Flat to 3D · '+study.number,editor:designer});
-for (const [id,title,label] of [
-  ['','Showcase Collection','All 12 experiences'],
-  ['ferrow','Ferrow','Drafting'],['aerix','Aerix','Aerial'],
-  ['kelingking','Kelingking','Descent'],['veloce','Veloce','Motion'],['lintel','Walk the Floor Plan','Lintel · Plan to gallery']
-]) {
-  entries.push({id:id||'hub',title,label,category:'showcases',url:showcase+(id?id+'/':''),
-    image:id?asset(id):showcase+'photos/grand_hall_glass.jpg',editor:designer});
-}
-const plans = [['grand_hall','Grand Hall'],['billiards','Billiards Lounge'],['sky_lounge','Sky Lounge'],['exterior','Exterior']].map(([id,title])=>{
+const plans = [['exterior','Exterior · 1543 Pearl St'],['grand_hall','Grand Hall'],['billiards','Billiards Lounge'],['sky_lounge','Sky Lounge']].map(([id,title])=>{
   const image=showcase+'blueprints/'+id+'_blueprint.svg';
   return {id,title,image,url:image,plan:true};
 });
@@ -187,7 +167,7 @@ function preview(items,i){
 $('#plans').onclick=()=>preview(plans,0);
 $('#files').onclick=()=>{
   show('Downloads');
-  for(const [file,title] of [['unified.glb','Complete building · GLB'],['ar.usdz','Full model · USDZ'],['dollhouse.usdz','Cutaway · USDZ'],['unified.gltf','Building scene · glTF'],['unified.bin','Geometry for glTF · BIN']]){
+  for(const [file,title] of [['unified.glb','Complete building · GLB'],['ar.usdz','Walk-In AR · USDZ'],['unified.gltf','Building scene · glTF'],['unified.bin','Geometry for glTF · BIN']]){
     row(title,file.endsWith('bin')||file.endsWith('gltf')?'Keep the glTF and BIN files together.':'Portable 3D model',files+'odd_fellows_1543_pearl_'+file,true);
   }
   for(const key of ['evening','changeover'])row(entries.find(e=>e.id===key).title+' · JSON','Editable layout','./scenes/planning/'+key+'.json',true);

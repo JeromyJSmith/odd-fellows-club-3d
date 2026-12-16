@@ -337,62 +337,39 @@
 <div class="rail rail-l" id="rail-left">
   <button class="railtab" data-drawer="left" title="Views &amp; Architecture  [">🏛</button>
 </div>
-<aside class="drawer d-left" id="drawer-left" data-side="left" aria-label="Views and Architecture">
-  <header class="dhead"><span class="dot"></span><b>VIEWS &amp; ARCHITECTURE</b><span class="sp"></span>
+<aside class="drawer d-left" id="drawer-left" data-side="left" aria-label="Views and Spaces">
+  <header class="dhead"><span class="dot"></span><b>SPACES &amp; VIEWS</b><span class="sp"></span>
     <button class="hbtn pop" data-pop="left" title="Pop out to 2nd monitor ↗">↗</button>
     <button class="hbtn col" data-col="left" title="Collapse ✕">✕</button></header>
   <div class="dbody">
-    <div class="row"><label class="t">BUILDING MODES · 1-CLICK CUTAWAY</label>
-      <button data-mode="full">Full Building · 1899 Exterior</button>
-      <button data-mode="floor3">All floors · F3 Gallery + Sky Lounge</button>
-      <button data-mode="floor2">Floor 2 · Grand Hall + Billiards</button>
-      <button data-mode="xray">X-Ray Dollhouse</button>
-    </div>
-    <div id="field-review"></div>
-    <div class="row"><label class="t">CAMERA PRESETS</label>
-      <button data-preset="0">Iso Cutaway</button>
-      <button data-preset="1">Stained-Glass Wall</button>
-      <button data-preset="2">Stage Diagonal</button>
-      <button data-preset="3">Rear Reverse</button>
-      <button data-preset="4">Top-Down Plan</button>
-      <button data-preset="5">Floor 2 Core Plan</button>
-      <button data-preset="24">Gallery Seat</button>
-      <button data-preset="25">Gallery from Hall</button>
-      <button data-preset="30">Pearl stair landing · F2</button>
-      <button data-preset="28">West switchback · provisional</button>
-      <button data-preset="29">Elevator · Middle floor (F2)</button>
-      <button data-preset="26">F2 Restrooms · provisional</button>
-      <button data-preset="27">F3 Restroom area · provisional</button>
-    </div>
-    <div class="row"><label class="t">BUILDING VIEWS</label>
+    <div class="row"><label class="t">OUTSIDE · 1899 BUILDING</label>
+      <button data-preset="7">Pearl &amp; 16th St Corner</button>
+      <button data-preset="16">1543 Pearl St · Front Door</button>
       <button data-preset="6">Pearl St Facade</button>
-      <button data-preset="7">Pearl &amp; 16th Corner</button>
-      <button data-preset="8">Floor 2 Billiards</button>
-      <button data-preset="9">Billiards Photo Angle</button>
-      <button data-preset="10">Dollhouse Iso</button>
-      <button data-preset="11">16th St Facade</button>
-      <button data-preset="12">North Alley</button>
       <button data-preset="13">16th St Stained Glass</button>
-      <button data-preset="14">NE Corner &amp; Alley Tower</button>
-      <button data-preset="15">Sky Lounge Interior</button>
-      <button data-preset="16">Pearl St Storefront</button>
       <button data-preset="17">Pediment &amp; IO 1899 OF</button>
-      <button data-preset="18">F3 Kitchen &amp; West Nooks</button>
-      <button data-preset="19">Wrap Staircase &amp; F2 Baths</button>
     </div>
-    <div class="row"><label class="t">DISPLAY TOGGLES</label>
-      <button id="tg-ceiling">Hide Ceiling</button>
-      <button id="tg-grid">Floor Grid</button>
-      <button id="tg-wire">Wireframe</button>
-      <button id="tg-parts" class="on">Part List</button>
-      <button id="tg-ada" class="on">Door buffers · preview</button>
+    <div class="row"><label class="t">GRAND HALL &amp; BALCONY</label>
+      <button data-preset="23">Grand Hall · Cove &amp; Stage</button>
+      <button data-preset="2">Grand Hall · Stage Diagonal</button>
+      <button data-preset="1">Grand Hall · Stained-Glass Arches</button>
+      <button data-preset="3">Grand Hall · Rear &amp; Balcony</button>
+      <button data-preset="24">Grand Hall Balcony (Mezzanine)</button>
+    </div>
+    <div class="row"><label class="t">BILLIARDS &amp; SKY LOUNGE</label>
+      <button data-preset="9">Billiards Lounge · 2nd Floor</button>
+      <button data-preset="8">Billiards · East View</button>
+      <button data-preset="15">Sky Lounge · 3rd Floor</button>
+      <button data-preset="18">Sky Lounge · Pearl Arches</button>
+    </div>
+    <div id="field-review" hidden></div>
+    <div class="row"><label class="t">PLACEMENT HELPERS</label>
+      <button id="tg-ada" class="on">Door buffers</button>
       <button id="tg-snap" class="on">Snap: 1 ft</button>
     </div>
-    <div id="parts"></div>
-    <p style="color:#ffdb97">Unverified capacity — requires dated venue approval</p>
-    <p>Grand Hall only. Open floor estimate uses 1.14 people per free m² of the central rectangle. Door buffers use 1.22 m and both possible inward swings pending survey.</p>
+    <div id="parts" style="display:none"></div>
     <p id="planner-issues" style="white-space:pre-wrap;overflow-wrap:anywhere"></p>
-    <div id="status">booting…</div>
+    <div id="status" style="display:none">booting…</div>
   </div>
 </aside>
 
@@ -490,8 +467,7 @@
           <option value="empty_shell" selected>Clean 1899 Odd Fellows Hall (Default)</option>
           <option value="evening">Sundance Evening</option>
           <option value="changeover">Changeover</option>
-          <option value="staging_yard">Staging Yard</option>
-          <option value="big_stage_minimal">Big Stage + Perimeter Sound/Lights/Instruments</option>
+          <option value="big_stage_minimal">Big Stage + Sound &amp; Lights</option>
           <option value="minimal_open_hall">Minimal Open Hall</option>
           <option value="banquet_dinner">Banquet Dinner</option>
           <option value="dance_party">Dance Party</option>
@@ -520,6 +496,11 @@
   <button id="nav-free" title="Look around, pan or walk with WASD">Free Explore</button>
   <button id="rail-play" title="Auto-advance the walkthrough">▶ Play</button>
   <button id="rail-reset" title="Reset walkthrough to start">↻</button>
+  <button data-jump="exterior" title="Outside · 1543 Pearl St (Key 1)">Outside</button>
+  <button data-jump="hall" title="Grand Hall (Key 2)">Grand Hall</button>
+  <button data-jump="balcony" title="Grand Hall Balcony (Key 3)">Balcony</button>
+  <button data-jump="billiards" title="2nd-Floor Billiards Lounge (Key 4)">Billiards</button>
+  <button data-jump="skylounge" title="3rd-Floor Sky Lounge (Key 5)">Sky Lounge</button>
   <button id="btn-undo" title="Undo (Cmd/Ctrl+Z)" disabled>↶</button>
   <button id="btn-redo" title="Redo (Cmd/Ctrl+Shift+Z)" disabled>↷</button>
   <!-- Wave 12 Addendum 10c · always-visible compact Speed multiplier (0.25×..3×) -->
@@ -544,12 +525,12 @@
     <button class="hbtn pop" data-pop="top" title="Pop out to 2nd monitor ↗">↗</button>
     <button class="hbtn col" data-col="top" title="Collapse ✕">✕</button></header>
   <div class="dbody">
-    <div class="row"><label class="t">QUICK JUMPS · SWITCH TO FREE EXPLORE &amp; FLY</label>
-      <button data-jump="exterior">Exterior</button>
+    <div class="row"><label class="t">SPACES · 1-CLICK JUMP (5 FT EYE LEVEL)</label>
+      <button data-jump="exterior">Outside</button>
       <button data-jump="hall">Grand Hall</button>
+      <button data-jump="balcony">Balcony</button>
       <button data-jump="billiards">Billiards</button>
-      <button data-jump="fl3">3rd Fl</button>
-      <button data-jump="topdown">Top-Down</button>
+      <button data-jump="skylounge">Sky Lounge</button>
     </div>
     <div class="row"><label class="t">SPATIAL TOOLS</label>
       <button id="btn-props-drawer" title="Open Props &amp; Upload Sidebar">📦 Props &amp; Upload</button>
@@ -586,20 +567,14 @@
       <button data-mood="2">Club Uplight</button>
       <button data-mood="3">Rear Projection</button>
     </div>
-    <div class="row"><label class="t">WALK MODE</label>
-      <button id="tg-ghostfly" class="on">Ghost Fly: ON</button>
-    </div>
     <div class="row"><label class="t">PERFORMANCE · MOBILE &amp; DESKTOP</label>
       <button data-perf="auto" class="on" title="Auto-detect Mobile WebGL vs Desktop WebGPU">Auto</button>
       <button data-perf="mobile" title="Mobile Fast: WebGL, capped pixelRatio, 2 active lights">Mobile Fast</button>
       <button data-perf="high" title="Desktop High: full pixelRatio, 4 active lights">Desktop High</button>
     </div>
-    <div class="row ar-row" id="ar-share-row"><label class="t">IPHONE / IPAD AR QUICK LOOK &amp; 3D DOWNLOADS</label>
+    <div class="row ar-row" id="ar-share-row"><label class="t">IPHONE / IPAD AR QUICK LOOK &amp; 3D DOWNLOAD</label>
       <a id="ar-walkin-link" class="ar-pill" rel="ar" href="./exports/odd_fellows_1543_pearl_ar.usdz" title="Open 1:1 Walk-In AR in Apple Quick Look on iPhone/iPad">
         <img src="./textures/ext_pediment_plaque.png" alt="Walk-In AR 1:1" /><span>📱 Walk-In AR (.USDZ)</span>
-      </a>
-      <a id="ar-dollhouse-link" class="ar-pill" rel="ar" href="./exports/odd_fellows_1543_pearl_dollhouse.usdz" title="Open 3-Floor Cutaway Dollhouse in Apple Quick Look on iPhone/iPad">
-        <img src="./textures/ext_pediment_plaque.png" alt="3-Floor Dollhouse AR" /><span>🏠 Dollhouse AR (.USDZ)</span>
       </a>
       <a id="glb-download-link" class="ar-pill" href="./exports/odd_fellows_1543_pearl_unified.glb" download title="Download standalone single-file 3D building (.GLB)">
         <span>📦 Unified 3D (.GLB)</span>
@@ -610,17 +585,12 @@
         if (location.pathname.indexOf('./') !== -1) {
           var m = {
             'ar-walkin-link': '../../models/exports/odd_fellows_1543_pearl_ar.usdz',
-            'ar-dollhouse-link': '../../models/exports/odd_fellows_1543_pearl_dollhouse.usdz',
             'glb-download-link': '../../models/exports/odd_fellows_1543_pearl_unified.glb'
           };
           Object.keys(m).forEach(function (id) { var a = document.getElementById(id); if (a) a.href = m[id]; });
         }
       })();
     </script>
-    <div class="row"><label class="t">QUICK LINKS</label>
-      <a href="./billiards.html" style="color:#9fd0ff;font-size:11px;text-decoration:none;padding:4px 2px">🎱 Billiards Lounge · 2nd Fl standalone viewer →</a>
-      <a id="link-showcase" href="./showcase/" style="color:#e2c997;font-size:11px;text-decoration:none;padding:4px 2px" onclick="if(location.pathname.includes('/scenes/'+'viewer/'))this.href='../showcase/';">✦ 2D→3D Scrollytelling Showcase Hub (6 Styles) →</a>
-    </div>
   </div>
 </aside>
 
@@ -651,15 +621,14 @@
     <button class="hbtn col" data-col="bottom" title="Collapse ✕">✕</button></header>
   <div class="dbody">
     <div class="keys">
-      <kbd>1</kbd><span>Exterior hero shot</span>
+      <kbd>1</kbd><span>Outside · Pearl &amp; 16th St</span>
       <kbd>2</kbd><span>Grand Hall</span>
-      <kbd>3</kbd><span>Billiards Lounge</span>
-      <kbd>4</kbd><span>3rd Floor rooms</span>
-      <kbd>5</kbd><span>West Ground Pallets</span>
-      <kbd>6</kbd><span>Top-Down cutaway</span>
-      <kbd>[</kbd><span>Left drawer · Views &amp; Architecture</span>
-      <kbd>]</kbd><span>Right drawer · Staging &amp; Inspector</span>
-      <kbd>L</kbd><span>Top lighting / atmosphere drawer</span>
+      <kbd>3</kbd><span>Grand Hall Balcony</span>
+      <kbd>4</kbd><span>Billiards Lounge (2nd Fl)</span>
+      <kbd>5</kbd><span>Sky Lounge (3rd Fl)</span>
+      <kbd>[</kbd><span>Left drawer · Spaces &amp; Views</span>
+      <kbd>]</kbd><span>Right drawer · Props &amp; Inspector</span>
+      <kbd>L</kbd><span>Top walkthrough &amp; lighting drawer</span>
       <kbd>?</kbd><span>This shortcuts drawer</span>
       <kbd>P</kbd><span>+ Place Asset crosshair mode</span>
       <kbd>M</kbd><span>📏 Tape Measure (LEVEL default · SHIFT free angle)</span>

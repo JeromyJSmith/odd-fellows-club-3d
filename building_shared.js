@@ -208,7 +208,7 @@ export function attachGhostFly(camera, controls, domElement, opts = {}) {
 // ---------------------------------------------------------------- Wave 12 Lane B · Look rig
 // Latch the button, axes and depth once. Crossing the building silhouette mid-drag
 // must never change the scale, switch tools or spin the camera.
-export function attachCameraMouse(canvas, camera, controls, {targets, acceptHit, canStart, onStart}) {
+export function attachCameraMouse(canvas, camera, controls, {targets, acceptHit, canStart, onStart, resolveMove, maxRangeAt}) {
   let gesture = null;
   canvas.addEventListener('auxclick', ev => { if (ev.button === 1) ev.preventDefault(); });
   canvas.addEventListener('pointerdown', ev => {
@@ -234,7 +234,8 @@ export function attachCameraMouse(canvas, camera, controls, {targets, acceptHit,
       .find(h => h.object.visible && (!acceptHit || acceptHit(h.object)));
     const gaze = camera.getWorldDirection(new THREE.Vector3());
     const depth = hit ? hit.point.clone().sub(camera.position).dot(gaze) : camera.position.distanceTo(controls.target);
-    const range = THREE.MathUtils.clamp(depth, .35, 80);
+    const maxR = maxRangeAt ? maxRangeAt(camera.position) : 80;
+    const range = THREE.MathUtils.clamp(depth, .35, maxR);
     if (g.mode === 'orbit') {
       controls.target.copy(camera.position).addScaledVector(gaze, range);
       return;
@@ -261,12 +262,16 @@ export function attachCameraMouse(canvas, camera, controls, {targets, acceptHit,
       const offset = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
       offset.theta -= dx*.006;
       offset.phi = THREE.MathUtils.clamp(offset.phi-dy*.006, controls.minPolarAngle, controls.maxPolarAngle);
-      camera.position.setFromSpherical(offset).add(controls.target);
+      const desired = new THREE.Vector3().setFromSpherical(offset).add(controls.target);
+      const rawStep = desired.sub(camera.position);
+      const moved = resolveMove ? resolveMove(rawStep, 0.016) : rawStep;
+      camera.position.add(moved);
       controls.update();
     } else {
-      const delta = g.right.clone().multiplyScalar(-dx*g.scale).addScaledVector(g.up, dy*g.scale);
-      camera.position.add(delta);
-      controls.target.add(delta);
+      const rawDelta = g.right.clone().multiplyScalar(-dx*g.scale).addScaledVector(g.up, dy*g.scale);
+      const moved = resolveMove ? resolveMove(rawDelta, 0.016) : rawDelta;
+      camera.position.add(moved);
+      controls.target.add(moved);
       controls.update();
     }
   });
@@ -345,14 +350,15 @@ export function rotateFreeGaze(camera, controls, dYaw, dPitch) {
 // HUD progress bar ('Hold to pass through wall...' 0..100%). At 2.0 s phasing engages until
 // the capsule clears into open space on the other side, then collision auto re-arms.
 export function createWallCollision(camera, controls, opts = {}) {
-  const R = opts.capsuleRadius ?? 0.28;
+  const R = opts.capsuleRadius ?? 0.32;
+  const ALLOW_BREAKTHROUGH = Boolean(opts.allowBreakthrough);
   const BREAKTHROUGH_S = 2.0;
   const rc = new THREE.Raycaster();
   let enabled = opts.enabled !== false;
   let phasing = false, blockedT = 0, vBlockedT = 0;
   let colliding = false;
   let lastHit = null;
-  // Subtle floating HUD progress bar (zero #ctxmenu DOM — purely cosmetic div).
+  // Subtle floating HUD progress bar (only used when allowBreakthrough is explicitly enabled).
   const hud = document.createElement('div');
   hud.id = 'ofc-breakthrough-hud';
   hud.style.cssText = 'position:fixed;left:50%;bottom:74px;transform:translateX(-50%);z-index:29;' +
@@ -369,20 +375,32 @@ export function createWallCollision(camera, controls, opts = {}) {
   hud.append(hudLabel, hudTrack);
   (opts.hudParent || document.body).appendChild(hud);
   const showHud = (pct, label) => {
+    if (!ALLOW_BREAKTHROUGH) return;
     hud.style.display = 'flex';
     hudLabel.textContent = label;
     hudFill.style.width = Math.round(pct * 100) + '%';
   };
   const hideHud = () => { hud.style.display = 'none'; };
   const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _n = new THREE.Vector3(), _t = new THREE.Vector3();
+  const _side = new THREE.Vector3(), _upY = new THREE.Vector3(0, 1, 0);
   function cast(origin, dir, far) {
     const list = opts.getColliders ? opts.getColliders() : null;
     if (!list || !list.length || !(far > 0)) return null;
     rc.set(origin, dir);
     rc.near = 0; rc.far = far;
     const hits = rc.intersectObjects(list, false);
-    for (const h of hits) if (h.distance > 0.002) return h;
+    for (const h of hits) if (h.distance > 0.001) return h;
     return null;
+  }
+  // Cast center + ±38° shoulder whiskers so diagonal approaches never poke camera.near through a wall.
+  function castHorizontalCapsule(origin, dir, moveLen) {
+    let best = cast(origin, dir, moveLen + R + 0.03);
+    for (const ang of [-0.66, 0.66]) {
+      _side.copy(dir).applyAxisAngle(_upY, ang);
+      const h = cast(origin, _side, moveLen * Math.cos(ang) + R + 0.02);
+      if (h && (!best || h.distance < best.distance)) best = h;
+    }
+    return best;
   }
   function worldNormal(hit, fallback) {
     _n.copy(hit.face
@@ -392,57 +410,52 @@ export function createWallCollision(camera, controls, opts = {}) {
     _n.normalize();
     return _n;
   }
-  // Resolve one horizontal+vertical movement delta against architecture (smooth slide).
-  function resolveMove(delta, dt = 0.016) {
-    if (!enabled) return delta;
-    const pos = camera.position;
-    const dl = delta.length();
-    if (dl < 1e-7) return delta;
-    if (phasing) {
-      // Phasing: keep flying until the 0.28 m capsule clears into open space, then re-arm.
-      _d.copy(delta).normalize();
-      const clear = cast(pos, _d, R + 0.10);
-      if (!clear) { phasing = false; blockedT = 0; vBlockedT = 0; hideHud(); }
-      return delta;
-    }
+  function resolveStep(pos, delta, dt) {
     const move = delta.clone();
-    colliding = false;
     // ---- horizontal component (wall slide) ----
     const hx = move.x, hz = move.z;
     const hl = Math.hypot(hx, hz);
     if (hl > 1e-6) {
       _d.set(hx / hl, 0, hz / hl);
-      const far = hl + R + 0.02;
       _o.copy(pos);
-      const hit = cast(_o, _d, far);
+      const hit = castHorizontalCapsule(_o, _d, hl);
       if (hit) {
         colliding = true;
-        lastHit = { name: hit.object.name || '?', dist: +hit.distance.toFixed(3) };   // Wave 12 debug
+        lastHit = { name: hit.object.name || '?', dist: +hit.distance.toFixed(3) };
         const n = worldNormal(hit, _t.copy(_d).negate()).clone();
+        n.y = 0;
+        if (n.lengthSq() < 1e-6) n.copy(_d).negate(); else n.normalize();
         if (n.dot(_d) > 0) n.negate();
-        const allowed = Math.max(0, Math.min(hl, hit.distance - R - 0.015));
-        // tangential slide along the wall face (re-cast once for corner smoothing)
-        _t.set(hx - _d.x * hl, 0, hz - _d.z * hl);          // tangential part of horiz motion
-        const tl = _t.length();
+        const allowed = Math.max(0, Math.min(hl, hit.distance - R - 0.025));
+        // Project blocked remainder onto wall tangent for smooth wall-sliding
+        const rem = hl - allowed;
         let tx = 0, tz = 0;
-        if (tl > 1e-6) {
-          _t.multiplyScalar(1 / tl);
-          const h2 = cast(_o, _t, tl + R + 0.02);
-          const tAllowed = h2 ? Math.max(0, Math.min(tl, h2.distance - R - 0.015)) : tl;
-          tx = _t.x * tAllowed; tz = _t.z * tAllowed;
+        if (rem > 1e-5) {
+          const dotN = _d.x * n.x + _d.z * n.z;
+          _t.set(_d.x - dotN * n.x, 0, _d.z - dotN * n.z);
+          const tl = _t.length();
+          if (tl > 1e-5) {
+            _t.multiplyScalar(1 / tl);
+            const tLen = rem * tl;
+            const h2 = castHorizontalCapsule(_o, _t, tLen);
+            const tAllowed = h2 ? Math.max(0, Math.min(tLen, h2.distance - R - 0.025)) : tLen;
+            tx = _t.x * tAllowed; tz = _t.z * tAllowed;
+          }
         }
         move.x = _d.x * allowed + tx;
         move.z = _d.z * allowed + tz;
-        const travel = Math.hypot(move.x, move.z);
-        blockedT = travel < 0.25 * hl ? blockedT + dt : Math.max(0, blockedT - dt * 1.5);
-        if (blockedT >= BREAKTHROUGH_S) {
-          phasing = true; blockedT = 0;
-          showHud(1, 'Phasing through wall…');
-          setTimeout(hideHud, 450);
-        } else if (blockedT > 0.12) {
-          showHud(blockedT / BREAKTHROUGH_S, 'Hold to pass through wall...');
-        } else if (!phasing) hideHud();
-      } else {
+        if (ALLOW_BREAKTHROUGH) {
+          const travel = Math.hypot(move.x, move.z);
+          blockedT = travel < 0.25 * hl ? blockedT + dt : Math.max(0, blockedT - dt * 1.5);
+          if (blockedT >= BREAKTHROUGH_S) {
+            phasing = true; blockedT = 0;
+            showHud(1, 'Phasing through wall…');
+            setTimeout(hideHud, 450);
+          } else if (blockedT > 0.12) {
+            showHud(blockedT / BREAKTHROUGH_S, 'Hold to pass through wall...');
+          } else if (!phasing) hideHud();
+        }
+      } else if (ALLOW_BREAKTHROUGH) {
         blockedT = Math.max(0, blockedT - dt * 1.5);
         if (!phasing) hideHud();
       }
@@ -451,18 +464,60 @@ export function createWallCollision(camera, controls, opts = {}) {
     if (Math.abs(move.y) > 1e-6) {
       const up = move.y > 0;
       _d.set(0, up ? 1 : -1, 0);
-      const far = Math.abs(move.y) + R + 0.02;
-      _o.copy(pos);
+      const far = Math.abs(move.y) + R + 0.04;
+      _o.set(pos.x + move.x, pos.y, pos.z + move.z);
       const hit = cast(_o, _d, far);
       if (hit) {
         colliding = true;
-        vBlockedT += dt;
-        const clamped = Math.max(0, Math.min(Math.abs(move.y), hit.distance - R - 0.02));
+        const clamped = Math.max(0, Math.min(Math.abs(move.y), hit.distance - R - 0.04));
         move.y = (up ? 1 : -1) * clamped;
-        if (vBlockedT >= BREAKTHROUGH_S) { phasing = true; vBlockedT = 0; blockedT = 0; }
-      } else vBlockedT = Math.max(0, vBlockedT - dt * 1.5);
+        if (ALLOW_BREAKTHROUGH) {
+          vBlockedT += dt;
+          if (vBlockedT >= BREAKTHROUGH_S) { phasing = true; vBlockedT = 0; blockedT = 0; }
+        }
+      } else if (ALLOW_BREAKTHROUGH) vBlockedT = Math.max(0, vBlockedT - dt * 1.5);
+    }
+    // ---- room-scope boundary guard (prevents entering excluded ground-floor shops / back rooms) ----
+    if (opts.isAllowedPos) {
+      const cand = new THREE.Vector3(pos.x + move.x, pos.y + move.y, pos.z + move.z);
+      if (!opts.isAllowedPos(cand, pos)) {
+        const candX = new THREE.Vector3(pos.x + move.x, pos.y, pos.z);
+        const candZ = new THREE.Vector3(pos.x, pos.y, pos.z + move.z);
+        const candY = new THREE.Vector3(pos.x, pos.y + move.y, pos.z);
+        move.x = opts.isAllowedPos(candX, pos) ? move.x : 0;
+        move.z = opts.isAllowedPos(candZ, pos) ? move.z : 0;
+        const afterXZ = new THREE.Vector3(pos.x + move.x, pos.y, pos.z + move.z);
+        if (!opts.isAllowedPos(afterXZ, pos)) { move.x = 0; move.z = 0; }
+        move.y = opts.isAllowedPos(new THREE.Vector3(pos.x + move.x, pos.y + move.y, pos.z + move.z), pos)
+          ? move.y : (opts.isAllowedPos(candY, pos) ? move.y : 0);
+        colliding = true;
+      }
     }
     return move;
+  }
+  // Resolve horizontal+vertical movement delta against architecture with substep anti-tunneling.
+  function resolveMove(delta, dt = 0.016) {
+    if (!enabled) return delta;
+    const dl = delta.length();
+    if (dl < 1e-7) return delta;
+    if (ALLOW_BREAKTHROUGH && phasing) {
+      _d.copy(delta).normalize();
+      const clear = cast(camera.position, _d, R + 0.10);
+      if (!clear) { phasing = false; blockedT = 0; vBlockedT = 0; hideHud(); }
+      return delta;
+    }
+    colliding = false;
+    const steps = Math.min(24, Math.max(1, Math.ceil(dl / 0.14)));
+    const stepDelta = delta.clone().multiplyScalar(1 / steps);
+    const cur = camera.position.clone();
+    const total = new THREE.Vector3();
+    for (let i = 0; i < steps; i++) {
+      const got = resolveStep(cur, stepDelta, dt / steps);
+      cur.add(got);
+      total.add(got);
+      if (got.lengthSq() < 1e-10) break;
+    }
+    return total;
   }
   // Pure vertical elevation move (right-drag / ▲▼ buttons) with the same tolerance.
   function tryVertical(dy, dt = 0.016) {
