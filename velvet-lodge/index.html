@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Odd Fellows Hall: Velvet Lodge walkthrough</title>
+<link rel="stylesheet" href="./hud.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="Walkable 3D view. Drag to look, W A S D or arrow keys to walk."></canvas>
+<div id="signs"></div>
+<header><nav id="rooms" aria-label="Rooms"></nav><canvas id="compass" width="840" height="112" aria-hidden="true"></canvas></header>
+<div id="start" hidden><button id="walkin" class="primary">Walk in</button><button id="tourin">Take the tour</button></div>
+<div id="dock" role="toolbar" aria-label="Controls">
+  <button data-act="eyes" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Eye level</span></button>
+  <button data-act="follow" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3.5"/><path d="M5 20c0-4.4 3-7.5 7-7.5s7 3.1 7 7.5"/></svg><span>Follow</span></button>
+  <button data-act="over" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/></svg><span>Overview</span></button>
+  <i aria-hidden="true"><svg viewBox="0 0 66 24"><circle cx="15" cy="12" r="9"/><circle cx="33" cy="12" r="9"/><circle cx="51" cy="12" r="9"/></svg></i>
+  <button data-act="arrange" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3M3 12.500a2 2 0 0 1 4 0V14h10v-1.500a2 2 0 0 1 4 0V18H3zM6 18v2M18 18v2"/></svg><span>Arrange</span></button>
+  <button data-act="tour" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="5.5" cy="18.5" r="2"/><circle cx="18.5" cy="5.5" r="2"/><path d="M7.5 18.5H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7.5" /></svg><span>Tour</span></button>
+  <button data-act="snap"><svg viewBox="0 0 24 24"><path d="M3 8.5h4l1.8-3h6.4l1.8 3h4v11H3z"/><circle cx="12" cy="13.5" r="3.6"/></svg><span>Snap</span></button>
+  <button data-act="guide"><svg viewBox="0 0 24 24"><path d="M12 6c-2-1.6-4.700-2-8-2v14c3.300 0 6 .4 8 2 2-1.600 4.700-2 8-2V4c-3.300 0-6 .4-8 2zm0 0v14"/></svg><span>Guide</span></button>
+</div>
+<button id="mini" aria-label="Open the floor plan"><canvas width="336" height="336"></canvas><span>Floor plan <kbd>M</kbd></span></button>
+<div id="eye" role="group" aria-label="Eye height"><span>Eye height</span><button data-d="-.0508" aria-label="Lower">&minus;</button><button class="now" aria-label="Reset to 5 feet 8 inches"><output></output></button><button data-d=".0508" aria-label="Higher">+</button></div>
+<aside id="arrange" aria-label="Arrange furniture" hidden><div class="in"></div><button data-done class="primary">Done</button></aside>
+<div id="gaps" aria-hidden="true"></div>
+<div id="toast" role="status"></div>
+<dialog id="plan" aria-label="Floor plan"><div class="head"><h2></h2><button data-close>Close</button></div><div class="body"><canvas></canvas><div id="places"></div></div></dialog>
+<dialog id="guide" aria-label="Guide"><div class="head"><h2>Finding your way</h2><button data-close>Close</button></div>
+<dl><dt>Walk</dt><dd>Drag to look. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys to move, <kbd>Shift</kbd> to hurry. Click the floor, a sign or the floor plan to go there.</dd><dt>Eye level, Follow, Overview</dt><dd><kbd>C</kbd> switches between them. In Overview, drag to turn the room, scroll to zoom, and right-drag to slide. On a touch screen, pinch and use two fingers.</dd><dt>Eye height</dt><dd><kbd>[</kbd> lower, <kbd>]</kbd> higher, from 3 ft 6 in to 8 ft</dd><dt>Arrange</dt><dd><kbd>L</kbd> Drag furniture to move it. <kbd>R</kbd> turns it, arrow keys nudge it, <kbd>Delete</kbd> removes it, <kbd>Cmd</kbd> or <kbd>Ctrl</kbd> <kbd>Z</kbd> undoes.</dd><dt>More</dt><dd><kbd>T</kbd> tour, <kbd>N</kbd> save a picture, <kbd>M</kbd> floor plan</dd></dl></dialog>
+<dialog id="save" aria-label="Save layout"><form><div class="head"><h2>Save this layout</h2></div><label for="savename">Name</label><input id="savename" maxlength="40" autocomplete="off" required><p id="saveerr" role="alert"></p><div class="row"><button class="primary">Save layout</button><button type="button" data-close>Cancel</button></div></form></dialog>
+<div id="fade"></div>
+<div id="load" role="alert"><svg viewBox="0 0 66 24" aria-hidden="true"><circle cx="15" cy="12" r="9"/><circle cx="33" cy="12" r="9"/><circle cx="51" cy="12" r="9"/></svg><p id="msg">Opening the Ballroom</p><div id="bar"><i></i></div></div>
+<script type="module" src="./app.js"></script>
+</body></html>
