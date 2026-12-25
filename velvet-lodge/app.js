@@ -11,6 +11,7 @@ import { layouts, feet } from './layout.js';
 import { crowd } from './people.js';
 import { lighting, RELIGHT } from './lights.js';
 import { band } from './music.js';
+import { FX, FULL, DIAL, surface, looks } from './looks.js';
 import { building, hallMaps, past, parts, hops } from './building.js';
 
 // The room lights: a dimmer with three stops, and the flicker of every candle flame.
@@ -86,7 +87,8 @@ let ratio = Math.min(devicePixelRatio, 2); renderer.setPixelRatio(ratio);
 const scene = new THREE.Scene(); const DARK = new THREE.Color(0x070203); scene.background = DARK;
 const cam = new THREE.PerspectiveCamera(66, 1, .05, 110); cam.rotation.order = 'YXZ';
 const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
-comp.addPass(new RenderPass(scene, cam)); const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .16, .55, 1.1); comp.addPass(bloom); comp.addPass(new OutputPass());
+comp.addPass(new RenderPass(scene, cam)); const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), FX ? .24 : .16, FX ? .62 : .55, FX ? 1 : 1.1); comp.addPass(bloom); comp.addPass(new OutputPass());
+const fx = looks({ renderer, scene, cam, comp, still: STILL }), FILM = FX ? { AgX: .68, Neutral: .92, halls: .78 } : null;      // ACES film curve everywhere; the two numbers keep each place as bright as it was
 const tl = new THREE.TextureLoader(), gl = new GLTFLoader(), dl = new DRACOLoader().setDecoderPath('./vendor/draco/'); gl.setDRACOLoader(dl); dl.preload();
 const pmrem = new THREE.PMREMGenerator(renderer), maxA = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 const texCache = {}, cache = {}, ready = {};
@@ -151,7 +153,7 @@ async function material(name, group, meta, env, id, room) {
       .replace('#include <opaque_fragment>', 'outgoingLight += uSheen * gIrr * pow( 1. - saturate( dot( normal, normalize( vViewPosition ) ) ), 3. ) * .16;\n#include <opaque_fragment>');
   };
   m.customProgramCacheKey = () => [id, group, s.metal ? 1 : 0, wick ? 1 : 0, glowBar ? 1 : 0, lampish ? 1 : strip ? 2 : 0, /leaf|fern|frond|palm/.test(name) ? 1 : 0].join();
-  await Promise.all(jobs); return m;
+  surface(m, name, s, id, group); await Promise.all(jobs); return m;
 }
 // Seam vertices share a position but were lit separately; keep the darker reading so caps never flare.
 function calm(geo) {
@@ -315,7 +317,7 @@ function near() {
 function evening(dt) {
   const quick = SKY.snap, e = k => quick ? 1 : 1 - Math.exp(-dt * k), z = S.nav.z + S.h, k = Math.max(0, Math.min(1, (z - .5) / 3)), day = S.place === 'outside' ? 1 : inHall() ? 1 - k * k * (3 - 2 * k) : 0; SKY.snap = false; SKY.day += (day - SKY.day) * e(4); if (SKY.day < .004) SKY.day = 0;
   const view = S.place === 'outside' || inHall() && SKY.day > .5 ? 'AgX' : 'Neutral', L = S.room.meta.look, to = view === 'AgX' ? ready.out?.meta.look.exposure ?? L.exposure : S.room.id === 'out' ? -.35 : L.exposure;
-  if (view !== SKY.view) { SKY.dip = quick ? 1 : SKY.dip + dt / .16; if (SKY.dip >= 1) { SKY.view = view; SKY.ev = to; SKY.dip = quick ? 0 : 1; renderer.toneMapping = view === 'AgX' ? THREE.AgXToneMapping : THREE.NeutralToneMapping; } } else { SKY.dip = Math.max(0, SKY.dip - dt / .45); SKY.ev += (to - SKY.ev) * e(2.5); }
+  if (view !== SKY.view) { SKY.dip = quick ? 1 : SKY.dip + dt / .16; if (SKY.dip >= 1) { SKY.view = view; SKY.ev = to; SKY.dip = quick ? 0 : 1; renderer.toneMapping = FILM ? THREE.ACESFilmicToneMapping : view === 'AgX' ? THREE.AgXToneMapping : THREE.NeutralToneMapping; } } else { SKY.dip = Math.max(0, SKY.dip - dt / .45); SKY.ev += (to - SKY.ev) * e(2.5); }
   scene.background = SKY.day > .01 && ready.out ? ready.out.sky : DARK; scene.backgroundIntensity = SKY.day; SHELL.uDay.value = S.over && S.place === 'outside' ? 1 : SKY.day; SHELL.uMood.value = S.over ? 0 : (1 + 1.2 * SKY.day) * 3.2;
   if (WAY?.lamps && !S.over) { WP.copy(cam.position).applyMatrix4(siteOf(S.room)); const a = WAY.lamps.map(([x, y, z]) => [x, z + .55, -y, Math.hypot(x - WP.x, (z + 1 - WP.y) * 2, y + WP.z)]).sort((p, q) => p[3] - q[3]); SHELL.uLamp.value.forEach((v, i) => a[i] ? v.set(a[i][0], a[i][1], a[i][2], 1) : v.set(0, -99, 0, 0)); for (const id in ready) if (id !== 'out') ready[id].cut.uLamp.value.forEach((v, i) => { const o = SHELL.uLamp.value[i]; WP.set(o.x, o.y, o.z).applyMatrix4(ready[id].inv); v.set(WP.x, WP.y, WP.z, o.w); }); }
   for (const id in ready) if (id !== 'out') ready[id].cut.uMood.value = SHELL.uMood.value;
@@ -460,7 +462,7 @@ function lift(dt) {
 const LP = new THREE.Vector3();
 function cutRoom(R, C, p, on) { const u = R.cut; u.uKeep.value = 0; u.uN.value = 0; u.uTop.value = 99; if (!on) return; if (p.y > C.top) u.uTop.value = C.top; for (const [a, b, d, h] of C.walls) if (p.x * a - p.z * b > d) u.uPl.value[u.uN.value++].set(a, -b, d, h); }
 function cutaway() {
-  const p = cam.position, far = S.over ? fly.t : 1 - fly.t, on = S.over || fly.t < 1, out = S.place === 'outside'; renderer.toneMappingExposure = 2 ** SKY.ev * (1 - .94 * Math.min(1, SKY.dip)) * (SKY.view === 'AgX' ? 1 : S.lit) * (1 + (out ? 0 : S.place === 'sky' ? .7 : .2) * (on ? far : 0));
+  const p = cam.position, far = S.over ? fly.t : 1 - fly.t, on = S.over || fly.t < 1, out = S.place === 'outside'; renderer.toneMappingExposure = 2 ** SKY.ev * (1 - .94 * Math.min(1, SKY.dip)) * (SKY.view === 'AgX' ? 1 : S.lit) * (1 + (out ? 0 : S.place === 'sky' ? .7 : .2) * (on ? far : 0)) * (FILM ? FILM[inHall() && SKY.view === 'Neutral' ? 'halls' : SKY.view] ?? 1 : 1);
   S.room.cut.uCam.value.copy(cam.matrixWorld); cutRoom(S.room, CUTS[S.place], p, on);
   for (const k in ready) if (ready[k] !== S.room) ready[k].cut.uCam.value.multiplyMatrices(ready[k].back, cam.matrixWorld); if (!S.over) { for (const k in ready) if (ready[k] !== S.room) { ready[k].cut.uN.value = 0; ready[k].cut.uTop.value = 99; ready[k].cut.uKeep.value = 0; } return; }
   if (out) for (const k in SITE) if (ready[k]) { cutRoom(ready[k], CUTS[SITE[k].cut], LP.copy(p).applyMatrix4(ready[k].inv), wall > 0); for (let i = 0; i < ready[k].cut.uN.value; i++) ready[k].cut.uPl.value[i].w = Math.min(ready[k].cut.uPl.value[i].w, .03); ready[k].cut.uKeep.value = k === 'hall' ? 1 : 0; const top = CUTS[SITE[k].cut].top; ready[k].cut.uTop.value = wipe === 0 ? 99 : low > 0 && k === 'hall' ? Math.min(top, 6.7 + (2.15 - 6.7) * low) : top; }
@@ -469,7 +471,7 @@ function cutaway() {
 function shoot(place) {
   const M = MAPS[place], A = innerWidth / innerHeight, vh = Math.max(M.h, M.w / A), o = new THREE.OrthographicCamera(-vh * A / 2, vh * A / 2, vh / 2, -vh / 2, .01, 30), hall = PLACES[place].room === 'hall', CUT = S.room.cut, top = CUTS[place].plan, V3 = THREE.Vector3;
   o.matrixAutoUpdate = false; o.matrix.makeBasis(hall ? new V3(0, 0, -1) : new V3(1, 0, 0), hall ? new V3(-1, 0, 0) : new V3(0, 0, -1), new V3(0, 1, 0)).setPosition(M.c[0], top + 6, -M.c[1]); o.updateMatrixWorld(true);
-  const pass = comp.passes[0], g = guest.visible, x = renderer.toneMappingExposure; pass.camera = o; CUT.uCam.value.copy(o.matrixWorld); CUT.uN.value = 0; CUT.uTop.value = top; guest.visible = false; renderer.toneMappingExposure = x * 1.6; folk.without(() => comp.render());
+  const pass = comp.passes[0], g = guest.visible, x = renderer.toneMappingExposure; pass.camera = o; CUT.uCam.value.copy(o.matrixWorld); CUT.uN.value = 0; CUT.uTop.value = top; guest.visible = false; renderer.toneMappingExposure = x * 1.6; fx.pause(() => folk.without(() => comp.render()));
   const c = document.createElement('canvas'); c.height = Math.min(1200, canvas.height); c.width = Math.round(c.height * M.w / M.h); const w = canvas.width * M.w / (vh * A), h = canvas.height * M.h / vh; c.getContext('2d').drawImage(canvas, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h, 0, 0, c.width, c.height);
   pass.camera = cam; CUT.uCam.value.copy(cam.matrixWorld); guest.visible = g; renderer.toneMappingExposure = x; return c;
 }
@@ -568,9 +570,16 @@ $('#tourin').onclick = () => tour();
 for (const d of document.querySelectorAll('dialog')) { d.querySelector('[data-close]').onclick = () => d.close(); d.addEventListener('click', e => e.target === d && d.close()); }
 function size() { const w = innerWidth, h = innerHeight; if (!w || !h) return; cam.aspect = w / h; offset(); cam.updateProjectionMatrix(); renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); comp.setPixelRatio(ratio); comp.setSize(w, h); }
 hud.press('people', folk.on); tags(kept('tags') !== '0'); { const t = kept('tab'), f = (kept('folded') || '').split(','); if (t === 'color' || t === 'scenes' || t === 'events') tab(t); for (const k of FOLDS) if (f.includes(k)) tuck(k, true); } addEventListener('resize', size); size();
-let last = 0, acc = 0, n = 0; window.__lodge = { S, O, SKY, keys, plans, mode, pass, loadRoom, walkThere: p => { S.goal = p; onward(); }, near, regroup, WAY: () => WAY, arrange, setEye, cam, go, act, walkTo, route, renderer, step, hud, PLACES, ready, light, tab, setDoll, setFloor, SHELL, folk, fps: 0 };
-renderer.setAnimationLoop(t => { const dt = Math.min(.05, (t - last) / 1000 || 0); acc += t - last; last = t; light.tick(dt); sweep(dt); if (ready.hall && folk.on && ready.hall.group.visible) folk.stage.tick(dt); if (ready.hall && folk.fest.on && ready.hall.group.visible) folk.fest.tick(dt, S.place === 'ballroom' && !S.over ? [S.x, S.y] : null); if (S.room) { const u = light.u(S.room.id); if (u) { for (let i = 0; i < 4; i++) GUEST.uL.value[i].copy(u.uL.value[i]); GUEST.uKz.value.copy(u.uKz.value); GUEST.uMix.value = u.uMix.value; } else GUEST.uMix.value = 0; } S.lit += (LEVELS[S.lights][1] - S.lit) * (1 - Math.exp(-dt * 3.2)); if (!S.nav || busy && !window.__ready) return; step(dt); if (S.dirty.size && !plans.dragging) { cam.updateMatrixWorld(); replan(); cutaway(); } comp.render(); hud.draw(); listen();
-  if (++n === 60) { const ms = acc / 60; window.__lodge.fps = 1000 / ms; n = 0; acc = 0; if (ms > 30 && ratio > 1 && !document.hidden) { ratio = Math.max(1, ratio * .8); size(); } } });
+// What the extra passes need to know about this moment
+const tint = [0, 0, 0], movers = []; let slowly = 0;
+function film(dt) {
+  if (!FULL) return; const id = S.room.id, u = light.u(id), z = u?.uL.value, h = ready.hall, dim = S.lit; for (let i = 0; i < 3; i++) tint[i] = (z ? z[0].getComponent(i) * .55 + z[1].getComponent(i) * .25 + z[2].getComponent(i) * .5 : [.9, .4, .18][i]) * dim;
+  movers.length = 0; if (id === 'hall') { if (folk.on) for (const p of folk.stage.all) for (const m of p.body.children) if (m.isMesh) movers.push(m); if (folk.fest.on) for (const m of folk.fest.bodies()) movers.push(m); if (guest.visible) guest.traverse(o => o.isSkinnedMesh && movers.push(o)); }
+  fx.before({ dt, indoors: S.place !== 'outside', over: S.over || fly.t < 1, colors: tint, beams, casters: movers, top: 9, id, cuts: c => { const hid = []; for (const k in ready) if (ready[k] !== S.room && ready[k].group.visible) { ready[k].group.visible = false; hid.push(ready[k].group); } for (const k in ready) { const R = ready[k]; R === S.room ? R.cut.uCam.value.copy(c.matrixWorld) : R.cut.uCam.value.multiplyMatrices(R.back, c.matrixWorld); } return () => { for (const g of hid) g.visible = true; for (const k in ready) { const R = ready[k]; R === S.room ? R.cut.uCam.value.copy(cam.matrixWorld) : R.cut.uCam.value.multiplyMatrices(R.back, cam.matrixWorld); } }; } });
+}
+let last = 0, acc = 0, n = 0; window.__lodge = { fx, DIAL, FILM, bloom, S, O, SKY, keys, plans, mode, pass, loadRoom, walkThere: p => { S.goal = p; onward(); }, near, regroup, WAY: () => WAY, arrange, setEye, cam, go, act, walkTo, route, renderer, step, hud, PLACES, ready, light, tab, setDoll, setFloor, SHELL, folk, fps: 0 };
+renderer.setAnimationLoop(t => { const dt = Math.min(.05, (t - last) / 1000 || 0); acc += t - last; last = t; light.tick(dt); sweep(dt); if (ready.hall && folk.on && ready.hall.group.visible) folk.stage.tick(dt); if (ready.hall && folk.fest.on && ready.hall.group.visible) folk.fest.tick(dt, S.place === 'ballroom' && !S.over ? [S.x, S.y] : null); if (S.room) { const u = light.u(S.room.id); if (u) { for (let i = 0; i < 4; i++) GUEST.uL.value[i].copy(u.uL.value[i]); GUEST.uKz.value.copy(u.uKz.value); GUEST.uMix.value = u.uMix.value; } else GUEST.uMix.value = 0; } S.lit += (LEVELS[S.lights][1] - S.lit) * (1 - Math.exp(-dt * 3.2)); if (!S.nav || busy && !window.__ready) return; step(dt); if (S.dirty.size && !plans.dragging) { cam.updateMatrixWorld(); replan(); cutaway(); } film(dt); comp.render(); hud.draw(); listen();
+  if (++n === 60) { const ms = acc / 60; window.__lodge.fps = 1000 / ms; n = 0; acc = 0; slowly = ms > 22 && !document.hidden && !fetching && !busy && !FIRST && !S.over ? slowly + 1 : 0; if (slowly > 2 && fx.ease()) { slowly = 0; return; } if (ms > 30 && ratio > 1 && !document.hidden) { ratio = Math.max(1, ratio * .8); size(); } } });
 const seen = (() => { try { return +localStorage.getItem('velvet-lodge-eye'); } catch { return 0; } })(); setEye(seen > 1 ? seen : EYE); mode({ eyes: 'eyes', overview: 'over' }[q.get('camera')] || (q.get('view') === 'overview' ? 'over' : 'follow'));
 const shared = (() => { try { return { hall: 'ballroom', sky: 'sky', rebekah: 'rebekah', pool: 'pool', closets: 'closets' }[JSON.parse(atob(location.hash.match(/layout=([\w-]+)/)[1].replace(/-/g, '+').replace(/_/g, '/')))[0]]; } catch { return null; } })();   // a layout link opens its own room
 await go(PLACES[q.get('room')] ? q.get('room') : shared || Object.keys(PLACES).find(k => PLACES[k].views[q.get('view')]) || 'ballroom', q.get('view')); $('#start').hidden = q.has('view') || S.over; if (S.place !== 'outside') $('#walkin').textContent = 'Look around';

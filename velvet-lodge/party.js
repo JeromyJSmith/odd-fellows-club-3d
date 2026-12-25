@@ -34,7 +34,7 @@ function rig(geo, f) {
   geo.setAttribute('skinIndex', new THREE.BufferAttribute(I, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4));
 }
 // They were lit standing still beside candles. Now they move about, so a hot spot from one flame is pressed down.
-function calm(c) { const n = c.count, A = c.array, m = new Float32Array(n); for (let i = 0; i < n; i++) m[i] = Math.max(A[i * 3], A[i * 3 + 1], A[i * 3 + 2]); const k = Float32Array.from(m).sort()[Math.floor(n * .4)] * 1.4; for (let i = 0; i < n; i++) if (m[i] > k) { const q = k * (1 + .16 * Math.log(m[i] / k)) / m[i]; for (let j = 0; j < 3; j++) A[i * 3 + j] *= q; } }
+function calm(c) { const n = c.count, A = c.array, m = new Float32Array(n); for (let i = 0; i < n; i++) m[i] = Math.max(A[i * 3], A[i * 3 + 1], A[i * 3 + 2]); const k = Float32Array.from(m).sort()[Math.floor(n * .4)] * 1.4; for (let i = 0; i < n; i++) if (m[i] > k) { const q = k * (1 + .16 * Math.log(m[i] / k)) / m[i]; for (let j = 0; j < 3; j++) A[i * 3 + j] *= q; } for (let i = 0; i < n; i++) { const r = A[i * 3]; A[i * 3 + 1] = Math.min(A[i * 3 + 1], r * .45); } }      // no lamp in this room is greener than amber
 function skeleton(f) {
   const B = {}; for (const [n, p] of TREE) { const b = B[n] = new THREE.Bone(); b.name = n; b.position.set(...f.J[n]); if (p) { b.position.sub(V(...f.J[p])); B[p].add(b); } }
   return { B, sk: new THREE.Skeleton(TREE.map(([n]) => B[n]), TREE.map(([n]) => new THREE.Matrix4().makeTranslation(-f.J[n][0], -f.J[n][1], -f.J[n][2]))) };
@@ -143,5 +143,5 @@ export function party({ gl, sure, material, music }) {
       c.body.position.set(x + c.dx, y + c.dy, G.z); c.body.rotation.z = h; c.flat.visible = !G.sit; c.glass.visible = !!G.glass; pose(c, m); c.flat.position.x = c.at.x; c.flat.position.y = c.at.y; if (G.glass) c.glass.quaternion.copy(c.Q.handR).invert();
     }
   }
-  return { facts, rentals, bring: (...a) => load ??= bring(...a).catch(e => { load = null; throw e; }), settle, tick, get on() { return list.length > 0; }, get kind() { return kind; }, get list() { return list; } };
+  return { facts, rentals, bring: (...a) => load ??= bring(...a).catch(e => { load = null; throw e; }), settle, tick, get on() { return list.length > 0; }, get kind() { return kind; }, get list() { return list; }, bodies: () => list.map(c => c.mesh) };
 }
