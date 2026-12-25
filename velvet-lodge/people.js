@@ -1,6 +1,7 @@
 // The people in the rooms: guests, bartender and band. They load apart from the room, carry their own light and soft
 // contact shadow, and show or hide together. Nothing of them is in the room's own light, floor plan or walking map.
 import * as THREE from 'three';
+import { file } from './files.js';
 const ROOMS = ['hall', 'sky'];           // rooms that have a <room>_people.glb and .json (written by bake_people.py)
 const LIFT = 1.3, FILL = [.016, .009, .008];      // people a touch brighter than the bake, so dark faces still read in the dim rooms
 const KEY = 'velvet-lodge-people', TABLE = /^(bar|highboy|drum|coffee|cardtable|tsec)$/;
@@ -13,7 +14,7 @@ export function crowd({ gl, sure, material, refresh }) {
     rooms.add(room); if (!ROOMS.includes(room.id) || !on) return; room.folk ??= load(room); room.people = await room.folk.catch(e => { console.warn('The people did not load', e); room.folk = null; return null; }); if (room.people) refresh(room);
   }
   async function load(room) {
-    const id = room.id, [data, g] = await Promise.all([sure(async () => { const a = await fetch(`./assets/${id}_people.json`); if (!a.ok) throw new Error(a.status); return a.json(); }), sure(() => gl.loadAsync(`./assets/${id}_people.glb`))]);
+    const id = room.id, [data, g] = await Promise.all([sure(async () => { const a = await fetch(`./assets/${id}_people.json`); if (!a.ok) throw new Error(a.status); return a.json(); }), sure(() => gl.loadAsync(file(`${id}_people.glb`)))]);
     const meta = { ...room.meta, vrange: data.vrange, specs: { ...room.meta.specs, ...data.specs, people_all: { color: [1, 1, 1], rough: .5 } } }, mats = {}, dec = g => { const c = g.attributes.color, q = new Float32Array(c.count * 3); for (let i = 0; i < c.count; i++) for (let k = 0; k < 3; k++) { const v = c.getComponent(i, k); q[i * 3 + k] = (data.enc === 'sqrt' ? v * v : v) * LIFT + FILL[k] / data.vrange; } g.setAttribute('color', new THREE.BufferAttribute(q, 3)); return g; }, special = n => data.specs[n]?.trans || data.specs[n]?.metal >= 1;
     const get = n => mats[n] ??= material(n, 'V', meta, room.env, id, room).then(m => { if (n === 'people_all') tinted(m, id); return m; });
     const shade = shadow(room), made = {}; g.scene.updateMatrixWorld(true);

@@ -6,6 +6,7 @@ import { RenderPass } from './vendor/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './vendor/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from './vendor/jsm/postprocessing/OutputPass.js';
 
+import { LITE, file } from './files.js';
 import { layouts, feet } from './layout.js';
 import { crowd } from './people.js';
 import { lighting, RELIGHT } from './lights.js';
@@ -86,7 +87,7 @@ const scene = new THREE.Scene(); const DARK = new THREE.Color(0x070203); scene.b
 const cam = new THREE.PerspectiveCamera(66, 1, .05, 110); cam.rotation.order = 'YXZ';
 const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
 comp.addPass(new RenderPass(scene, cam)); const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .16, .55, 1.1); comp.addPass(bloom); comp.addPass(new OutputPass());
-const tl = new THREE.TextureLoader(), gl = new GLTFLoader(), dl = new DRACOLoader().setDecoderPath('./vendor/draco/'); gl.setDRACOLoader(dl);
+const tl = new THREE.TextureLoader(), gl = new GLTFLoader(), dl = new DRACOLoader().setDecoderPath('./vendor/draco/'); gl.setDRACOLoader(dl); dl.preload();
 const pmrem = new THREE.PMREMGenerator(renderer), maxA = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 const texCache = {}, cache = {}, ready = {};
 // One dropped connection should not cost a room: try three times, and never remember a failure.
@@ -103,14 +104,14 @@ async function probe(url) {              // Blender panoramas face -Z; three's e
   const rt = pmrem.fromEquirectangular(t); t.dispose(); return rt.texture;
 }
 async function material(name, group, meta, env, id, room) {
-  const s = meta.specs[name] || { color: [.4, .3, .2], rough: .6 }, m = new THREE.MeshStandardMaterial({ name }), T = f => './assets/tex/' + f, r = 1 / (s.scale || 1);
+  const s = meta.specs[name] || { color: [.4, .3, .2], rough: .6 }, m = new THREE.MeshStandardMaterial({ name }), T = f => file('tex/' + f), r = 1 / (s.scale || 1);
   m.color.setRGB(...(s.tex ? (s.tint || [1, 1, 1]) : s.color)); m.roughness = s.rtex ? 1 : Math.max(s.rough, s.metal ? .3 : 0); m.metalness = s.metal || 0;
   const jobs = [];
   if (s.tex) jobs.push(tex(T(s.tex), true, r).then(t => m.map = t));
   if (s.rtex) jobs.push(tex(T(s.rtex), false, r).then(t => m.roughnessMap = t));
   if (s.ntex) jobs.push(tex(T(s.ntex), false, r).then(t => { m.normalMap = t; m.normalScale.setScalar((s.ns ?? 1) * (s.metal ? .45 : 1)); }));
   if (s.es) { m.emissive.setRGB(...(s.etex ? [1, 1, 1] : s.emit)); m.emissiveIntensity = s.es; if (s.etex) { m.color.setScalar(.02); jobs.push(tex(T(s.etex), true, r).then(t => m.emissiveMap = t)); } }
-  const lit = group !== 'V'; if (lit) { jobs.push(tex(`./assets/${meta.room}_lm_${group}.jpg`, true, 1, 1).then(t => m.lightMap = t)); m.lightMapIntensity = meta.lm[group] * Math.PI; } else m.vertexColors = true;
+  const lit = group !== 'V'; if (lit) { jobs.push(tex(file(`${meta.room}_lm_${group}.jpg`), true, 1, 1).then(t => m.lightMap = t)); m.lightMapIntensity = meta.lm[group] * Math.PI; } else m.vertexColors = true;
   if (s.trans) { m.transparent = true; m.depthWrite = false; m.opacity = s.alpha ? Math.min(.8, s.alpha + .25) : name === 'glass_clear' ? .34 : name.startsWith('glass') ? .24 : .82; if (!name.startsWith('glass')) m.color.multiplyScalar(.6); m.roughness = .05; }
   if (/leaf|rose|petal|glass_(panel|lun)|rug_runner|screen/.test(name)) m.side = THREE.DoubleSide;
   if (id === 'out' && Math.abs(s.rough - .92) < .005) m.side = THREE.DoubleSide;      // the chipped stone is a thin skin
@@ -181,15 +182,16 @@ function sweep(dt) {                       // still when the visitor asks for le
   const go = !STILL || light.moving, up = S.lights === 2, h = light.rooms.hall, to = (v, on) => { v += ((on ? 1 : 0) - v) * .06; return v < .01 ? 0 : v; }; if (go) { clk += dt; slow += dt * (h.prog === 'party' ? 2.6 * h.speed : 1); } GLOW.uT.value = clk; GLOW.uBall.value = to(GLOW.uBall.value, !up && h.ball); shine = to(shine, !up && h.beams); const t = slow;
   beams.forEach((m, i) => { const { p, s, own } = m.userData, b = light.beam(i); m.visible = shine > 0 && (!S.over || S.place !== 'outside'); m.material.uniforms.c.value.copy(own); m.material.uniforms.k.value = shine * (b ? 1 + (b[2] - 1) * b[1] : 1); if (b) m.material.uniforms.c.value.lerp(dyed.setRGB(b[0][0], b[0][1], b[0][2]), b[1]); m.rotation.set(s * (.30 + .30 * Math.sin(t * .21 + p)), 0, -.62 - .22 * Math.sin(t * .17 + p * 2), 'XYZ'); }); }
 // Everything a room needs is asked for at once, so textures do not wait for the model. `ahead` also brings the model, for rooms next door.
-const warmed = new Set(), warm = (meta, ahead) => { for (const f of meta.needs ?? []) { if (warmed.has(f)) continue; warmed.add(f); const i = new Image(); i.crossOrigin = 'anonymous'; if (ahead) i.fetchPriority = 'low'; i.src = './assets/' + f; } };
-let nextUp = 0; function nextDoor() { clearTimeout(nextUp); if (phone.matches || navigator.connection?.saveData) return; const from = S.place; nextUp = setTimeout(async () => { for (const [k] of DOORS[from] ?? []) { const id = PLACES[k].room; if (S.place !== from) return; if (cache[id] || id === 'out' || warmed.has(id)) continue; warmed.add(id);
-  try { const j = await (await fetch(`./assets/${id}.json`, { priority: 'low' })).json(); warm(j, true); await (await fetch(`./assets/${id}.glb`, { priority: 'low' })).arrayBuffer(); await (await fetch(`./assets/${id}_probe.jpg`, { priority: 'low' })).blob(); } catch { } } }, 6000); }
+const warmed = new Set(), warm = (meta, ahead) => { for (const f of meta.needs ?? []) { if (warmed.has(f)) continue; warmed.add(f); const i = new Image(); i.crossOrigin = 'anonymous'; if (ahead) i.fetchPriority = 'low'; i.src = file(f); } };
+let nextUp = 0; function nextDoor() { clearTimeout(nextUp); if (LITE || phone.matches || navigator.connection?.saveData) return; const from = S.place; nextUp = setTimeout(async () => { for (const [k] of DOORS[from] ?? []) { const id = PLACES[k].room; if (S.place !== from) return; if (cache[id] || id === 'out' || warmed.has(id)) continue; warmed.add(id);
+  try { const j = await (await fetch(`./assets/${id}.json`, { priority: 'low' })).json(); warm(j, true); await (await fetch(file(`${id}.glb`), { priority: 'low' })).arrayBuffer(); await (await fetch(file(`${id}_probe.jpg`), { priority: 'low' })).blob(); } catch { } } }, 6000); }
+let FIRST = [];                          // what the first room still brings in after it shows: people, the guest. Other rooms wait for it.
 let WAY = null;                            // the doorways between places, once loaded
 async function loadRoom(id) {
   if (cache[id]) return cache[id];
   return cache[id] = (async () => {   // ready[id] is set once everything has arrived
     const meta = await sure(async () => { const a = await fetch(`./assets/${id}.json`); if (!a.ok) throw new Error(a.status); return a.json(); }); warm(meta);
-    const [g, env, B] = await Promise.all([sure(() => gl.loadAsync(`./assets/${id}.glb`, e => e.total && prog(.75 * e.loaded / e.total))), probe(`./assets/${id}_probe.jpg`), building(sure)]); WAY = B;
+    const [g, env, B] = await Promise.all([sure(() => gl.loadAsync(file(`${id}.glb`), e => e.total && prog(.75 * e.loaded / e.total))), probe(file(`${id}_probe.jpg`)), building(sure)]); WAY = B;
     const mats = {}, jobs = [], room = { id, meta, env, mats, group: g.scene, cut: cutter(), uLM0: { value: null }, uHas0: { value: 0 }, uMask: { value: null }, uBox: { value: new THREE.Vector4(0, 0, 1, 1) } };
     g.scene.traverse(o => { if (!o.isMesh) return; const gr = (o.name + ' ' + o.parent.name).match(/_(A|B|V)(?=_|\s|\d|$)/)[1], n = o.material.name.replace(/\.\d+$/, ''), k = gr + n;
       if (id !== 'out' && gr === 'V' && /pouf|velvet|pillow|leather|walnut/.test(n)) calm(o.geometry);
@@ -198,9 +200,9 @@ async function loadRoom(id) {
     await Promise.all(jobs); if (id === 'hall') beamLights(g.scene); prog(.95);
     const nav = {}; for (const n of meta.nav) nav[n.name] = { ...n, h: Uint8Array.from(atob(n.h), c => c.charCodeAt(0)), b: Uint8Array.from(atob(n.b), c => c.charCodeAt(0)), c: Uint8Array.from(atob(n.c), c => c.charCodeAt(0)), s: Uint8Array.from(atob(n.s), c => c.charCodeAt(0)) };
     if (B) { for (const k in B.patch[id]) nav[k] = past(nav[k], B.patch[id][k], id === 'out' ? 0 : undefined); if (id === 'out') Object.assign(nav, hallMaps(B)); }
-    room.nav = nav; if (id === 'out') { room.sky = await sure(() => tl.loadAsync('./assets/tex/day_sky.jpg')); room.sky.mapping = THREE.EquirectangularReflectionMapping; room.sky.colorSpace = THREE.SRGBColorSpace; }
+    room.nav = nav; if (id === 'out') { room.sky = await sure(() => tl.loadAsync(file('tex/day_sky.jpg'))); room.sky.mapping = THREE.EquirectangularReflectionMapping; room.sky.colorSpace = THREE.SRGBColorSpace; }
     else { const now = S.room; room.crowd = folk; plans.attach(room, g.scene); plans.restore(); plans.leave(); if (now?.src) plans.enter(now); const a = SITE[id]; room.site = new THREE.Matrix4().makeRotationY(a.turn).setPosition(a.at[0], a.at[2], -a.at[1]); room.inv = room.site.clone().invert(); }
-    if (id !== 'out') await folk.join(room);
+    if (id !== 'out') { const j = folk.join(room); if (window.__ready || !FIRST) await j; else FIRST.push(j); }
     ready[id] = room; if (S.room) regroup(); return room;
   })();
 }
@@ -303,11 +305,11 @@ async function primeRoom(R) {
   try { await renderer.compileAsync(R.group, cam, scene); } catch (e) { console.warn(e); } for (const t of T) { renderer.initTexture(t); await wait(12); } R.warm = true;
 }
 // Draw what can be seen through the doors nearby, and fetch rooms before you reach them
-let fetching = false;
+let fetching = false; const AHEAD = LITE ? 6 : 17;      // metres from a door. Phones fetch a room only when you come near it
 function near() {
   if (S.over || !WAY) { if (S.place !== 'outside') for (const id in ready) ready[id].group.visible = ready[id] === S.room; return; }
   WP.copy(cam.position).applyMatrix4(siteOf(S.room)); const show = new Set([S.room.id]), want = []; if (S.place !== 'outside' || S.y > -24) for (const d of WAY.doors) { const l = Math.hypot(WP.x - d.x, (WP.y - d.z - 1.4) * 2, WP.z + d.y); if (l > 17) continue; for (const p of [d.a, d.b]) { const id = PLACES[p].room; want.push([l, id]); if (l < 13 && (ready[id]?.warm || l < 1.5)) show.add(id); if (ready[id] && !ready[id].warm && !fetching && !busy) { fetching = true; primeRoom(ready[id]).finally(() => { fetching = false; }); } } }
-  for (const id in ready) ready[id].group.visible = show.has(id); if (!fetching && !busy) { const w = want.sort((a, b) => a[0] - b[0]).find(([, id]) => !ready[id]); if (w) { fetching = true; loadRoom(w[1]).then(primeRoom).catch(() => { cache[w[1]] = null; }).finally(() => setTimeout(() => { fetching = false; }, 400)); } }
+  for (const id in ready) ready[id].group.visible = show.has(id); if (!fetching && !busy && !FIRST) { const w = want.sort((a, b) => a[0] - b[0]).find(([l, id]) => l < AHEAD && !ready[id]); if (w) { fetching = true; loadRoom(w[1]).then(primeRoom).catch(() => { cache[w[1]] = null; }).finally(() => setTimeout(() => { fetching = false; }, 400)); } }
 }
 // Outside it is day. Climbing the stairs, daylight fades and the lanterns take over; the rooms are always at night.
 function evening(dt) {
@@ -331,7 +333,7 @@ async function go(place, view, quiet) {
     let R; try { R = await loadRoom(P.room); } catch (e) { console.error(e); cache[P.room] = null; $('#msg').textContent = 'The room did not load. Reload the page to try again.'; if (window.__ready) hud.toast(P.label + ' did not load. Try again.'); return; }
     if (R.src) plans.enter(R); if (S.room !== R) { shut(); settleIn(R); }
     if (same) glide(); S.place = place; S.level = P.level; S.nav = R.nav[P.level]; S.view = v; stand(P.views[v].v); SKY.snap = true; if (S.over && inHall()) mode('over'); else if (S.over && place === 'outside') bringRooms(); shellBar(); if (S.arrange) plans.open(); await hud.enter(); if (!quiet) hud.toast(P.name || P.label); renderer.compile(scene, cam); window.__ready = true; nextDoor();
-  } finally { busy = false; $('#fade').classList.remove('on'); if (window.__ready) $('#load').classList.add('off'); }
+  } finally { busy = false; $('#fade').classList.remove('on'); if (window.__ready) { $('#load').classList.add('off'); setTimeout(() => document.documentElement.classList.remove('still'), 700); } }
 }
 // ---------------------------------------------------------------- the whole building, opened up
 // Loads the finished rooms, sets them in place inside the exterior, and lifts off the roof and the near walls.
@@ -358,7 +360,7 @@ function setFloor(n) { if (n === 2 && O.pol > .62) { glide(); O.pol = .62; } S.f
 const inPlace = () => S.place === 'outside' && Object.keys(SITE).every(k => ready[k]);
 // ---------------------------------------------------------------- the guest
 const guest = new THREE.Group(), steps = {}, MAN = { stride: [1.24, 2.3], eye: 1.635 }; guest.visible = false; scene.add(guest); const GUEST = { uL: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uKz: { value: new THREE.Vector4(1, 1, 1, 1) }, uMix: { value: 0 } }; let skins = [], moves = null;
-const guestReady = gl.loadAsync('./assets/avatar.glb').then(g => {
+let guestReady = null; const callGuest = () => guestReady ??= gl.loadAsync(file('avatar.glb')).then(g => {
   g.scene.traverse(o => { if (o.userData.stride) { MAN.stride = o.userData.stride; MAN.eye = o.userData.eye; } if (o.isMesh) { o.frustumCulled = false; if (!skins.includes(o.material)) { skins.push(o.material); o.material.onBeforeCompile = sh => { Object.assign(sh.uniforms, GUEST); sh.fragmentShader = RELIGHT + sh.fragmentShader.replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', 'iblIrradiance += relight( getIBLIrradiance( geometryNormal ) );').replace('radiance += iblRadiance;', 'radiance += relight( iblRadiance );')); }; } } });
   moves = new THREE.AnimationMixer(g.scene); for (const c of g.animations) { const a = steps[c.name] = moves.clipAction(c); a.play().setEffectiveWeight(+(c.name === 'idle')); if (c.name !== 'idle') a.setEffectiveTimeScale(0); } guest.add(g.scene);
   const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), r = x.createRadialGradient(32, 32, 2, 32, 32, 32); r.addColorStop(0, 'rgba(0,0,0,.75)'); r.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = r; x.fillRect(0, 0, 64, 64);
@@ -477,7 +479,8 @@ const TOUR = [['outside', 'Pearl Street'], ['outside', 'Stained glass'], ['outsi
 function endTour() { if (!S.tour) return; S.tour = null; hud.press('tour', false); }
 async function tour() {
   if (S.arrange) arrange(false); if (S.over) mode('follow'); const me = S.tour = {}; hud.press('tour', true); $('#start').hidden = true; const alive = () => S.tour === me;
-  for (const [p, v] of TOUR) { if (!alive()) return; while (busy) await wait(100); const moved = p !== S.place; await go(p, v, true); if (!alive()) return; hud.toast(v === 'Entrance' || v === 'Pearl Street' ? PLACES[p].label : v); if (moved) await wait(600); while (alive() && (S.path || S.aim)) await wait(120); if (alive()) await wait(2600); }
+  const at = Math.max(0, TOUR.findIndex(([p]) => p === S.place)); for (const [p, v] of [...TOUR.slice(at), ...TOUR.slice(0, at)]) {      // from where you are, all the way round
+    if (!alive()) return; while (busy) await wait(100); const moved = p !== S.place; await go(p, v, true); if (!alive()) return; hud.toast(v === 'Entrance' || v === 'Pearl Street' ? PLACES[p].label : v); if (moved) await wait(600); while (alive() && (S.path || S.aim)) await wait(120); if (alive()) await wait(2600); }
   if (alive()) { endTour(); hud.toast('Look around as long as you like'); }
 }
 // Where the band plays, in each room's own metres. Elsewhere you hear the Ballroom through the walls.
@@ -509,7 +512,7 @@ $('.tabs').addEventListener('click', e => { const b = e.target.closest('[data-ta
 $('.tabs').addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key], L = ['plan', 'color', 'scenes'], i = L.indexOf(document.activeElement.dataset.tab); if (d && i >= 0) { e.preventDefault(); const t = L[(i + d + 3) % 3]; tab(t); $('#t-' + t).focus(); } });
 const hud = (() => {
   const signs = $('#signs'), cp = $('#compass'), cx = cp.getContext('2d'), mc = $('#mini canvas'), mx = mc.getContext('2d'), pc = $('#plan canvas'), px = pc.getContext('2d'), imgs = {}; let list = [], tt, frame = 0;
-  const img = k => imgs[k] ??= sure(() => new THREE.ImageLoader().loadAsync(`./assets/${MAPS[k].src}.jpg`)).catch(() => null), pics = {}; const V = new THREE.Vector3();
+  const img = k => imgs[k] ??= sure(() => new THREE.ImageLoader().loadAsync(file(MAPS[k].src + '.jpg'))).catch(() => null), pics = {}; const V = new THREE.Vector3();
   const btn = (t, f, c) => { const b = document.createElement('button'); b.textContent = t; b.onclick = f; if (c) b.className = c; return b; };
   const heading = () => MAPS[S.place].north - (S.over ? O.az : S.yaw), guestHeading = () => MAPS[S.place].north - S.body, live = {}, pic = () => live[S.place] || pics[S.place];      // clockwise from north
   function arrow(g, x, y, r, a) { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.moveTo(0, -r); g.lineTo(r * .72, r * .8); g.lineTo(0, r * .42); g.lineTo(-r * .72, r * .8); g.closePath(); g.fillStyle = '#ffe2a8'; g.strokeStyle = '#210b06'; g.lineWidth = r * .22; g.stroke(); g.fill(); g.restore(); }
@@ -561,6 +564,7 @@ renderer.setAnimationLoop(t => { const dt = Math.min(.05, (t - last) / 1000 || 0
   if (++n === 60) { const ms = acc / 60; window.__lodge.fps = 1000 / ms; n = 0; acc = 0; if (ms > 30 && ratio > 1 && !document.hidden) { ratio = Math.max(1, ratio * .8); size(); } } });
 const seen = (() => { try { return +localStorage.getItem('velvet-lodge-eye'); } catch { return 0; } })(); setEye(seen > 1 ? seen : EYE); mode({ eyes: 'eyes', overview: 'over' }[q.get('camera')] || (q.get('view') === 'overview' ? 'over' : 'follow'));
 const shared = (() => { try { return { hall: 'ballroom', sky: 'sky', rebekah: 'rebekah', pool: 'pool', closets: 'closets' }[JSON.parse(atob(location.hash.match(/layout=([\w-]+)/)[1].replace(/-/g, '+').replace(/_/g, '/')))[0]]; } catch { return null; } })();   // a layout link opens its own room
-await go(PLACES[q.get('room')] ? q.get('room') : shared || Object.keys(PLACES).find(k => PLACES[k].views[q.get('view')]) || 'outside', q.get('view')); $('#start').hidden = q.has('view') || S.over;
+await go(PLACES[q.get('room')] ? q.get('room') : shared || Object.keys(PLACES).find(k => PLACES[k].views[q.get('view')]) || 'ballroom', q.get('view')); $('#start').hidden = q.has('view') || S.over; if (S.place !== 'outside') $('#walkin').textContent = 'Look around';
+callGuest(); Promise.allSettled([...FIRST, guestReady]).then(() => { FIRST = null; });
 // Fetch the ballroom quietly so going inside is quick
 if (S.place === 'outside' && !navigator.connection?.saveData) setTimeout(() => loadRoom('hall').catch(() => { cache.hall = null; }), 1500);

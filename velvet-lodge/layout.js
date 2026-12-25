@@ -1,6 +1,7 @@
 // Movable furniture: pieces, collision, selection, measuring, saved layouts.
 // Room metres: x, y, z up. three.js: x, z, -y.
 import * as THREE from 'three';
+import { file } from './files.js';
 const $ = s => document.querySelector(s), D = Math.PI / 180;
 export const feet = m => { const i = Math.round(m / .0254); return `${Math.floor(i / 12)}\u2032 ${i % 12}\u2033`; };
 const FABRICS = { velvet_blue: 'Blue velvet', velvet_wine: 'Wine velvet', velvet_green: 'Green velvet', velvet_olive: 'Olive velvet', velvet_rust: 'Rust velvet', velvet_red: 'Red velvet', velvet_blush: 'Blush velvet', velvet_rose: 'Rose velvet', leather_tan: 'Tan leather', leather_black: 'Black leather' };
@@ -104,7 +105,7 @@ export function layouts({ scene, cam, canvas, S, rooms, material, tex, toast, on
     m.d.fill(255); for (const p of moved) { const ch = p.level === 'gallery' ? 1 : 0, core = /lamp|mtable/.test(p.kind) ? .9 : .30, fade = /lamp|mtable/.test(p.kind) ? 1 : .45; for (let j = 0; j < m.h; j++) for (let i = 0; i < m.w; i++) { const dx = Math.max(0, Math.abs(m.x0 + (i + .5) * m.c - p.x) - p.w / 2), dy = Math.max(0, Math.abs(m.y0 + (j + .5) * m.c - p.y) - p.d / 2), t = Math.min(1, Math.max(0, (Math.hypot(dx, dy) - core) / fade)), k = (j * m.w + i) * 4 + ch; m.d[k] = Math.min(m.d[k], 255 * t * t * (3 - 2 * t)); } }
     m.t.needsUpdate = true; if (moved.length) emptyLight(R); onChange(R);
   }
-  function emptyLight(room) { room.lm0 ??= tex(`./assets/${room.id}_lm_A0.jpg`, true, 1, 1).then(t => { room.uLM0.value = t; room.uHas0.value = 1; }).catch(() => console.warn('Unfurnished light layer unavailable')); }
+  function emptyLight(room) { room.lm0 ??= tex(file(`${room.id}_lm_A0.jpg`), true, 1, 1).then(t => { room.uLM0.value = t; room.uHas0.value = 1; }).catch(() => console.warn('Unfurnished light layer unavailable')); }
   function others(it) { const n = lv(it.p), o = K(it.p).s.slice(); for (const x of R.items) if (x !== it && x.p.level === it.p.level) cells(x, x.p.fp, k => { if (k >= 0) o[k] = 1; }); return { o, n }; }
   function blocked(it, G, x = it.x, y = it.y, r = it.r) { const z = ground(it.p, x, y) / .005; let c = 0; cells({ p: it.p, x, y, r }, it.p.fp, k => { if (k < 0 || G.o[k] || Math.abs(G.n.h[k] - z) > 14) c++; }); return c; }
 
