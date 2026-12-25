@@ -77,3 +77,5 @@ dt{max-width:150px}
 @media(max-height:640px) and (min-width:861px){#corner .pane:not(#p-plan){max-height:calc(100vh - 330px)}#wheel{width:132px;height:132px}}
 @media(max-height:800px){#mood{display:flex;flex-direction:row;align-items:stretch}#mood .tuck{min-width:34px;display:grid;place-content:center}#corner .pane:not(#p-plan){max-height:min(calc(100dvh - 300px),420px)}}
 @media(max-height:800px) and (max-width:1010px){#corner .pane:not(#p-plan){max-height:calc(100dvh - 375px)}}
+.notags #signs{visibility:hidden}
+@media(max-height:900px){#mood{display:flex;flex-direction:row;align-items:stretch}#mood .tuck{min-width:34px;display:grid;place-content:center}}

@@ -272,7 +272,7 @@ function pose(dt) {
   steps.idle.setEffectiveWeight(1 - go); steps.walk.setEffectiveWeight(go * (1 - run)); steps.stride.setEffectiveWeight(go * run); moves.update(dt);
 }
 // ---------------------------------------------------------------- input
-const MOVE = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], KeyD: [1, 0] }, ACT = { KeyC: 'camera', KeyO: 'over', KeyL: 'arrange', KeyT: 'tour', KeyN: 'snap', KeyP: 'people', KeyB: 'guide', KeyG: 'lights', KeyJ: 'music', KeyM: 'plan', KeyK: 'color', KeyH: 'fold' };
+const MOVE = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], KeyD: [1, 0] }, ACT = { KeyC: 'camera', KeyO: 'over', KeyL: 'arrange', KeyT: 'tour', KeyN: 'snap', KeyP: 'people', KeyB: 'guide', KeyG: 'lights', KeyJ: 'music', KeyM: 'plan', KeyK: 'color', KeyH: 'fold', KeyI: 'tags' };
 const modal = () => !!document.querySelector('dialog[open]'), take = () => { endTour(); $('#start').hidden = true; };
 function setEye(v) { S.eye = Math.max(1.067, Math.min(2.439, Math.round(v / .0254) * .0254)); $('#eye output').textContent = feet(S.eye); try { localStorage.setItem('velvet-lodge-eye', S.eye); } catch {} }
 function mode(m) {                       // eyes, follow or over
@@ -376,6 +376,7 @@ function act(a) {
   if (a === 'people') folk.toggle().then(on => { hud.press('people', on); hud.toast(['ballroom', 'mezzanine', 'sky', 'outside'].includes(S.place) ? on ? 'People shown' : 'People hidden' : 'Guests are in the Ballroom and Sky Lounge: ' + (on ? 'shown' : 'hidden')); });
   if (a === 'guide') { keys.clear(); $('#guide').showModal(); } if (a === 'plan') { keys.clear(); hud.plan(); }
   if (a === 'color') { const c = $('#corner'), up = !c.classList.contains('tucked') && $('#t-color').getAttribute('aria-selected') === 'true'; tab(up ? 'plan' : 'color'); } if (a === 'fold') foldAll();
+  if (a === 'tags') tags(document.body.classList.contains('notags'), true);
   if (a === 'music') { const on = music.toggle(); $('#mood [data-act=music]').setAttribute('aria-pressed', on); hud.toast(on ? 'Music on' : 'Music off'); }
   if (a === 'lights') { S.lights = (S.lights + 1) % LEVELS.length; hud.toast(S.place === 'outside' ? LEVELS[S.lights][0] + ' inside' : LEVELS[S.lights][0]); $('#mood [data-act=lights]').dataset.level = S.lights; }
   if (a === 'snap') { comp.render(); canvas.toBlob(b => { if (!b) return hud.toast('The picture could not be saved'); const l = document.createElement('a'); l.href = URL.createObjectURL(b); l.download = `odd-fellows-${S.place}.png`; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 5e3); hud.toast('Picture saved'); }, 'image/png'); }
@@ -387,6 +388,7 @@ const keep = (k, v) => { try { localStorage.setItem('velvet-lodge-' + k, v); } c
 const isTucked = k => $('#' + k).classList.contains('tucked');
 function tuck(k, on) { const p = $('#' + k), b = k === 'rooms' ? roomFold : p.querySelector('.tuck'); p.classList.toggle('tucked', on); b.setAttribute('aria-expanded', !on); b.setAttribute('aria-label', b.getAttribute('aria-label').replace(/^\w+/, on ? 'Open' : 'Collapse')); keep('folded', FOLDS.filter(isTucked).join()); }
 function foldAll() { const on = FOLDS.some(k => !isTucked(k)); for (const k of FOLDS) tuck(k, on); hud.toast(on ? 'Controls folded. Press H to open them' : 'Controls open'); }
+function tags(on, say) { document.body.classList.toggle('notags', !on); hud.press('tags', on); keep('tags', on ? 1 : 0); if (say) hud.toast(on ? 'Tags shown' : 'Tags hidden'); }
 function tab(t) { for (const b of document.querySelectorAll('.tabs [data-tab]')) { const on = b.dataset.tab === t; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $('#p-' + b.dataset.tab).hidden = !on; } if (isTucked('corner')) tuck('corner', false); keep('tab', t); light.sync(); }
 document.addEventListener('click', e => { const b = e.target.closest('.tuck'); if (b) { tuck(b.dataset.tuck, !isTucked(b.dataset.tuck)); b.blur(); } });
 $('.tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) b.getAttribute('aria-selected') === 'true' && !isTucked('corner') ? tuck('corner', true) : tab(b.dataset.tab); });
@@ -439,7 +441,7 @@ for (const b of document.querySelectorAll('#lift button')) { const k = b.dataset
 $('#tourin').onclick = () => tour();
 for (const d of document.querySelectorAll('dialog')) { d.querySelector('[data-close]').onclick = () => d.close(); d.addEventListener('click', e => e.target === d && d.close()); }
 function size() { const w = innerWidth, h = innerHeight; if (!w || !h) return; cam.aspect = w / h; offset(); cam.updateProjectionMatrix(); renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); comp.setPixelRatio(ratio); comp.setSize(w, h); }
-hud.press('people', folk.on); { const t = kept('tab'), f = (kept('folded') || '').split(','); if (t === 'color' || t === 'scenes') tab(t); for (const k of FOLDS) if (f.includes(k)) tuck(k, true); } addEventListener('resize', size); size();
+hud.press('people', folk.on); tags(kept('tags') !== '0'); { const t = kept('tab'), f = (kept('folded') || '').split(','); if (t === 'color' || t === 'scenes') tab(t); for (const k of FOLDS) if (f.includes(k)) tuck(k, true); } addEventListener('resize', size); size();
 let last = 0, acc = 0, n = 0; window.__lodge = { S, O, plans, mode, arrange, setEye, cam, go, act, walkTo, route, renderer, step, hud, PLACES, ready, light, tab, setDoll, setFloor, SHELL, folk, fps: 0 };
 renderer.setAnimationLoop(t => { const dt = Math.min(.05, (t - last) / 1000 || 0); acc += t - last; last = t; light.tick(dt); sweep(dt); if (S.room) { const u = light.u(S.room.id); if (u) { for (let i = 0; i < 4; i++) GUEST.uL.value[i].copy(u.uL.value[i]); GUEST.uKz.value.copy(u.uKz.value); GUEST.uMix.value = u.uMix.value; } else GUEST.uMix.value = 0; } S.lit += (LEVELS[S.lights][1] - S.lit) * (1 - Math.exp(-dt * 3.2)); if (!S.nav || busy && !window.__ready) return; step(dt); if (S.dirty.size && !plans.dragging) { cam.updateMatrixWorld(); replan(); cutaway(); } comp.render(); hud.draw(); listen();
   if (++n === 60) { const ms = acc / 60; window.__lodge.fps = 1000 / ms; n = 0; acc = 0; if (ms > 30 && ratio > 1 && !document.hidden) { ratio = Math.max(1, ratio * .8); size(); } } });
