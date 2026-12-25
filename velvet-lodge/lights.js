@@ -41,7 +41,7 @@ export function lighting({ S, PLACES, music, toast, changed }) {
   function tick(dt) {
     clock += dt; const e = 1 - Math.exp(-dt * 4.5);
     for (const id of IDS) {
-      const r = rooms[id], P = r.prog, tau = (music.on ? music.beat() : clock * 76 / 60) * r.speed; let z = r.z.map((q, i) => q || HOME[i]), own = r.z.map(q => q ? 1 : 0), k = [1, 1, 1, 1];
+      const r = rooms[id], P = r.prog, tau = (music.on ? music.beat() : clock * 112 / 60 * (P === 'party' ? 1 : .68)) * r.speed; let z = r.z.map((q, i) => q || HOME[i]), own = r.z.map(q => q ? 1 : 0), k = [1, 1, 1, 1];
       if (P === 'drift') { const a = tau * 3.75; z = z.map((q, i) => i === 2 ? q : [(q[0] + a) % 360, Math.max(.8, q[1]), q[2]]); own = [1, 1, own[2], 1]; }
       if (P === 'swap') { const m = Math.sin(tau * Math.PI / 4) > 0; if (m) z = [z[1], z[0], z[2], z[0]]; own = [1, 1, own[2], 1]; }
       if (P === 'pulse') { const c = .5 + .5 * Math.cos(tau * Math.PI); k = [.55 + .55 * c, 1.1 - .55 * c, 1, .6 + .5 * c]; }
@@ -86,5 +86,7 @@ export function lighting({ S, PLACES, music, toast, changed }) {
   $('#every').onclick = () => { const r = first(); for (const id of IDS) if (rooms[id] !== r) Object.assign(rooms[id], { z: r.z.map(q => q && [...q]), prog: r.prog, speed: r.speed }); save(); changed(IDS); toast('Every room matches the ' + PLACES[S.place].label); };
   $('#asbuilt').onclick = () => { edit(r => { r.z = [null, null, null, null]; r.prog = null; r.speed = 1; }); toast('Back to the original lights'); };
   $('#corner').addEventListener('keydown', e => { if (/^Arrow|^(Home|End|Page)/.test(e.key) && /INPUT|CANVAS/.test(e.target.tagName) || /^Arrow/.test(e.key) && e.target.closest('#zones,.tabs')) e.stopPropagation(); });
-  return { u: id => rooms[id]?.u, rooms, tick, beam, sync, custom, get moving() { const r = rooms[S.room?.id]; return street() ? IDS.some(id => rooms[id].prog) : !!r?.prog; } };
+  // An event brings its own light. What you had before comes back when the room goes back.
+  let before = null; const mood = (preset, prog) => { const r = rooms.hall; if (preset === undefined) { Object.assign(r, before || { z: [null, null, null, null], prog: null, speed: 1 }); before = null; } else { before ??= { z: r.z.map(q => q && [...q]), prog: r.prog, speed: r.speed }; r.z = PRESETS[preset] ? PRESETS[preset].map(q => [...q]) : [null, null, null, null]; r.prog = prog || null; r.speed = 1; } save(); sync(); changed(['hall']); };
+  return { mood, u: id => rooms[id]?.u, rooms, tick, beam, sync, custom, get moving() { const r = rooms[S.room?.id]; return street() ? IDS.some(id => rooms[id].prog) : !!r?.prog; } };
 }

@@ -91,3 +91,6 @@ dt{max-width:150px}
 .still #load{background:linear-gradient(transparent 52%,rgba(13,4,5,.88) 82%),url(./start_wide.jpg) center/cover #0d0405;place-content:end center;padding-bottom:calc(72px + env(safe-area-inset-bottom))}.still #load svg{width:84px}
 @media(max-aspect-ratio:7/10){.still #load{background-image:linear-gradient(transparent 52%,rgba(13,4,5,.88) 82%),url(./start_tall.jpg)}}
 @media(max-width:860px){#start,#start.up{bottom:calc(262px + env(safe-area-inset-bottom))}}
+
+#events{display:grid;grid-template-columns:1fr 1fr;gap:5px;width:100%}#events button{min-height:42px;padding:5px 8px;font-size:13px;border-radius:8px;background:rgba(217,166,90,.08)}#eventnote{font-size:13px;line-height:1.4;margin:4px 0 0;text-align:left}
+@media(max-width:860px){#corner.tucked .tabs span{display:none}#corner.tucked .tabs button:not(.tuck){min-width:36px;padding:6px 3px}#corner.tucked .tabs .tuck{width:28px}}

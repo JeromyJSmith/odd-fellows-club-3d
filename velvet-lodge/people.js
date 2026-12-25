@@ -2,11 +2,14 @@
 // contact shadow, and show or hide together. Nothing of them is in the room's own light, floor plan or walking map.
 import * as THREE from 'three';
 import { file } from './files.js';
+import { party } from './party.js';
 const ROOMS = ['hall', 'sky'];           // rooms that have a <room>_people.glb and .json (written by bake_people.py)
 const LIFT = 1.3, FILL = [.016, .009, .008];      // people a touch brighter than the bake, so dark faces still read in the dim rooms
 const KEY = 'velvet-lodge-people', TABLE = /^(bar|highboy|drum|coffee|cardtable|tsec)$/;
 
-export function crowd({ gl, sure, material, refresh }) {
+export function crowd({ gl, sure, material, refresh, music }) {
+  const fest = party({ gl, sure, material, music });
+  const undo = (g, data) => { const c = g.attributes.color, q = new Float32Array(c.count * 3); for (let i = 0; i < c.count; i++) for (let k = 0; k < 3; k++) { const v = c.getComponent(i, k); q[i * 3 + k] = (data.enc === 'sqrt' ? v * v : v) * LIFT + FILL[k] / data.vrange; } g.setAttribute('color', new THREE.BufferAttribute(q, 3)); return g; };
   const ask = new URLSearchParams(location.search).get('people'); let kept = null; try { kept = sessionStorage.getItem(KEY); } catch {}
   let on = ask !== null ? !/^(0|no|off|false)$/.test(ask) : kept !== '0'; const rooms = new Set();
 
@@ -15,7 +18,7 @@ export function crowd({ gl, sure, material, refresh }) {
   }
   async function load(room) {
     const id = room.id, [data, g] = await Promise.all([sure(async () => { const a = await fetch(`./assets/${id}_people.json`); if (!a.ok) throw new Error(a.status); return a.json(); }), sure(() => gl.loadAsync(file(`${id}_people.glb`)))]);
-    const meta = { ...room.meta, vrange: data.vrange, specs: { ...room.meta.specs, ...data.specs, people_all: { color: [1, 1, 1], rough: .5 } } }, mats = {}, dec = g => { const c = g.attributes.color, q = new Float32Array(c.count * 3); for (let i = 0; i < c.count; i++) for (let k = 0; k < 3; k++) { const v = c.getComponent(i, k); q[i * 3 + k] = (data.enc === 'sqrt' ? v * v : v) * LIFT + FILL[k] / data.vrange; } g.setAttribute('color', new THREE.BufferAttribute(q, 3)); return g; }, special = n => data.specs[n]?.trans || data.specs[n]?.metal >= 1;
+    const meta = { ...room.meta, vrange: data.vrange, specs: { ...room.meta.specs, ...data.specs, people_all: { color: [1, 1, 1], rough: .5 } } }, mats = {}, dec = g => undo(g, data), special = n => data.specs[n]?.trans || data.specs[n]?.metal >= 1;
     const get = n => mats[n] ??= material(n, 'V', meta, room.env, id, room).then(m => { if (n === 'people_all') tinted(m, id); return m; });
     const shade = shadow(room), made = {}; g.scene.updateMatrixWorld(true);
     for (const top of [...g.scene.children]) {
@@ -48,7 +51,8 @@ export function crowd({ gl, sure, material, refresh }) {
   const turn = (x, y, r) => [x * Math.cos(r) - y * Math.sin(r), x * Math.sin(r) + y * Math.cos(r)];
   function covers(it, x, y) { const p = it.p, f = p.cellSet ??= new Set(Array.from({ length: p.fp.length / 2 }, (_, i) => p.fp[i * 2] * 1000 + p.fp[i * 2 + 1])), [a, b] = turn(x - it.x, y - it.y, -it.r), i = Math.round(a / .05), j = Math.round(b / .05); for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) if (f.has((i + u) * 1000 + j + v)) return true; return false; }
   function table(items, x, y, own) { let b = null, bd = 1.9; for (const it of items) if (it !== own && TABLE.test(it.p.kind)) { const d = Math.max(0, Math.hypot(it.x - x, it.y - y) - (it.p.kind === 'bar' ? 1.2 : 0)); if (d < bd) { bd = d; b = it; } } return b && Math.atan2(b.y - y, b.x - x); }
-  function settle(room, isHome) {
+  function settle(room, isHome) { guests(room, isHome); if (room.id === 'hall') { fest.settle(room, room.event, on); if (room.event && on) fest.bring(room, (parts, data) => join1(parts.map(([g, s]) => [undo(g, data), s])), tinted).then(() => fest.settle(room, room.event, on)).catch(e => console.warn('The party guests did not load', e)); } }
+  function guests(room, isHome) {
     if (!room.people) return; const seen = [], homes = room.src.map((p, s) => ({ s, p, x: p.x, y: p.y, r: 0 }));
     for (const p of [...room.people].sort((a, b) => (a.kind ? 1 : 0) - (b.kind ? 1 : 0) || (a.stand ? 1 : 0) - (b.stand ? 1 : 0))) {      // fixed places first, then seats, then people standing at a table
       const it = p.kind ? room.items.find(i => i.s === p.seat && !i.copy) : null, still = !it || isHome(it), q = room.src[p.seat]; let ok = on && (!p.kind || !!it), th = 0;
@@ -64,6 +68,6 @@ export function crowd({ gl, sure, material, refresh }) {
   }
   async function toggle(v = !on) { on = v; try { sessionStorage.setItem(KEY, on ? '1' : '0'); } catch {} for (const r of rooms) if (r.people) refresh(r); if (on) await Promise.all([...rooms].filter(r => !r.people).map(join)); return on; }
   // For the drawn floor plan: everybody out of the picture while f runs.
-  function without(f) { const all = [...rooms].flatMap(r => r.people || []); for (const p of all) p.g.visible = false; try { return f(); } finally { for (const p of all) p.g.visible = !!p.here; } }
-  return { join, settle, toggle, without, get on() { return on; } };
+  function without(f) { const all = [...rooms].flatMap(r => r.people || []); for (const p of all) p.g.visible = false; for (const c of fest.list) c.body.visible = false; try { return f(); } finally { for (const p of all) p.g.visible = !!p.here; for (const c of fest.list) c.body.visible = true; } }
+  return { fest, rentals: room => fest.rentals(room, undo), join, settle, toggle, without, get on() { return on; } };
 }

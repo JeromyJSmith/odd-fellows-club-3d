@@ -10,15 +10,19 @@ const SWATCH = { velvet_blue: '#2746a8', velvet_wine: '#7d1530', velvet_green: '
 const side = s => [['sofa', s > 0 ? 0 : 3, -.55, s * 4.19, 180], ['lamp', s > 0 ? 0 : 3, -1.74, s * 4.22, 0], ['highboy', s > 0 ? 6 : 7, 1.2, s * 3.9, 0]];
 // Ballroom base. Sofas, lamps, coffee tables and the bar stay put; the other uses only move light pieces.
 const EVERYDAY = [...side(1), ...side(-1), ['coffee', 0, -1.75, 2.9, 0], ['coffee', 1, -1.75, -2.9, 0], ['ottoman', 0, -2.35, 1.95, 0], ['ottoman', 1, -1.15, 1.95, 0], ['ottoman', 2, -2.35, -1.95, 0], ['ottoman', 3, -1.15, -1.95, 0]];
+const TUCK = [['ottoman', 0, -2.95, 3.2, 0], ['ottoman', 1, -.55, 3.2, 0], ['ottoman', 2, -2.95, -3.2, 0], ['ottoman', 3, -.55, -3.2, 0]];
 const IDEAS = {
   pool: {'Pool night': {note: 'The velvet comes off and the three real tables are ready to play. The stools move to the walls, so there is room to swing a cue.', drop: ['velvet'], set: [['stool', 2, -4.48, 2.9, 0], ['stool', 1, -3.28, 3, 0], ['stool', 4, -1.44, 2.9, 0], ['stool', 6, -0.92, 3, 0], ['stool', 3, -0.4, 3, 0], ['stool', 5, 0.12, 3, 0], ['stool', 8, 2.96, 3, 0], ['stool', 10, 4.12, 3, 0], ['stool', 0, -4.28, -3, 0], ['stool', 7, -2.88, -3, 0], ['stool', 9, -0.8, -3, 0], ['stool', 11, 0.6, -3, 0], ['stool', 12, 2.76, -3, 0]]}},
   closets: {},
   hall: {
     'Everyday': { note: 'The base setup. Sofas line both walls around a coffee table and two ottomans, with the middle open.', set: EVERYDAY },
-    'Dance floor': { from: 'Everyday', note: 'The ottomans tuck in by the sofas to widen the floor.', set: [...EVERYDAY, ['ottoman', 0, -2.95, 3.2, 0], ['ottoman', 1, -.55, 3.2, 0], ['ottoman', 2, -2.95, -3.2, 0], ['ottoman', 3, -.55, -3.2, 0]] },
-    'Show night': { from: 'Everyday', note: 'About 24 seats: ottomans in front, six high tables with three stools each behind, and an aisle down the middle to the stage.', set: [...EVERYDAY, ...[1, -1].flatMap((s, j) => [
+    'Cocktail party': { from: 'Everyday', crowd: 'mingle', tag: 'cocktails', note: 'Four standing tables come out onto the floor and the ottomans tuck in by the sofas. Guests stand and talk with a drink.', set: [...EVERYDAY, ...TUCK, ...[[-3.4, 1.3], [-3.4, -1.3], [-1.4, 1.2], [-1.4, -1.2]].map(([x, y], i) => ['highboy', 8 + i, x, y, 0])] },
+    'Dance party': { from: 'Everyday', crowd: 'dance', tag: 'dance', note: 'The ottomans tuck in by the sofas to open up the floor, about 15 by 15 feet in front of the stage.', set: [...EVERYDAY, ...TUCK] },
+    'Show night': { from: 'Everyday', crowd: 'show', tag: 'show', note: 'About 24 seats: ottomans in front, six high tables with three stools each behind, and an aisle down the middle to the stage.', set: [...EVERYDAY, ...[1, -1].flatMap((s, j) => [
       ['ottoman', j * 2, -3.75, s * .8, 0], ['ottoman', j * 2 + 1, -3.75, s * 1.5, 0], ['coffee', j, -3.2, s * 2.95, 0], ['highboy', 8 + j, -1.85, s * 1.25, 0], ['highboy', 10 + j, -1.85, s * 2.9, 0],
       ...[[-1.85, 1.25, 50, [0, 1, 4]], [-1.85, 2.9, 48, [6, 7, 8]], [1.2, 3.9, 48, [9, 10, 11]]].flatMap(([x, y, a, n]) => [-a, 0, a].map((q, k) => ['stool', n[k] < 6 ? [n, [2, 3, 5]][j][k] : n[k] + j * 6, x + .69 * Math.cos(q * D), s * (y + .69 * Math.sin(q * D)), 0]))])] },
+    Dinner: { crowd: 'dine', tag: 'dinner', rent: true, drop: ['coffee', 'ottoman', 'highboy0', 'highboy1'], note: 'Six round tables of six, 36 seats. The tables and chairs are rented and brought in. Coffee tables, ottomans and two standing tables go into storage.', set: [...EVERYDAY.filter(v => !/coffee|ottoman/.test(v[0])), ...[[-3.4, 1.9, 30], [-3.4, -1.9, -30], [-1.45, 2.2, 15], [-1.45, -2.2, -15], [4.6, 1.9, 15], [4.6, -1.9, -15]].flatMap(([x, y, o], t) => [['etable', t, x, y, 0], ...[0, 1, 2, 3, 4, 5].map(i => { const a = i * 60 + o; return ['echair', t * 6 + i, x + .95 * Math.cos(a * D), y + .95 * Math.sin(a * D), a + 90]; })])] },
+    Ceremony: { crowd: 'watch', tag: 'ceremony', rent: true, drop: ['coffee', 'ottoman'], note: 'Forty rented chairs in four rows facing the stage, with an aisle down the middle. For a wedding, a talk or a lodge meeting.', set: [...EVERYDAY.filter(v => !/coffee|ottoman/.test(v[0])), ...[-3.75, -2.9, -2.05, -1.2].flatMap((x, r) => [1, -1].flatMap((s, j) => [0, 1, 2, 3, 4].map(i => ['echair', r * 10 + j * 5 + i, x, s * (.8 + i * .55), 90])))] },
   },
   sky: {
     'Open middle': { note: 'Tables and poufs move to the seating, so there is a clear path from the windows to the plant wall.', set: [['drum', 0, 5.15, -2.35, 0], ['drum', 1, 1.95, -.55, 0], ['drum', 2, 5.15, 2.05, 0],
@@ -28,11 +32,12 @@ const IDEAS = {
 };
 const store = { get: k => { try { return JSON.parse(localStorage.getItem('velvet-lodge-' + k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('velvet-lodge-' + k, JSON.stringify(v)); return true; } catch { return false; } } };
 
-export function layouts({ scene, cam, canvas, S, rooms, material, tex, toast, onChange }) {
+export function layouts({ scene, cam, canvas, S, rooms, material, tex, toast, onChange, onName = () => {} }) {
   const over = new THREE.Group(); over.visible = false; scene.add(over);
   const flat = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, depthTest: false, side: THREE.DoubleSide, toneMapped: false });
   const BRASS = new THREE.Color(3.2, 1.9, .6), RED = new THREE.Color(4, .25, .15), frame = new THREE.Mesh(new THREE.BufferGeometry(), flat(BRASS)); frame.renderOrder = 20; frame.material.depthTest = true; over.add(frame);
   const rulers = [0, 1, 2, 3].map(() => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), flat(BRASS)); m.renderOrder = 21; over.add(m); const e = document.createElement('output'); $('#gaps').append(e); return { m, e }; });
+  let own = null; const now0 = () => own || R;
   let R = null, sel = null, hist = [], drag = null, name = 'As designed';
   const lv = p => R.nav[p.level], K = p => R.base[p.level];
 
@@ -59,12 +64,14 @@ export function layouts({ scene, cam, canvas, S, rooms, material, tex, toast, on
     q.push(best); out[best] = 0; while (q.length) { const k = q.pop(), i = Math.floor(k / g.ny), j = k % g.ny; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const I = i + a, J = j + b, m = I * g.ny + J; if (I < 0 || J < 0 || I >= g.nx || J >= g.ny || !out[m] || g.s[m] || Math.abs(g.h[m] - g.h[k]) > 52) continue; out[m] = 0; q.push(m); } }
     return out;
   }
-  const home = () => R.src.map((p, s) => ({ s, x: p.x, y: p.y, r: 0 }));
-  const isHome = it => { const p = R.src[it.s]; return !it.copy && Math.abs(it.x - p.x) < .004 && Math.abs(it.y - p.y) < .004 && Math.abs(Math.sin(it.r / 2)) < .004; };
+  const home = () => R.src.map((p, s) => ({ s, x: p.x, y: p.y, r: 0 })).filter(i => !R.src[i.s].stored);
+  // Rented tables and chairs are fetched the first time an event asks for them. Their numbers come after the room's own pieces.
+  const rent = room => room.rent ??= room.crowd.rentals(room).then(L => { for (const p of L) room.src.push({ ...p, n: 0 }); }).catch(e => { room.rent = null; throw e; });
+  const isHome = it => { const p = R.src[it.s]; return !it.copy && !p.stored && Math.abs(it.x - p.x) < .004 && Math.abs(it.y - p.y) < .004 && Math.abs(Math.sin(it.r / 2)) < .004; };
   const key = () => R.id === 'rebekah' ? 'rebekah2' : R.id;      // the room was refurnished: older saved layouts no longer fit
   const pack = () => R.items.map(i => [i.s, +i.x.toFixed(3), +i.y.toFixed(3), Math.round(i.r / D * 10) / 10, ...(i.c ? [i.c] : [])]);
   const unpack = a => Array.isArray(a) ? a.filter(v => Array.isArray(v) && R.src[v[0]] && [v[1], v[2], v[3]].every(Number.isFinite)).slice(0, 300).map(v => ({ s: v[0], x: v[1], y: v[2], r: v[3] * D, c: FABRICS[v[4]] ? v[4] : undefined })) : home();
-  const pristine = () => R.items.length === R.src.length && R.items.every(i => isHome(i) && !i.c);
+  const pristine = () => R.items.length === R.src.filter(p => !p.stored).length && R.items.every(i => isHome(i) && !i.c);
 
   // ------------------------------------------------ building pieces
   function build(it) {
@@ -100,8 +107,8 @@ export function layouts({ scene, cam, canvas, S, rooms, material, tex, toast, on
   function settle() {                 // rebuild walking grid, light mask and shadows after any change
     for (const l in R.nav) { const n = R.nav[l], b = R.base[l]; n.b.set(b.b); n.c.set(b.c); }
     for (const it of R.items) { const n = lv(it.p); for (const [list, grid, br] of [[it.p.fp, n.b, BODY], [it.p.cp, n.c, LENS]]) { const seen = new Set(); cells(it, list, (k, i, j) => { if (k < 0 || seen.has(k)) return; seen.add(k); for (const [a, b] of br) { const I = i + a, J = j + b; if (I >= 0 && J >= 0 && I < n.nx && J < n.ny) grid[I * n.ny + J] = 1; } }); } }
-    R.crowd?.settle(R, isHome);           // the people follow their seats, and the walker goes round them
-    const m = R.mask, moved = [], kept = new Set(R.items.filter(isHome).map(i => i.s)); R.src.forEach((p, s) => { if (!kept.has(s)) moved.push(p); });
+    R.event = IDEAS[R.id]?.[(R === now0() ? name : R.lname || '').replace(' (edited)', '')]?.crowd || null; R.crowd?.settle(R, isHome);           // the people follow their seats, and the walker goes round them
+    const m = R.mask, moved = [], kept = new Set(R.items.filter(isHome).map(i => i.s)); R.src.forEach((p, s) => { if (!kept.has(s) && !p.stored) moved.push(p); });
     m.d.fill(255); for (const p of moved) { const ch = p.level === 'gallery' ? 1 : 0, core = /lamp|mtable/.test(p.kind) ? .9 : .30, fade = /lamp|mtable/.test(p.kind) ? 1 : .45; for (let j = 0; j < m.h; j++) for (let i = 0; i < m.w; i++) { const dx = Math.max(0, Math.abs(m.x0 + (i + .5) * m.c - p.x) - p.w / 2), dy = Math.max(0, Math.abs(m.y0 + (j + .5) * m.c - p.y) - p.d / 2), t = Math.min(1, Math.max(0, (Math.hypot(dx, dy) - core) / fade)), k = (j * m.w + i) * 4 + ch; m.d[k] = Math.min(m.d[k], 255 * t * t * (3 - 2 * t)); } }
     m.t.needsUpdate = true; if (moved.length) emptyLight(R); onChange(R);
   }
@@ -140,15 +147,16 @@ export function layouts({ scene, cam, canvas, S, rooms, material, tex, toast, on
     for (let r = 0; r < 9 && !spot; r += .15) for (let a = 0; a < 6.28; a += r ? Math.min(.8, .3 / r) : 7) { const x = from.x + r * Math.cos(a), y = from.y + r * Math.sin(a); if (!blocked(it, G, x, y)) { spot = [x, y]; break; } }
     if (!spot) return toast('No free floor for another one'); mark(); edited(); [it.x, it.y] = spot; R.items.push(it); build(it); select(it); done();
   }
-  function idea(k) { const I = IDEAS[R.id][k], L = home().filter(i => !I.drop?.includes(R.src[i.s].kind)), by = (kind, n) => { const s = R.src.findIndex(p => p.kind === kind && p.n === n); return s; };
-    for (const [kind, n, x, y, r] of I.set) { const s = by(kind, n); if (s >= 0) { const it = L.find(i => i.s === s); Object.assign(it, { x, y, r: r * D }); } else L.push({ s: by(kind, n % (R.src.filter(p => p.kind === kind).length)), x, y, r: r * D }); } return L; }
+  function idea(k) { const I = IDEAS[R.id][k], L = home().filter(i => { const p = R.src[i.s]; return p.level !== 'main' || !I.drop?.some(d => d === p.kind || d === p.kind + p.n); }), by = (kind, n) => { const s = R.src.findIndex(p => p.kind === kind && p.n === n); return s; };
+    for (const [kind, n, x, y, r] of I.set) { const s = by(kind, n); const it = s >= 0 && L.find(i => i.s === s); if (it) Object.assign(it, { x, y, r: r * D }); else L.push({ s: by(kind, n % (R.src.filter(p => p.kind === kind).length)), x, y, r: r * D }); } return L; }
   function moves(k) {                 // what has to be carried to get from the base to layout k
     const from = IDEAS[R.id][k]?.from; if (!from) return ''; const A = idea(from), B = idea(k), kinds = [...new Set(B.map(b => R.src[b.s].kind))], carry = [], extra = []; let total = 0;
     const same = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < .02 && Math.abs(Math.sin((a.r - b.r) / 2)) < .01, say = (c, l) => `${c} ${l.toLowerCase()}${c > 1 ? 's' : ''}`;
     for (const kind of kinds) { const of = L => L.filter(i => R.src[i.s].kind === kind), a = of(A), b = of(B), l = R.src.find(p => p.kind === kind).label, more = Math.max(0, b.length - a.length), n = b.filter(q => !a.some(w => same(w, q))).length - more; if (n > 0) { carry.push(say(n, l)); total += n; } if (more) extra.push(say(more, l)); }
     return `${total} pieces to move from ${from}: ${carry.join(', ')}.${extra.length ? ` From storage: ${extra.join(', ')}.` : ''}`;
   }
-  function load(k, list) { mark(); name = k; put(list); saveNow(); panel(); }
+  function load(k, list) { mark(); name = k; put(list); saveNow(); panel(); onName(R, k); }
+  async function choose(k) { const room = R; if (IDEAS[room.id][k]?.rent) { try { await rent(room); } catch { return toast('The rental tables did not load. Try again'); } if (R !== room) return; } load(k, k === 'As designed' ? home() : idea(k)); }
   function undo() { const h = hist.pop(); if (!h) return; name = h[0]; put(unpack(h[1])); saveNow(); select(null); }
 
   // ------------------------------------------------ pointer: returns true when it takes the gesture
@@ -175,7 +183,7 @@ export function layouts({ scene, cam, canvas, S, rooms, material, tex, toast, on
       out.push(el('section', 'picked', ...L));
     } else out.push(el('section', 'picked', el('h3', '', 'Move the furniture'), el('p', '', 'Drag any piece. Drag empty space to look around.')));
     const note = IDEAS[R.id][base]?.note;
-    out.push(el('section', '', el('h3', '', 'Layouts'), el('div', 'row', ...names.map(k => btn(k, () => load(k, k === 'As designed' ? home() : idea(k)), { 'aria-pressed': name === k })), ...Object.keys(mine).map(k => btn(k, () => load(k, unpack(mine[k])), { 'aria-pressed': name === k }))), ...(note ? [el('p', '', note)] : []), ...(moves(base) ? [el('p', '', moves(base))] : []),
+    out.push(el('section', '', el('h3', '', 'Layouts'), el('div', 'row', ...names.map(k => btn(k, () => choose(k), { 'aria-pressed': name === k })), ...Object.keys(mine).map(k => btn(k, () => load(k, unpack(mine[k])), { 'aria-pressed': name === k }))), ...(note ? [el('p', '', note)] : []), ...(moves(base) ? [el('p', '', moves(base))] : []),
       el('div', 'row', btn('Undo', undo, hist.length ? {} : { disabled: '' }), btn('Save layout', save, pristine() ? { disabled: '' } : {}), btn('Copy link', share), ...(mine[base] ? [btn('Delete saved', () => { const a = store.get('saved'); delete a[key()][base]; store.set('saved', a); if (name === base) name += ' (edited)'; toast('Saved layout deleted'); panel(); })] : []))));
     out.push(el('section', '', el('h3', '', 'Add a piece'), el('div', 'row', ...kinds.map(k => btn(k.label, () => { const f = R.src.findIndex((p, s) => p.kind === k.kind && !R.items.some(i => i.s === s)); add(f >= 0 ? f : k.s, S.spot()); })))));
     const top = box.scrollTop; $('#arrange .in').replaceChildren(...out); box.scrollTop = top; measure();
@@ -183,9 +191,10 @@ export function layouts({ scene, cam, canvas, S, rooms, material, tex, toast, on
   function save() { const d = $('#save'), f = $('#savename'); f.value = name.replace(' (edited)', '').replace(/^As designed$/, '') || 'My layout'; if (IDEAS[R.id][f.value]) f.value = 'My ' + f.value.toLowerCase(); d.showModal(); f.select(); }
   $('#save form').addEventListener('submit', e => { e.preventDefault(); const k = $('#savename').value.trim().slice(0, 40); if (!k) return; if (k === 'As designed' || IDEAS[R.id][k]) { $('#saveerr').textContent = 'That name is taken by a built-in layout. Try another.'; return; } $('#saveerr').textContent = ''; const a = store.get('saved') || {}; (a[key()] ??= {})[k] = pack(); const ok = store.set('saved', a); $('#save').close(); if (ok) { name = k; saveNow(); } toast(ok ? 'Layout saved in this browser' : 'This browser blocked saving. Use Copy link instead'); panel(); });
   async function share() { const u = new URL(location.href); u.search = `?room=${S.place}&view=overview`; u.hash = 'layout=' + btoa(JSON.stringify([key(), name.replace(' (edited)', ''), pack()].map(x => typeof x === 'string' ? encodeURIComponent(x) : x))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); try { await navigator.clipboard.writeText(u.href); toast('Link copied'); } catch { prompt('Copy this link', u.href); } }
+  function late(n, set) { const room = R, on = () => { const now = R, was = name; R = room; name = n; put(unpack(set)); if (now !== room) { room.lname = n; R = now; name = was; } }; if (Array.isArray(set) && set.some(v => v?.[0] >= room.src.length)) rent(room).then(on).catch(() => console.warn('The rental tables did not load')); else on(); }
   function restore() {                // a shared link wins over the last session
-    try { const m = location.hash.match(/layout=([\w-]+)/); if (m) { const [id, n, set] = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))); if (id === key()) { name = decodeURIComponent(n); put(unpack(set)); return; } } } catch { console.warn('The layout link could not be read'); }
-    const s = store.get('now')?.[key()]; if (s) { name = s.name; put(unpack(s.set)); }
+    try { const m = location.hash.match(/layout=([\w-]+)/); if (m) { const [id, n, set] = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))); if (id === key()) { late(decodeURIComponent(n), set); return; } } } catch { console.warn('The layout link could not be read'); }
+    const s = store.get('now')?.[key()]; if (s) late(s.name === 'Dance floor' ? 'Dance party' : s.name, s.set);
   }
-  return { attach, restore, refresh(room) { const now = R; R = room; settle(); R = now; }, enter(room) { if (R === room) return; select(null); R = room; hist = []; name = room.lname || 'As designed'; }, leave() { if (R) R.lname = name; }, open() { select(null); panel(); }, close() { select(null); }, panel, down, move, up, draw, turn, nudge, remove, undo, deselect: () => { if (!sel) return false; select(null); return true; }, get dragging() { return !!drag; }, get selected() { return sel; }, pristine, items: () => R.items, blocked: it => blocked(it, others(it)), load: k => load(k, k === 'As designed' ? home() : idea(k)), ideas: () => Object.keys(IDEAS[R.id]), moves, select, add };
+  return { choose, events: id => IDEAS[id] || {}, get name() { return name; }, attach, restore, refresh(room) { const now = R; own = now; R = room; settle(); R = now; own = null; }, enter(room) { if (R === room) return; select(null); if (R) R.lname = name; R = room; hist = []; name = room.lname || 'As designed'; }, leave() { if (R) R.lname = name; }, open() { select(null); panel(); }, close() { select(null); }, panel, down, move, up, draw, turn, nudge, remove, undo, deselect: () => { if (!sel) return false; select(null); return true; }, get dragging() { return !!drag; }, get selected() { return sel; }, pristine, items: () => R.items, blocked: it => blocked(it, others(it)), load: choose, ideas: () => Object.keys(IDEAS[R.id]), moves, select, add };
 }
