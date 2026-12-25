@@ -33,6 +33,7 @@ export function band() {
   }
   return {
     get on() { return on; },
+    beat() { return step - (next - ac.currentTime) / BEAT; },      // which beat is sounding now, for the light programs
     toggle() { if (!ac) start(); on = !on; if (on) { ac.resume(); plan(); timer ||= setInterval(plan, 180); } else { clearInterval(timer); timer = 0; } out.gain.setTargetAtTime(0, ac.currentTime, .2); return on; },
     // d: metres to the band, side: -1 left to 1 right, shut: true when walls are between
     hear(d, side, shut) { if (!ac) return; const t = ac.currentTime; out.gain.setTargetAtTime(on ? (shut ? .28 : .95) / (1 + d * .085) : 0, t, .25); tone.frequency.setTargetAtTime(shut ? 420 : 5200, t, .25); pan.pan.setTargetAtTime(side * .55, t, .15); }
