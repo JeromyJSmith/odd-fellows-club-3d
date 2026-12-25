@@ -3,12 +3,13 @@
 import * as THREE from 'three';
 import { file } from './files.js';
 import { party } from './party.js';
+import { players } from './players.js';
 const ROOMS = ['hall', 'sky'];           // rooms that have a <room>_people.glb and .json (written by bake_people.py)
 const LIFT = 1.3, FILL = [.016, .009, .008];      // people a touch brighter than the bake, so dark faces still read in the dim rooms
 const KEY = 'velvet-lodge-people', TABLE = /^(bar|highboy|drum|coffee|cardtable|tsec)$/;
 
 export function crowd({ gl, sure, material, refresh, music }) {
-  const fest = party({ gl, sure, material, music });
+  const fest = party({ gl, sure, material, music }), stage = players(music);
   const undo = (g, data) => { const c = g.attributes.color, q = new Float32Array(c.count * 3); for (let i = 0; i < c.count; i++) for (let k = 0; k < 3; k++) { const v = c.getComponent(i, k); q[i * 3 + k] = (data.enc === 'sqrt' ? v * v : v) * LIFT + FILL[k] / data.vrange; } g.setAttribute('color', new THREE.BufferAttribute(q, 3)); return g; };
   const ask = new URLSearchParams(location.search).get('people'); let kept = null; try { kept = sessionStorage.getItem(KEY); } catch {}
   let on = ask !== null ? !/^(0|no|off|false)$/.test(ask) : kept !== '0'; const rooms = new Set();
@@ -25,6 +26,11 @@ export function crowd({ gl, sure, material, refresh, music }) {
       const [, what, who] = top.name.match(/_(who|shade)_(\w+)$/) || []; if (!who) continue; const meshes = []; top.traverse(o => o.isMesh && meshes.push(o)); const G = made[who] ??= new THREE.Group();
       if (what === 'shade') { for (const o of meshes) { const m = new THREE.Mesh(o.geometry, shade); m.renderOrder = 1; G.add(m); } continue; }
       const name = o => o.material.name.replace(/\.\d+$/, ''), cloth = meshes.filter(o => !special(name(o)));
+      const one = data.band?.[who] && stage.make(who, data.band[who]); if (one) {      // the band moves, so its bodies get joints
+        const say = L => L.map(o => [name(o), o.geometry.attributes.position.count]); one.add(join1(cloth.map(o => [dec(o.geometry), data.specs[name(o)] || { color: [.3, .2, .2], rough: .6 }])), say(cloth), await get('people_all'), 0);
+        for (const o of meshes) if (special(name(o))) { const g = dec(o.geometry), a = new THREE.BufferGeometry(); for (const k of ['position', 'normal']) { const s = g.attributes[k], b = new Float32Array(s.count * 3); for (let i = 0; i < s.count; i++) { b[i * 3] = s.getX(i); b[i * 3 + 1] = s.getY(i); b[i * 3 + 2] = s.getZ(i); } a.setAttribute(k, new THREE.BufferAttribute(b, 3)); } a.setAttribute('color', g.attributes.color); a.setIndex(g.index); one.add(a, say([o]), await get(name(o)), 0); }
+        G.add(one.root); continue;
+      }
       G.add(new THREE.Mesh(join1(cloth.map(o => [dec(o.geometry), data.specs[name(o)] || { color: [.3, .2, .2], rough: .6 }])), await get('people_all')));
       for (const o of meshes) if (special(name(o))) { const m = new THREE.Mesh(dec(o.geometry), await get(name(o))); if (m.material.transparent) m.renderOrder = 2; G.add(m); }
     }
@@ -69,5 +75,5 @@ export function crowd({ gl, sure, material, refresh, music }) {
   async function toggle(v = !on) { on = v; try { sessionStorage.setItem(KEY, on ? '1' : '0'); } catch {} for (const r of rooms) if (r.people) refresh(r); if (on) await Promise.all([...rooms].filter(r => !r.people).map(join)); return on; }
   // For the drawn floor plan: everybody out of the picture while f runs.
   function without(f) { const all = [...rooms].flatMap(r => r.people || []); for (const p of all) p.g.visible = false; for (const c of fest.list) c.body.visible = false; try { return f(); } finally { for (const p of all) p.g.visible = !!p.here; for (const c of fest.list) c.body.visible = true; } }
-  return { fest, rentals: room => fest.rentals(room, undo), join, settle, toggle, without, get on() { return on; } };
+  return { fest, stage, rentals: room => fest.rentals(room, undo), join, settle, toggle, without, get on() { return on; } };
 }

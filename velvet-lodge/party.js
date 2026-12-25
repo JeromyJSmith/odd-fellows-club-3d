@@ -132,7 +132,7 @@ export function party({ gl, sure, material, music }) {
   }
   const mix = (a, b, t) => { const o = {}; for (const k in BASE) o[k] = (a[k] ?? BASE[k]) + ((b[k] ?? BASE[k]) - (a[k] ?? BASE[k])) * t; return o; };
   function tick(dt, guest) {              // guest: where the visitor stands, in room metres, or null
-    if (!list.length) return; if (!still) clock += dt; const beat = music.on ? music.beat() : clock * 112 / 60;
+    if (!list.length) return; if (!still || music.on) clock += dt; const beat = music.on ? music.beat() : clock * 112 / 60;
     for (const c of list) {
       const G = c.go, a = (c.k * .618) % 1; let m, h = G.h, x = G.x, y = G.y;
       if (G.sit) m = sit(clock + a * 40, a, G.sit, c.f.s); else if (G.move === 'mingle') m = { ...BASE, ...MOVES.mingle(clock + a * 40, a) };
