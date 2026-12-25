@@ -302,12 +302,12 @@ const zoom = (f, x = innerWidth / 2, y = innerHeight / 2) => {
   RAY.setFromCamera(W0.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2, 0), cam); const o = RAY.ray.origin, d = RAY.ray.direction, n = cam.getWorldDirection(W0), D = Math.min(S.place === 'outside' ? 90 : 60, O.d * f), along = O.t.clone().sub(o).dot(n) / Math.max(.2, d.dot(n));
   if (D >= NEAREST) { if (along > 0) O.t.lerp(o.clone().addScaledVector(d, along), 1 - D / O.d); O.d = D; } else { O.t.addScaledVector(d, Math.max(O.d, 4) * (1 - f)); O.d = NEAREST; } hold();
 };
-// Hold the right button (or Control-drag) and pull: you walk that way, faster the further you pull.
+// Hold the right button (or Control-drag) and pull: up and down change your height, sideways steps sideways, and with Shift up walks forward. Further is faster.
 const ring = document.createElement('div'); ring.id = 'stick'; ring.hidden = true; ring.append(document.createElement('i')); document.body.append(ring);
 function stick(e) {
   if (!e) { S.stick = null; ring.hidden = true; if (P0) P0.from = null; return; }
   P0.from ??= [e.clientX, e.clientY]; const x = e.clientX - P0.from[0], y = P0.from[1] - e.clientY, d = Math.hypot(x, y), m = Math.max(0, Math.min(1, (d - 8) / 100)), q = Math.min(1, 34 / (d || 1));
-  S.stick = m ? [x / d * m, e.shiftKey ? 0 : y / d * m, e.shiftKey ? y / d * m : 0] : null; if (m) { S.path = S.aim = S.face = null; S.steer = false; } ring.hidden = false; ring.style.transform = `translate(${P0.from[0]}px,${P0.from[1]}px)`; ring.firstChild.style.transform = `translate(${x * q}px,${-y * q}px)`;
+  S.stick = m ? [x / d * m, e.shiftKey ? y / d * m : 0, e.shiftKey ? 0 : y / d * m] : null; if (m) { S.path = S.aim = S.face = null; S.steer = false; } ring.hidden = false; ring.style.transform = `translate(${P0.from[0]}px,${P0.from[1]}px)`; ring.firstChild.style.transform = `translate(${x * q}px,${-y * q}px)`;
 }
 canvas.addEventListener('contextmenu', e => e.preventDefault()); canvas.addEventListener('mousedown', e => e.button === 1 && e.preventDefault()); canvas.addEventListener('auxclick', e => e.preventDefault());   // no browser autoscroll
 canvas.addEventListener('pointerdown', e => { if (!S.nav) return; fingers.set(e.pointerId, [e.clientX, e.clientY]); try { canvas.setPointerCapture(e.pointerId); } catch {} if (fingers.size === 2) { plans.up(); stick(); P0 = null; pinch = null; return; } if (fingers.size > 2) return;
@@ -328,10 +328,10 @@ function rise(d) { if (!d) return; S.rise = Math.max(0, Math.min(ROOMS[S.room.id
 // ---------------------------------------------------------------- frame
 function step(dt) {
   let fx = 0, fy = 0, turn = 0; for (const k of keys) { if (MOVE[k]) { fx += MOVE[k][0]; fy += MOVE[k][1]; } if (k === 'ArrowLeft' || k === 'KeyQ') turn++; if (k === 'ArrowRight' || k === 'KeyE') turn--; }
-  const pull = !S.over && S.stick; if (pull) { fx += pull[0]; fy += pull[1]; } const overKeys = S.over && keys.size; if (!S.over) { const has = (...k) => k.some(c => keys.has(c)) ? 1 : 0; rise((has('PageUp', 'Up') - has('PageDown', 'Down') + (pull ? pull[2] : 0)) * (S.place === 'outside' ? 5 : 1.6) * dt); } if (S.over) turn = 0; S.yaw += turn * 1.6 * dt; let vx = 0, vy = 0; const fast = keys.has('ShiftLeft') || keys.has('ShiftRight'), ox = S.x, oy = S.y;
+  const pull = !S.over && S.stick; if (pull) { fx += pull[0]; fy += pull[1]; } const overKeys = S.over && keys.size; if (!S.over) { const has = (...k) => k.some(c => keys.has(c)) ? 1 : 0; rise((has('PageUp', 'Up') - has('PageDown', 'Down') + (pull ? pull[2] * 1.6 : 0)) * (S.place === 'outside' ? 5 : 1.6) * dt); } if (S.over) turn = 0; S.yaw += turn * 1.6 * dt; let vx = 0, vy = 0; const fast = keys.has('ShiftLeft') || keys.has('ShiftRight'), ox = S.x, oy = S.y;
   if (overKeys) { const on = (...k) => k.some(c => keys.has(c)) ? 1 : 0; fx = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'); const up = on('KeyE', 'PageUp', 'Up') - on('KeyQ', 'PageDown', 'Down'), v = Math.max(3, O.d * .4) * (fast ? 2.5 : 1) * dt, s = Math.sin(O.az), c = Math.cos(O.az);
     if (fx || fy || up) { O.t.x += (fx * c - fy * s) * v; O.t.z += (-fx * s - fy * c) * v; O.t.y += up * Math.max(2, Math.min(6, O.d * .12)) * (fast ? 2.5 : 1) * dt; hold(); } fx = fy = 0; }
-  if (fx || fy) { const l = Math.hypot(fx, fy), s = Math.sin(S.yaw), c = Math.cos(S.yaw), sp = (pull ? Math.min(1, l) * (fast ? 4.5 : 3) : fast ? 3 : 1.5) * (S.place === 'outside' ? 1.7 : 1); vx = (fx * c - fy * s) / l * sp; vy = (fx * s + fy * c) / l * sp;
+  if (fx || fy) { const l = Math.hypot(fx, fy), s = Math.sin(S.yaw), c = Math.cos(S.yaw), sp = (pull ? Math.min(1, l) * 3 : fast ? 3 : 1.5) * (S.place === 'outside' ? 1.7 : 1); vx = (fx * c - fy * s) / l * sp; vy = (fx * s + fy * c) / l * sp;
     if (can(S.x + vx * dt, S.y + vy * dt)) { S.x += vx * dt; S.y += vy * dt; } else for (const r of [.4, -.4, .8, -.8, 1.2, -1.2, 1.45, -1.45]) { const k = (Math.cos(r) + .1) * dt, X = S.x + (vx * Math.cos(r) - vy * Math.sin(r)) * k, Y = S.y + (vx * Math.sin(r) + vy * Math.cos(r)) * k; if (can(X, Y)) { S.x = X; S.y = Y; break; } }
   } else if (S.path) { let go = (fast ? 3 : 1.7) * (S.place === 'outside' ? 2.4 : 1) * dt; while (go > 0 && S.path.length) { const [tx, ty] = S.path[0], d = Math.hypot(tx - S.x, ty - S.y); if (d <= go) { S.x = tx; S.y = ty; go -= d; S.path.shift(); } else { S.x += (tx - S.x) / d * go; S.y += (ty - S.y) / d * go; go = 0; } }
     if (!S.path.length) { S.path = null; if (S.face) S.aim = aimAt(S.face); S.face = null; } }
