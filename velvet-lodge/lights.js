@@ -32,7 +32,8 @@ export function lighting({ S, PLACES, music, toast, changed }) {
   const rooms = Object.fromEntries(IDS.map(id => [id, { z: [null, null, null, null], prog: null, speed: 1, ball: true, beams: true, cur: BASE.map((c, i) => [...c, 0, 1]), u: { uL: { value: BASE.map(c => new THREE.Vector4(...c, 0)) }, uKz: { value: new THREE.Vector4(1, 1, 1, 1) }, uMix: { value: 0 } } }]));
   try { const old = JSON.parse(localStorage.getItem(KEY)) || {}; for (const id of IDS) { const o = old[id], r = rooms[id]; if (!o) continue; const ok = z => Array.isArray(z) && z.length === 3 && z.every(Number.isFinite); r.z = r.z.map((_, i) => ok(o.z?.[i]) ? o.z[i] : null); r.prog = PROGRAMS[o.prog] ? o.prog : null; r.speed = Math.max(.5, Math.min(2, +o.speed || 1)); r.ball = o.ball !== false; r.beams = o.beams !== false; } } catch {}
   let saver = 0; const save = () => { clearTimeout(saver); saver = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(IDS.map(id => { const { z, prog, speed, ball, beams } = rooms[id]; return [id, { z, prog, speed, ball, beams }]; })))); } catch {} }, 250); };
-  const here = () => S.place && S.place !== 'outside' ? [PLACES[S.place].room] : IDS, custom = id => !!rooms[id] && rooms[id].z.some(Boolean);
+  const street = () => !S.place || PLACES[S.place].room === 'out', here = () => street() ? IDS : [PLACES[S.place].room],      // from the street and the hallways, all rooms at once
+    custom = id => !!rooms[id] && rooms[id].z.some(Boolean);
   const near = (z, w) => w ? z.every((a, i) => a && w[i] && a.every((x, k) => Math.abs(x - w[i][k]) < .01)) : z.every(a => !a);
 
   // ---------------------------------------------------------------- every frame
@@ -55,7 +56,7 @@ export function lighting({ S, PLACES, music, toast, changed }) {
 
   // ---------------------------------------------------------------- the widget
   const $ = s => document.querySelector(s), wheel = $('#wheel'), g = wheel.getContext('2d'), range = $('#dim'), speed = $('#speed'), zonesBox = $('#zones'); let zone = 0;
-  const first = () => rooms[here()[0]], bar = () => S.place === 'outside' || PLACES[S.place]?.room === 'hall', val = () => first().z[zone] || HOME[zone];
+  const first = () => rooms[here()[0]], bar = () => street() || PLACES[S.place]?.room === 'hall', val = () => first().z[zone] || HOME[zone];
   const disc = document.createElement('canvas'); { const n = disc.width = disc.height = wheel.width, c = disc.getContext('2d'), im = c.createImageData(n, n), R = n / 2 - 4; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const dx = x + .5 - n / 2, dy = y + .5 - n / 2, d = Math.hypot(dx, dy), h = (Math.atan2(dy, dx) * 180 / Math.PI + 450) % 360, s = Math.min(1, d / R), f = q => { const k = (q + h / 60) % 6; return 255 * (1 - s * Math.max(0, Math.min(k, 4 - k, 1))); }, o = (y * n + x) * 4; im.data[o] = f(5); im.data[o + 1] = f(3); im.data[o + 2] = f(1); im.data[o + 3] = 255 * Math.max(0, Math.min(1, R - d + .5)); } c.putImageData(im, 0, 0); }
   const at = (h, s) => { const n = wheel.width, R = (n / 2 - 4) * s, a = (h - 90) * Math.PI / 180; return [n / 2 + Math.cos(a) * R, n / 2 + Math.sin(a) * R]; };
   function paint() {
@@ -65,7 +66,7 @@ export function lighting({ S, PLACES, music, toast, changed }) {
     wheel.setAttribute('aria-valuenow', Math.round(q[0])); wheel.setAttribute('aria-valuetext', `${ZONES[zone]}: hue ${Math.round(q[0])} degrees, strength ${Math.round(q[1] * 100)}%`);
   }
   function sync() {                      // everything in the widget follows the room you are in
-    if (!S.place) return; const r = first(), out = S.place === 'outside'; if (zone === 3 && !bar()) zone = 0; for (const e of document.querySelectorAll('.whose')) e.textContent = out ? 'All rooms' : PLACES[S.place].label;
+    if (!S.place) return; const r = first(), out = street(); if (zone === 3 && !bar()) zone = 0; for (const e of document.querySelectorAll('.whose')) e.textContent = out ? 'All rooms' : PLACES[S.place].label;
     [...zonesBox.children].forEach((b, i) => { b.hidden = i === 3 && !bar(); b.setAttribute('aria-checked', i === zone); b.tabIndex = i === zone ? 0 : -1; b.style.setProperty('--c', css(r.z[i] || HOME[i])); }); range.value = Math.round(val()[2] * 100); $('#dimout').textContent = range.value + '%';
     for (const b of $('#presets').children) b.setAttribute('aria-pressed', here().every(id => near(rooms[id].z, PRESETS[b.dataset.p]))); for (const b of $('#programs').children) b.setAttribute('aria-pressed', here().every(id => rooms[id].prog === b.dataset.g)); $('#pace').hidden = !r.prog; speed.value = r.speed * 100;
     $('#rig').hidden = !bar(); $('#rig [data-k=ball]').setAttribute('aria-pressed', rooms.hall.ball); $('#rig [data-k=beams]').setAttribute('aria-pressed', rooms.hall.beams); $('#every').hidden = out; paint();
@@ -85,5 +86,5 @@ export function lighting({ S, PLACES, music, toast, changed }) {
   $('#every').onclick = () => { const r = first(); for (const id of IDS) if (rooms[id] !== r) Object.assign(rooms[id], { z: r.z.map(q => q && [...q]), prog: r.prog, speed: r.speed }); save(); changed(IDS); toast('Every room matches the ' + PLACES[S.place].label); };
   $('#asbuilt').onclick = () => { edit(r => { r.z = [null, null, null, null]; r.prog = null; r.speed = 1; }); toast('Back to the original lights'); };
   $('#corner').addEventListener('keydown', e => { if (/^Arrow|^(Home|End|Page)/.test(e.key) && /INPUT|CANVAS/.test(e.target.tagName) || /^Arrow/.test(e.key) && e.target.closest('#zones,.tabs')) e.stopPropagation(); });
-  return { u: id => rooms[id]?.u, rooms, tick, beam, sync, custom, get moving() { const r = rooms[S.room?.id]; return S.place === 'outside' ? IDS.some(id => rooms[id].prog) : !!r?.prog; } };
+  return { u: id => rooms[id]?.u, rooms, tick, beam, sync, custom, get moving() { const r = rooms[S.room?.id]; return street() ? IDS.some(id => rooms[id].prog) : !!r?.prog; } };
 }

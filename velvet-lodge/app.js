@@ -10,6 +10,7 @@ import { layouts, feet } from './layout.js';
 import { crowd } from './people.js';
 import { lighting, RELIGHT } from './lights.js';
 import { band } from './music.js';
+import { building, hallMaps, past, parts, hops } from './building.js';
 
 // The room lights: a dimmer with three stops, and the flicker of every candle flame.
 const LEVELS = [['Mood lighting', 1], ['Candlelight', .55], ['Lights up', 2.6]], GLOW = { uT: { value: 0 }, uBall: { value: 1 }, uGlow: { value: 1 } };
@@ -25,6 +26,10 @@ const PLACES = {
     Stage: { v: [-1.5, 0, -7.4, 0, 2.1], sign: [-6.9, 0, 4.85] }, 'Stained glass': { v: [3.4, -3.55, -1.6, 5.2, 2.1], sign: [1.76, 6.0, 5.5] }, Balcony: { to: 'mezzanine' }, 'View from the balcony': { to: 'mezzanine' } } },
   // the balcony is part of the Ballroom: same tab, same model, only a second floor to walk on
   mezzanine: { label: 'Ballroom', name: 'Balcony', part: 'ballroom', room: 'hall', level: 'gallery', views: { Balcony: { v: [-5.0, -7.4, 3.4, -6.6, 5.0], sign: [-.7, -7.0, 6.0] }, 'Card table': { v: [-1.55, -7.75, -3.45, -6.8, 5.0], sign: [-3.29, -6.86, 6.0] }, 'View from the balcony': { v: [2.35, -7.3, -2.6, 2.2, 1.6], sign: [2.4, -6.7, 6.0] } } },
+  halls: { label: 'Entrance Hall', room: 'out', level: 'low', views: {
+    'Entrance hall': { v: [.55, -1.6, -5.2, -2.0, 5.5], sign: [-2.6, -2.2, 6.5] }, 'Front stairs': { v: [0, -12.9, 0, -5.5, 5.0] }, 'Small room': { v: [6.7, -1.2, 3.2, -3.4, 5.4], sign: [5.0, -2.6, 6.4] } } },
+  upper: { label: '3rd Floor Hall', room: 'out', level: 'high', views: {
+    '3rd-floor hall': { v: [-5.3, -6.9, -.4, -5.4, 9.5], sign: [-2.2, -5.2, 10.2] }, 'Short hall': { v: [-3.9, -7.0, -3.95, -10, 9.5] }, 'Top of the balcony stairs': { v: [-6.9, 1.5, -6.3, 8, 9.4] } } },
   sky: { label: 'Sky Lounge', room: 'sky', level: 'main', views: {
     Entrance: { v: [.8, 2.585, 5.4, -.6, 1.35] }, 'Brass tables': { v: [2.0, -3.3, 6.9, 3.6, 1.15], sign: [4.25, -3.25, 1.35] }, 'Plant wall': { v: [3.7, 3.3, 3.7, 6.4, 1.75], sign: [3.7, 6.2, 3.55] }, 'City windows': { v: [5.6, 4.4, 1.6, -4.5, 1.2], sign: [3.7, -6.5, 3.35] }, 'Music corner': { v: [2.35, -2.1, 3.7, -5.7, .75], sign: [3.75, -5.4, 1.95] } } },
   rebekah: { label: 'Rebekah Room', room: 'rebekah', level: 'main', views: {
@@ -35,7 +40,7 @@ const PLACES = {
     Entrance: { v: [.10, -5.95, -.10, 4.5, 1.45] }, Closets: { v: [.36, -1.4, -.44, .9, 1.25], sign: [-.2, .4, 2.55] }, 'Balcony stairs': { v: [.12, -3.4, -.15, -7.2, 1.35], sign: [-.2, -6.5, 2.35] }, 'Tower door': { v: [.20, 4.2, .10, 7.8, 1.3], sign: [.14, 7.6, 2.4] } } },
 };
 // Shortcuts to other rooms, hung at a doorway or the balcony edge
-const DOORS = { outside: [['ballroom', [0, -15.5, 2.95], 'Go inside']], ballroom: [['mezzanine', [-1.6, -6.2, 5.35], 'Up to the balcony'], ['sky', [6.8, -5.45, 3.1]], ['pool', [6.8, -5.45, 3.75]], ['closets', [-6.4, -6.0, 2.3]], ['outside', [6.8, -5.45, 2.45], 'Go outside']], mezzanine: [['ballroom', [1.5, 0, 2.7], 'Down to the floor']], sky: [['ballroom', [.25, 2.67, 3.1]], ['rebekah', [.25, 2.67, 2.45]]], rebekah: [['ballroom', [.47, 1.75, 2.75]], ['sky', [.47, 1.75, 2.1]]], pool: [['ballroom', [-2.30, 3.25, 2.5]], ['closets', [-2.30, 3.25, 1.95]]], closets: [['ballroom', [.55, 6.45, 1.95]], ['pool', [.55, -7.4, 1.95]]] };
+const DOORS = { outside: [['halls', [0, -15.5, 2.95], 'Go inside']], halls: [['ballroom', [-4.7, -.75, 6.45]], ['closets', [-6.7, -1.1, 6.45]], ['pool', [-2.3, -7.8, 6.5]], ['pool', [6.38, -7.8, 6.5]], ['upper', [-6.8, -2.6, 6.6], 'Up to the 3rd floor'], ['outside', [0, -8.6, 5.3], 'Down to the street']], upper: [['sky', [.1, -5.6, 10.4]], ['rebekah', [-3.95, -7.9, 10.4]], ['mezzanine', [-6.5, 1.7, 10.2], 'To the balcony'], ['halls', [-6.6, -5.4, 8.9], 'Down to the 2nd floor']], ballroom: [['mezzanine', [-1.6, -6.2, 5.35], 'Up to the balcony'], ['sky', [6.8, -5.45, 3.1]], ['pool', [6.8, -5.45, 3.75]], ['closets', [-6.4, -6.0, 2.3]], ['outside', [6.8, -5.45, 2.45], 'Go outside']], mezzanine: [['ballroom', [1.5, 0, 2.7], 'Down to the floor']], sky: [['ballroom', [.25, 2.67, 3.1]], ['rebekah', [.25, 2.67, 2.45]]], rebekah: [['ballroom', [.47, 1.75, 2.75]], ['sky', [.47, 1.75, 2.1]]], pool: [['ballroom', [-2.30, 3.25, 2.5]], ['closets', [-2.30, 3.25, 1.95]]], closets: [['ballroom', [.55, 6.45, 1.95]], ['pool', [.55, -7.4, 1.95]]] };
 // Floor-plan images: north-up. to(x,y) gives 0..1 across and down; from() is the inverse.
 const hallMap = (cx, cy, w, h) => ({ w, h, c: [cx, cy], to: (x, y) => [(y - cy) / w + .5, (x - cx) / h + .5], from: (u, v) => [(v - .5) * h + cx, (u - .5) * w + cy], north: Math.PI / 2 });
 // Where each room sits in the building (east, north, up; turn), and its sign in the opened-up building
@@ -43,7 +48,8 @@ const SITE = { hall: { at: [.888, 7, 4.3], turn: -Math.PI / 2, cut: 'ballroom' }
 const INSIDE = { ballroom: [.9, 7, 7.6], sky: [3.7, -8.2, 11], rebekah: [-3.73, -11.9, 11], pool: [0, -11.6, 7.2], closets: [-6.5, 7.5, 7.4] };
 // Labels in the opened-up building, by floor. A click moves the view closer.
 const SPOTS = { 3: { Balcony: [-6.1, 8.5, 9.7], 'Stairs from 2nd floor': [-5.3, -6.9, 8.6], Kitchen: [-2.2, -3.2, 9.3], 'Sky Lounge entrance': [-.4, -5.6, 9.2], 'Bathroom  ': [-1.3, -7.9, 9.2], 'Short hall': [-3.26, -8.7, 9.2], 'Balcony stairs': [-6.3, .4, 9.3] }, 2: { 'Entrance hall': [-2.4, -2.3, 5.2], 'Stairs to 3rd floor': [-6.85, -4.7, 6.1], 'Balcony stairs': [-6.6, .4, 6.3], 'Small room': [4.9, -2.7, 5.2], Bathroom: [2.1, -1.7, 5.3], 'Bathroom ': [2.1, -5.4, 5.3], 'Very small room': [6.6, -6.1, 5.3] } };
-const MAPS = { outside: { src: 'out_plan_main', span: 30, w: 42, h: 54, c: [2, -5], to: (x, y) => [(x - 2) / 42 + .5, .5 - (y + 5) / 54], from: (u, v) => [(u - .5) * 42 + 2, (.5 - v) * 54 - 5], north: 0 }, ballroom: { src: 'hall_plan_main', ...hallMap(0, 0, 13.4, 16.2) }, mezzanine: { src: 'hall_plan_gallery', ...hallMap(0, -1, 15.4, 16.2) },
+const hallPlan = src => ({ src, w: 15.8, h: 32, c: [0, -.6], to: (x, y) => [x / 15.8 + .5, (15.4 - y) / 32], from: (u, v) => [(u - .5) * 15.8, 15.4 - v * 32], north: 0 });
+const MAPS = { halls: hallPlan('halls_plan_low'), upper: hallPlan('halls_plan_high'), outside: { src: 'out_plan_main', span: 30, w: 42, h: 54, c: [2, -5], to: (x, y) => [(x - 2) / 42 + .5, .5 - (y + 5) / 54], from: (u, v) => [(u - .5) * 42 + 2, (.5 - v) * 54 - 5], north: 0 }, ballroom: { src: 'hall_plan_main', ...hallMap(0, 0, 13.4, 16.2) }, mezzanine: { src: 'hall_plan_gallery', ...hallMap(0, -1, 15.4, 16.2) },
   sky: { src: 'sky_plan_main', w: 7.8, h: 13.6, c: [3.68, 0], to: (x, y) => [(x - 3.68) / 7.8 + .5, .5 - y / 13.6], from: (u, v) => [(u - .5) * 7.8 + 3.68, (.5 - v) * 13.6], north: 0 },
   rebekah: { src: 'rebekah_plan_main', w: 7.6, h: 7.6, c: [0, 0], to: (x, y) => [x / 7.6 + .5, .5 - y / 7.6], from: (u, v) => [(u - .5) * 7.6, (.5 - v) * 7.6], north: 0 },
   pool: { src: 'pool_plan_main', w: 15.2, h: 7.4, c: [0, 0], to: (x, y) => [x / 15.2 + .5, .5 - y / 7.4], from: (u, v) => [(u - .5) * 15.2, (.5 - v) * 7.4], north: 0 },
@@ -59,9 +65,15 @@ const CUTS = { outside: { top: 99, plan: 40, walls: [], look: [.5, 0, 5.2], r: 1
   rebekah: { top: 3.4, plan: 3.3, notch: [-.26, 1.86], walls: [[0, 1, 3.44, 1.1], [0, -1, 3.44, 1.1], [1, 0, 3.5, 1.1], [-1, 0, 3.56, 1.1]], look: [0, -.4, .7], r: 4.6, az: -.5, pol: .8 },
   pool: { top: 2.96, plan: 2.9, walls: [[0, 1, 3.40, 1.1], [0, -1, 3.40, 1.1], [1, 0, 7.30, 1.1], [-1, 0, 7.30, 1.1]], look: [0, 0, .6], r: 7.6, az: .35, pol: .8 },
   closets: { top: 3.2, plan: 3.2, walls: [[0, 1, 7.74, 1.1], [0, -1, 7.86, 1.1], [1, 0, .62, 1.1], [-1, 0, .40, 1.1]], look: [0, 0, .6], r: 7.4, az: 1.25, pol: .8 } };
-CUTS.mezzanine = { ...CUTS.ballroom, plan: 5.75 };
-const cutter = () => ({ uCam: { value: new THREE.Matrix4() }, uPl: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uN: { value: 0 }, uTop: { value: 99 }, uKeep: { value: 0 }, uOut: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uOutN: { value: 0 }, uBk: { value: new THREE.Vector2(99, 99) } });
-const SHELL = { uOpen: { value: 0 }, uWall: { value: 0 }, uLow: { value: 0 }, uIn: { value: 0 }, uSide: { value: new THREE.Vector4() } };      // the opened-up building: 0 closed to 1 open, and which sides face the camera (E, W, S, N)
+CUTS.mezzanine = { ...CUTS.ballroom, plan: 5.75 }; CUTS.halls = CUTS.upper = CUTS.outside;
+const inHall = () => S.place === 'halls' || S.place === 'upper';      // on foot between the rooms
+// Light of the twelve nearest floor lanterns, in the hallways and on the hallway side of the room walls
+const LANTERNS = `uniform float uMood; uniform vec4 uLamp[12];
+vec3 lanterns( vec3 p, vec3 n ) { vec3 L = vec3( .10, .035, .045 ) * ( .8 + .2 * n.y );
+  for ( int i = 0; i < 12; i ++ ) { vec3 d = uLamp[ i ].xyz - p; float q = dot( d, d ); if ( q > 30. || abs( d.y ) > 3.4 ) continue; float f = 1. - q / 30.; L += vec3( 1., .47, .19 ) * uLamp[ i ].w * f * f * ( .22 + .78 * max( 0., dot( n, d ) / sqrt( q ) ) ) / ( .35 + q ); }
+  return L; }\n`;
+const cutter = () => ({ uCam: { value: new THREE.Matrix4() }, uPl: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uN: { value: 0 }, uTop: { value: 99 }, uKeep: { value: 0 }, uOut: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uOutN: { value: 0 }, uBk: { value: new THREE.Vector2(99, 99) }, uLamp: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) }, uMood: { value: 0 } });
+const SHELL = { uOpen: { value: 0 }, uWall: { value: 0 }, uLow: { value: 0 }, uIn: { value: 0 }, uSide: { value: new THREE.Vector4() }, uDay: { value: 1 }, uMood: { value: 0 }, uLamp: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) } };      // the opened-up building: 0 closed to 1 open, and which sides face the camera (E, W, S, N)
 
 // AgX "Punchy" to match the Cycles stills
 { const a = THREE.ShaderChunk.tonemapping_pars_fragment, b = a.replace('color = AgXOutsetMatrix * color;', `color = AgXOutsetMatrix * color;
@@ -111,12 +123,14 @@ async function material(name, group, meta, env, id, room) {
     Object.assign(sh.uniforms, GLOW, id === 'out' ? {} : light.u(id), room.cut, id === 'out' ? SHELL : {}, group === 'A' ? { uLM0: room.uLM0, uHas0: room.uHas0, uMask: room.uMask, uBox: room.uBox } : {}, { uMin: { value: new THREE.Vector3(...(B.box?.[0] || B.min)) }, uMax: { value: new THREE.Vector3(...(B.box?.[1] || B.max)) }, uProbe: { value: new THREE.Vector3(p[0], p[2], -p[1]) }, uSheen: { value: sheen } });
     const maps = THREE.ShaderChunk.lights_fragment_maps.replace('vec4 lightMapTexel = texture2D( lightMap, vLightMapUv );', group !== 'A' ? '$&' : `$&
       if ( uHas0 > 0. ) { vec3 mp = ( uCam * vec4( - vViewPosition, 1. ) ).xyz; vec4 mk = texture2D( uMask, vec2( mp.x - uBox.x, - mp.z - uBox.y ) / uBox.zw ); float keep = mp.y > 3.75 ? mk.g : mix( mk.r, 1., smoothstep( 1.9, 3.6, mp.y ) ); lightMapTexel = mix( texture2D( uLM0, vLightMapUv ), lightMapTexel, keep ); }`).replace('vec3 lightMapIrradiance = lightMapTexel.rgb * lightMapIntensity;', id === 'out' ? '$&' : 'vec3 lightMapIrradiance = relight( lightMapTexel.rgb ) * lightMapIntensity;').replace('iblIrradiance += getIBLIrradiance( geometryNormal );', '') + (id === 'out' ? '' : `
-      if ( uOutN > 0 ) { vec3 bp = ( uCam * vec4( - vViewPosition, 1. ) ).xyz, bn = ( uCam * vec4( normal, 0. ) ).xyz; for ( int i = 0; i < 8; i ++ ) { if ( i >= uOutN ) break; if ( dot( bp.xz, uOut[ i ].xy ) > uOut[ i ].z - .15 && dot( bn.xz, uOut[ i ].xy ) > .5 ) { irradiance = max( irradiance, vec3( 1., .93, .82 ) * uOut[ i ].w ); break; } } if ( bp.x > uBk.x && - bp.z > uBk.y && max( bn.x, - bn.z ) > .5 ) irradiance = max( irradiance, vec3( 1.4, 1.3, 1.15 ) ); }`)
-      .replace('radiance += iblRadiance;', s.metal ? (id === 'out' ? '' : 'iblRadiance = relight( iblRadiance ); ') + `radiance += mix( iblRadiance, ${id === 'out' ? 'dot( iblRadiance, vec3( .45, .45, .1 ) )' : 'mix( dot( iblRadiance, vec3( .45, .45, .1 ) ), max( iblRadiance.r, max( iblRadiance.g, iblRadiance.b ) ) * .5, uMix )'} * vec3( 1.75, 1.02, .40 ), ${id === 'out' ? '.7' : 'mix( .7, .45, uMix )'} ) * 1.05;` : (id === 'out' ? '' : 'iblRadiance = relight( iblRadiance ); ') + 'radiance += iblRadiance * mix( .22, 1., smoothstep( 0., 1.1, dot( irradiance, vec3( .3, .5, .2 ) ) ) );');
-    sh.fragmentShader = (id === 'out' ? '' : RELIGHT) + 'uniform float uT, uBall, uGlow; uniform mat4 uCam; uniform vec4 uPl[8]; uniform int uN, uOutN; uniform vec2 uBk; uniform vec4 uOut[8]; uniform float uTop, uKeep; uniform vec3 uMin, uMax, uProbe, uSheen;\n' + (id === 'out' ? 'uniform float uOpen, uWall, uLow, uIn; uniform vec4 uSide;\n' : '') + (group === 'A' ? 'uniform sampler2D uLM0, uMask; uniform vec4 uBox; uniform float uHas0;\n' : '') + sh.fragmentShader
+      if ( uOutN > 0 ) { vec3 bp = ( uCam * vec4( - vViewPosition, 1. ) ).xyz, bn = ( uCam * vec4( normal, 0. ) ).xyz; for ( int i = 0; i < 8; i ++ ) { if ( i >= uOutN ) break; if ( dot( bp.xz, uOut[ i ].xy ) > uOut[ i ].z - .15 && dot( bn.xz, uOut[ i ].xy ) > .5 ) { irradiance = max( irradiance, vec3( 1., .93, .82 ) * uOut[ i ].w ); if ( uMood > 0. ) irradiance = lanterns( bp, bn ) * uMood; break; } } if ( bp.x > uBk.x && - bp.z > uBk.y && max( bn.x, - bn.z ) > .5 ) irradiance = max( irradiance, vec3( 1.4, 1.3, 1.15 ) ); }`)
+      .replace('radiance += iblRadiance;', s.metal ? (id === 'out' ? 'iblRadiance *= mix( .10, 1., uDay ); ' : 'iblRadiance = relight( iblRadiance ); ') + `radiance += mix( iblRadiance, ${id === 'out' ? 'dot( iblRadiance, vec3( .45, .45, .1 ) )' : 'mix( dot( iblRadiance, vec3( .45, .45, .1 ) ), max( iblRadiance.r, max( iblRadiance.g, iblRadiance.b ) ) * .5, uMix )'} * vec3( 1.75, 1.02, .40 ), ${id === 'out' ? '.7' : 'mix( .7, .45, uMix )'} ) * 1.05;` : (id === 'out' ? 'iblRadiance *= mix( .04, 1., uDay ); ' : 'iblRadiance = relight( iblRadiance ); ') + 'radiance += iblRadiance * mix( .22, 1., smoothstep( 0., 1.1, dot( irradiance, vec3( .3, .5, .2 ) ) ) );');
+    sh.fragmentShader = (id === 'out' ? '' : RELIGHT) + LANTERNS + 'uniform float uT, uBall, uGlow; uniform mat4 uCam; uniform vec4 uPl[8]; uniform int uN, uOutN; uniform vec2 uBk; uniform vec4 uOut[8]; uniform float uTop, uKeep; uniform vec3 uMin, uMax, uProbe, uSheen;\n' + (id === 'out' ? 'uniform float uOpen, uWall, uLow, uIn, uDay; uniform vec4 uSide;\n' : '') + (group === 'A' ? 'uniform sampler2D uLM0, uMask; uniform vec4 uBox; uniform float uHas0;\n' : '') + sh.fragmentShader
       .replace('#include <clipping_planes_fragment>', id === 'out' ? `if ( uOpen > 0. || uWall > 0. ) { vec3 cp = ( uCam * vec4( - vViewPosition, 1. ) ).xyz; bool nn = cp.z < .93; float fl = nn ? ( cp.x < -5.5 ? mix( 7.95, 6.45, uLow ) : 4.16 ) : mix( cp.x > -.12 ? 8.02 : 9.75, 6.45, uLow ), base = nn ? 5.55 : mix( 9.4, 5.55, uLow );
         if ( cp.x > -7.4 && cp.x < ( uSide.x > 0. ? 7.25 : 7.4 ) && cp.z > -14.86 && cp.z < ( uSide.z > 0. ? 14.6 : 14.86 ) ) { if ( cp.y > mix( 17., fl, uOpen ) ) discard; }
         else if ( cp.y > mix( 17., mix( 4.45, base, uOpen ), cp.y < 13.3 ? uWall : uOpen ) && cp.z < 16.3 && cp.z > -23. && cp.x > -7.94 && cp.x < 9.2 && ( uSide.x > 0. && cp.x >= 7.25 || uSide.y > 0. && cp.x <= -7.4 || uSide.z > 0. && cp.z >= 14.6 || uSide.w > 0. && cp.z <= -14.86 ) ) discard; }` : `if ( uTop < 90. || uN > 0 ) { vec3 cp = ( uCam * vec4( - vViewPosition, 1. ) ).xyz; if ( cp.y > uTop ) discard; bool st = uKeep > 0. && ( cp.x > 7.95 || cp.x + cp.z > 12.84 && cp.z < 6.6 || cp.x > 6.2 && cp.x < 7.85 && cp.z > 5.7 && cp.z < 8.25 || cp.x > 5.4 && cp.x < 7.85 && cp.z > 6.6 && cp.z < 8.25 && cp.y < 4.9 ); if ( ! st ) for ( int i = 0; i < 8; i ++ ) { if ( i >= uN ) break; if ( cp.y > uPl[ i ].w && dot( cp.xz, uPl[ i ].xy ) > uPl[ i ].z ) discard; } }`)
+      .replace('#include <alphatest_fragment>', id !== 'out' && /leaf|fern|frond|palm/.test(name) ? `#include <alphatest_fragment>
+	if ( uOutN > 0 ) { vec3 lp = ( uCam * vec4( - vViewPosition, 1. ) ).xyz; for ( int i = 0; i < 8; i ++ ) { if ( i >= uOutN ) break; if ( dot( lp.xz, uOut[ i ].xy ) > uOut[ i ].z ) discard; } }` : '#include <alphatest_fragment>')      // seen from outside the room, no leaf reaches through its wall
       .replace('#include <color_fragment>', '')
       .replace('#include <emissivemap_fragment>', glowBar ? `#include <emissivemap_fragment>
         { vec3 gp = ( uCam * vec4( - vViewPosition, 1. ) ).xyz, gn = ( uCam * vec4( normal, 0. ) ).xyz; if ( gp.y < 1.02 && gp.y > .06 ) { vec2 gr = normalize( ( gp.xz - vec2( 1.5, 0. ) ) / vec2( 1.9, 3.3 ) ); float gh = 1. - ( gp.y - .06 ) / .96, gs = pow( saturate( dot( normalize( gn.xz + 1e-4 ), gr ) ), 14. ); totalEmissiveRadiance += mix( vec3( 1., .012, .20 ), uL[3].rgb, uMix ) * ( .10 + .75 * gs ) * pow( clamp( gh, 0., 1. ), 1.3 ) * uGlow; } }` : wick ? `#include <emissivemap_fragment>
@@ -125,7 +139,7 @@ async function material(name, group, meta, env, id, room) {
         `reflectVec = normalize( ( uCam * vec4( reflectVec, 0. ) ).xyz );
          vec3 wp = ( uCam * vec4( - vViewPosition, 1. ) ).xyz, mm = max( ( uMax - wp ) / reflectVec, ( uMin - wp ) / reflectVec ); float tt = min( min( mm.x, mm.y ), mm.z );
          if ( tt > 0. ) reflectVec = normalize( wp + reflectVec * tt - uProbe );`))
-      .replace('#include <lights_fragment_maps>', (lit ? '' : `irradiance += ${id === 'out' ? 'vColor.rgb' : 'relight( vColor.rgb )'} * ${(meta.vrange * Math.PI).toFixed(4)};\n`) + maps + (id === 'out' ? '\nif ( uOpen > 0. || uWall > 0. || uIn > 0. ) { vec3 ip = ( uCam * vec4( - vViewPosition, 1. ) ).xyz; if ( abs( ip.x ) < 7.62 && abs( ip.z ) < 15.05 && ip.y > ( uIn > 0. ? .05 : 4.1 ) ) { vec3 wn = ( uCam * vec4( normal, 0. ) ).xyz; irradiance = max( irradiance, vec3( 1.5, 1.25, 1.05 ) * ( .9 + .14 * wn.x + .14 * wn.y + .07 * wn.z ) * max( uIn, max( uOpen, uWall ) ) ); } }' : id === 'hall' ? '\nif ( uKeep > 0. ) { vec3 ip = ( uCam * vec4( - vViewPosition, 1. ) ).xyz; if ( ip.x > 7.95 || ip.x + ip.z > 12.84 && ip.z < 6.6 || ip.x > 6.2 && ip.x < 7.85 && ip.z > 5.7 && ip.z < 8.25 ) irradiance = max( irradiance, vec3( 2.6, 2.2, 1.85 ) ); }' : '') + (id !== 'hall' ? '' : `
+      .replace('#include <lights_fragment_maps>', (lit ? '' : `irradiance += ${id === 'out' ? 'vColor.rgb' : 'relight( vColor.rgb )'} * ${(meta.vrange * Math.PI).toFixed(4)};\n`) + maps + (id === 'out' ? '\nif ( uOpen > 0. || uWall > 0. || uIn > 0. ) { vec3 ip = ( uCam * vec4( - vViewPosition, 1. ) ).xyz; if ( abs( ip.x ) < 7.62 && abs( ip.z ) < 15.05 && ip.y > ( uIn > 0. ? .05 : 4.1 ) ) { vec3 wn = ( uCam * vec4( normal, 0. ) ).xyz; irradiance = max( irradiance, vec3( 1.5, 1.25, 1.05 ) * ( .9 + .14 * wn.x + .14 * wn.y + .07 * wn.z ) * max( uIn, max( uOpen, uWall ) ) ); } }\n	if ( uMood > 0. || uDay < 1. ) { vec3 ip = ( uCam * vec4( - vViewPosition, 1. ) ).xyz, wn = ( uCam * vec4( normal, 0. ) ).xyz; irradiance *= uDay; bool indoors = abs( ip.x ) < 7.62 && ip.z < 14.86 && ip.z > - 15.2 && ip.y < 13.9;\n	  if ( ! indoors ) irradiance += vec3( .035, .045, .085 ) * ( 1. - uDay ); else { irradiance += lanterns( ip, wn ) * uMood; } }' : id === 'hall' ? '\nif ( uKeep > 0. ) { vec3 ip = ( uCam * vec4( - vViewPosition, 1. ) ).xyz; if ( ip.x > 7.95 || ip.x + ip.z > 12.84 && ip.z < 6.6 || ip.x > 6.2 && ip.x < 7.85 && ip.z > 5.7 && ip.z < 8.25 ) irradiance = max( irradiance, vec3( 2.6, 2.2, 1.85 ) ); }' : '') + (id !== 'hall' ? '' : `
       if ( uBall > 0. ) {              // light thrown round the room by the mirror ball
         vec3 bw = ( uCam * vec4( - vViewPosition, 1. ) ).xyz - vec3( -6.30, 4.02, 0. ), bm = ( uCam * vec4( normal, 0. ) ).xyz; float bl = length( bw ); vec3 bd = bw / bl;
         float la = asin( bd.y ) * 11., row = floor( la ), lat = ( row + .5 ) / 11., n = max( 5., floor( 62. * cos( lat ) ) ), lo = fract( atan( bd.z, bd.x ) / 6.28318 + uT * .011 ) * n, h = fract( sin( row * 91.7 + mod( floor( lo ), n ) * 47.3 ) * 43758.5 );
@@ -135,7 +149,7 @@ async function material(name, group, meta, env, id, room) {
       }`) + '\nvec3 gIrr = irradiance;')
       .replace('#include <opaque_fragment>', 'outgoingLight += uSheen * gIrr * pow( 1. - saturate( dot( normal, normalize( vViewPosition ) ) ), 3. ) * .16;\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => [id, group, s.metal ? 1 : 0, wick ? 1 : 0, glowBar ? 1 : 0, lampish ? 1 : strip ? 2 : 0].join();
+  m.customProgramCacheKey = () => [id, group, s.metal ? 1 : 0, wick ? 1 : 0, glowBar ? 1 : 0, lampish ? 1 : strip ? 2 : 0, /leaf|fern|frond|palm/.test(name) ? 1 : 0].join();
   await Promise.all(jobs); return m;
 }
 // Seam vertices share a position but were lit separately; keep the darker reading so caps never flare.
@@ -170,11 +184,12 @@ function sweep(dt) {                       // still when the visitor asks for le
 const warmed = new Set(), warm = (meta, ahead) => { for (const f of meta.needs ?? []) { if (warmed.has(f)) continue; warmed.add(f); const i = new Image(); i.crossOrigin = 'anonymous'; if (ahead) i.fetchPriority = 'low'; i.src = './assets/' + f; } };
 let nextUp = 0; function nextDoor() { clearTimeout(nextUp); if (phone.matches || navigator.connection?.saveData) return; const from = S.place; nextUp = setTimeout(async () => { for (const [k] of DOORS[from] ?? []) { const id = PLACES[k].room; if (S.place !== from) return; if (cache[id] || id === 'out' || warmed.has(id)) continue; warmed.add(id);
   try { const j = await (await fetch(`./assets/${id}.json`, { priority: 'low' })).json(); warm(j, true); await (await fetch(`./assets/${id}.glb`, { priority: 'low' })).arrayBuffer(); await (await fetch(`./assets/${id}_probe.jpg`, { priority: 'low' })).blob(); } catch { } } }, 6000); }
+let WAY = null;                            // the doorways between places, once loaded
 async function loadRoom(id) {
   if (cache[id]) return cache[id];
   return cache[id] = (async () => {   // ready[id] is set once everything has arrived
     const meta = await sure(async () => { const a = await fetch(`./assets/${id}.json`); if (!a.ok) throw new Error(a.status); return a.json(); }); warm(meta);
-    const [g, env] = await Promise.all([sure(() => gl.loadAsync(`./assets/${id}.glb`, e => e.total && prog(.75 * e.loaded / e.total))), probe(`./assets/${id}_probe.jpg`)]);
+    const [g, env, B] = await Promise.all([sure(() => gl.loadAsync(`./assets/${id}.glb`, e => e.total && prog(.75 * e.loaded / e.total))), probe(`./assets/${id}_probe.jpg`), building(sure)]); WAY = B;
     const mats = {}, jobs = [], room = { id, meta, env, mats, group: g.scene, cut: cutter(), uLM0: { value: null }, uHas0: { value: 0 }, uMask: { value: null }, uBox: { value: new THREE.Vector4(0, 0, 1, 1) } };
     g.scene.traverse(o => { if (!o.isMesh) return; const gr = (o.name + ' ' + o.parent.name).match(/_(A|B|V)(?=_|\s|\d|$)/)[1], n = o.material.name.replace(/\.\d+$/, ''), k = gr + n;
       if (id !== 'out' && gr === 'V' && /pouf|velvet|pillow|leather|walnut/.test(n)) calm(o.geometry);
@@ -182,15 +197,16 @@ async function loadRoom(id) {
       mats[k] ??= material(n, gr, meta, env, id, room); jobs.push(mats[k].then(m => { o.material = m; if (m.transparent) o.renderOrder = 2; })); o.matrixAutoUpdate = false; o.updateMatrix(); });
     await Promise.all(jobs); if (id === 'hall') beamLights(g.scene); prog(.95);
     const nav = {}; for (const n of meta.nav) nav[n.name] = { ...n, h: Uint8Array.from(atob(n.h), c => c.charCodeAt(0)), b: Uint8Array.from(atob(n.b), c => c.charCodeAt(0)), c: Uint8Array.from(atob(n.c), c => c.charCodeAt(0)), s: Uint8Array.from(atob(n.s), c => c.charCodeAt(0)) };
+    if (B) { for (const k in B.patch[id]) nav[k] = past(nav[k], B.patch[id][k], id === 'out' ? 0 : undefined); if (id === 'out') Object.assign(nav, hallMaps(B)); }
     room.nav = nav; if (id === 'out') { room.sky = await sure(() => tl.loadAsync('./assets/tex/day_sky.jpg')); room.sky.mapping = THREE.EquirectangularReflectionMapping; room.sky.colorSpace = THREE.SRGBColorSpace; }
     else { const now = S.room; room.crowd = folk; plans.attach(room, g.scene); plans.restore(); plans.leave(); if (now?.src) plans.enter(now); const a = SITE[id]; room.site = new THREE.Matrix4().makeRotationY(a.turn).setPosition(a.at[0], a.at[2], -a.at[1]); room.inv = room.site.clone().invert(); }
     if (id !== 'out') await folk.join(room);
-    return ready[id] = room;
+    ready[id] = room; if (S.room) regroup(); return room;
   })();
 }
 const prog = v => $('#bar i').style.width = (v * 100).toFixed(0) + '%';
 // ---------------------------------------------------------------- walking
-const S = { roll: 0, rise: 0, detour: null, side: 0, balk: 0, jam: 0, push: null, place: null, view: null, room: null, nav: null, x: 0, y: 0, h: 0, yaw: 0, pitch: 0, path: null, face: null, aim: null, steer: false, follow: false, body: 0, pace: 0, phase: 0, pull: 0, tour: null, eye: EYE, over: false, lights: 0, lit: 1, arrange: false, doll: false, floor: 3, level: 'main', dirty: new Set() };
+const S = { back: null, goal: null, roll: 0, rise: 0, detour: null, side: 0, balk: 0, jam: 0, push: null, place: null, view: null, room: null, nav: null, x: 0, y: 0, h: 0, yaw: 0, pitch: 0, path: null, face: null, aim: null, steer: false, follow: false, body: 0, pace: 0, phase: 0, pull: 0, tour: null, eye: EYE, over: false, lights: 0, lit: 1, arrange: false, doll: false, floor: 3, level: 'main', dirty: new Set() };
 const O = { t: new THREE.Vector3(), az: 0, pol: 1, d: 10 }, fly = { t: 1, p: new THREE.Vector3(), q: new THREE.Quaternion(), f: 66 };
 const plans = layouts({ scene, cam, canvas, S, material, tex, toast: t => hud.toast(t), onChange: room => { for (const k in PLACES) if (PLACES[k].room === room.id) S.dirty.add(k); if (S.room === room && S.nav && !cell(S.x, S.y)?.free) [S.x, S.y] = nearest(S.x, S.y); } });
 const folk = crowd({ gl, sure, material, refresh: room => plans.refresh(room) });
@@ -198,9 +214,11 @@ const keys = new Set(), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), phone 
 const idx = (x, y) => { const n = S.nav, i = Math.floor((x - n.x0) / n.cell), j = Math.floor((y - n.y0) / n.cell); return i < 0 || j < 0 || i >= n.nx || j >= n.ny ? -1 : i * n.ny + j; };
 function cell(x, y) { const k = idx(x, y); return k < 0 ? null : { free: !S.nav.b[k], h: S.nav.h[k] * .005 }; }
 const above = () => S.rise > .9;      // high enough to pass over furniture; only walls stop you
-const can = (x, y, a = cell(S.x, S.y)) => { if (above()) { const k = idx(x, y); return k >= 0 && !S.nav.c[k]; } const c = cell(x, y); return c && c.free && (!a || Math.abs(c.h - a.h) < .26); };
+const can = (x, y, a = cell(S.x, S.y)) => { if (above()) { const k = idx(x, y); return k >= 0 && !S.nav.c[k]; } const c = cell(x, y); return c && c.free && (!a || Math.abs(c.h - a.h) < .3); };
 function nearest(x, y) { for (let r = 0; r < 4; r += .05) for (let a = 0; a < 6.283; a += .2) { const X = x + r * Math.cos(a), Y = y + r * Math.sin(a); if (cell(X, Y)?.free) return [X, Y]; } return [x, y]; }
-function clear(ax, ay, bx, by) { const d = Math.hypot(bx - ax, by - ay), n = Math.ceil(d / .04); let p = cell(ax, ay); for (let i = 1; i <= n; i++) { const c = cell(ax + (bx - ax) * i / n, ay + (by - ay) * i / n); if (!c || !c.free || Math.abs(c.h - p.h) > .26) return false; p = c; } return true; }
+let toward = 0;      // while walking to another place: the doorway wanted; the others count as closed
+const closed = (n, k) => toward && n.g && n.g[k] && n.g[k] !== toward;
+function clear(ax, ay, bx, by) { const d = Math.hypot(bx - ax, by - ay), n = Math.ceil(d / .04); let p = cell(ax, ay); for (let i = 1; i <= n; i++) { const c = cell(ax + (bx - ax) * i / n, ay + (by - ay) * i / n); if (!c || !c.free || Math.abs(c.h - p.h) > .3 || toward && closed(S.nav, idx(ax + (bx - ax) * i / n, ay + (by - ay) * i / n))) return false; p = c; } return true; }
 // A* over the 5 cm floor grid, then pulled straight. Ends at the closest reachable point.
 function route(tx, ty, reach = 1e9) {
   const n = S.nav, N = n.nx * n.ny, G = new Float32Array(N).fill(1e9), from = new Int32Array(N).fill(-1), done = new Uint8Array(N), heap = [], [sx, sy] = nearest(S.x, S.y), s = idx(sx, sy), si = Math.floor(s / n.ny), sj = s % n.ny, ti = (tx - n.x0) / n.cell, tj = (ty - n.y0) / n.cell;
@@ -208,7 +226,7 @@ function route(tx, ty, reach = 1e9) {
   const pop = () => { const t = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= heap[i][0]) break; [heap[c], heap[i]] = [heap[i], heap[c]]; i = c; } } return t[1]; };
   let best = s, bh = H(s); G[s] = 0; push(bh, s);
   while (heap.length) { const k = pop(); if (done[k]) continue; done[k] = 1; const h = H(k); if (h < bh) { bh = h; best = k; if (h < 1) break; } const i = Math.floor(k / n.ny), j = k % n.ny;
-    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const I = i + a, J = j + b; if (!a && !b || I < 0 || J < 0 || I >= n.nx || J >= n.ny) continue; const q = I * n.ny + J; if (done[q] || n.b[q] || Math.abs(I - si) > reach || Math.abs(J - sj) > reach || Math.abs(n.h[q] - n.h[k]) > 52 || (a && b && (n.b[i * n.ny + J] || n.b[I * n.ny + j]))) continue; const g = G[k] + (a && b ? 1.414 : 1); if (g < G[q]) { G[q] = g; from[q] = k; push(g + H(q), q); } } }
+    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const I = i + a, J = j + b; if (!a && !b || I < 0 || J < 0 || I >= n.nx || J >= n.ny) continue; const q = I * n.ny + J; if (done[q] || n.b[q] || closed(n, q) || Math.abs(I - si) > reach || Math.abs(J - sj) > reach || Math.abs(n.h[q] - n.h[k]) > 60 || (a && b && (n.b[i * n.ny + J] || n.b[I * n.ny + j]))) continue; const g = G[k] + (a && b ? 1.414 : 1); if (g < G[q]) { G[q] = g; from[q] = k; push(g + H(q), q); } } }
   const raw = []; for (let k = best; k >= 0; k = from[k]) raw.unshift([n.x0 + (Math.floor(k / n.ny) + .5) * n.cell, n.y0 + (k % n.ny + .5) * n.cell]);
   const out = []; let at = 0; while (at < raw.length - 1) { let k = raw.length - 1; while (k > at + 1 && !clear(...raw[at], ...raw[k])) k = at + Math.max(1, (k - at) * .7 | 0); out.push(raw[k]); at = k; } return out;
 }
@@ -244,19 +262,75 @@ function frameAll() { const C = CUTS[S.place], v = Math.tan(21 * Math.PI / 180),
 function makeRoom() { for (let i = 0; i < 40 && room() < .95; i++) { const X = S.x - Math.sin(S.yaw) * .05, Y = S.y + Math.cos(S.yaw) * .05; if (!can(X, Y)) break; S.x = X; S.y = Y; S.h = cell(X, Y).h; } S.pull = room(); }
 // How much of the 2.3 m follow distance is free of walls, 0..1
 function room() { const s = Math.sin(S.yaw), k = Math.cos(S.yaw), bx = s * 2.3 + k * .42, by = -k * 2.3 + s * .42; let f = 0; for (let i = 1; i <= 46; i++) { const q = idx(S.x + bx * i / 46, S.y + by * i / 46); if (q < 0 || S.nav.c[q]) break; f = i / 46; } return f; }
-function walkTo(x, y, v = null, steer = true) { S.path = route(x, y); S.face = v; S.aim = null; S.steer = steer; if (!S.path.length && v) S.aim = aimAt(v); }
+function walkTo(x, y, v = null, steer = true) { S.back = null; const k = idx(x, y); toward = k >= 0 && S.nav.g?.[k] || -1; S.path = route(x, y); toward = 0; S.face = v; S.aim = null; S.steer = steer; if (!S.path.length && v) S.aim = aimAt(v); }
+// ---------------------------------------------------------------- from place to place on foot
+let turned = 0, opening = null; const NONE = new THREE.Matrix4(), siteOf = R => R?.site || NONE, turnOf = R => SITE[R?.id]?.turn || 0, SKY = { day: 1, ev: 0, dip: 0, view: null, snap: true }, WP = new THREE.Vector3();
+// Every loaded room is set where it stands in the building, seen from the room you are in. near() decides which are drawn.
+function regroup() {
+  const inv = siteOf(S.room).clone().invert(); for (const id in ready) { const R = ready[id], g = R.group, me = R === S.room; g.matrixAutoUpdate = false; if (me) g.matrix.identity(); else g.matrix.copy(inv).multiply(siteOf(R)); R.back = g.matrix.clone().invert(); g.matrixWorldNeedsUpdate = true; g.visible = me; if (!g.parent) scene.add(g);
+    if (id !== 'out') { const C = CUTS[SITE[id].cut], W = me ? [] : C.walls; R.cut.uOutN.value = W.length; R.cut.uBk.value.set(...(!me && S.over && C.notch || [99, 99])); W.forEach(([a, b, d], i) => R.cut.uOut.value[i].set(a, -b, d, S.over ? 1.4 : .10)); } }      // the backs of these walls were baked dark, as nobody sees them from inside the room
+}
+function settleIn(R) { S.room = R; regroup(); const out = R.id === 'out'; cam.near = out && S.over ? .1 : .05; cam.far = 400; cam.updateProjectionMatrix(); $('#dock [data-act=arrange]').disabled = out; dress(R); }
+// Step over a threshold: same spot, same view, measured from the next place. Nothing is cut or faded.
+function pass(place) {
+  const P = PLACES[place], R = ready[P.room], A = S.room, from = S.place; if (!R || !R.nav[P.level]) return; const M = siteOf(R).clone().invert().multiply(siteOf(A)), t = turnOf(A) - turnOf(R), at = (x, y) => { WP.set(x, 0, -y).applyMatrix4(M); return [WP.x, -WP.z]; };
+  WP.set(S.x, S.nav.z + S.h, -S.y).applyMatrix4(M); const up = WP.y; if (S.path) S.path = S.path.map(p => at(...p)); [S.x, S.y] = at(S.x, S.y); S.yaw += t; S.body += t; turned = t; S.face = S.aim = S.detour = S.push = null; if (fly.t < 1) fly.t = 1;
+  if (R !== A) { if (A.src) plans.leave?.(); if (R.src) plans.enter(R); settleIn(R); } S.place = place; S.level = P.level; S.nav = R.nav[P.level]; S.h = up - S.nav.z; S.view = Object.keys(P.views)[0]; $('#start').hidden = true;
+  hud.enter().then(() => { if (S.place === place && P.label !== PLACES[from].label) hud.toast(P.name || P.label); }); shellBar(); if (S.goal) onward();
+}
+function threshold() { if (S.over || S.arrange || busy) return; const k = idx(S.x, S.y), g = k < 0 || !S.nav.g || S.nav.b[k] ? 0 : S.nav.g[k]; if (!g) return; const to = WAY.to[g], id = PLACES[to].room; if (ready[id]) return pass(to);
+  if (opening !== id) { opening = id; hud.toast('Opening the ' + PLACES[to].label); loadRoom(id).catch(() => { cache[id] = null; hud.toast(PLACES[to].label + ' did not load. Try again.'); }).finally(() => { opening = null; }); } }      // the door opens as soon as the room has arrived
+// Which connected area a spot of the building belongs to. A hallway floor is several; so are the closets. A room not loaded yet counts as one.
+const HALLS = ['outside', 'halls', 'upper'], navOf = p => ready[PLACES[p].room]?.nav[PLACES[p].level];
+function area(place, X, Y) { const n = navOf(place); if (!n) return place; const R = ready[PLACES[place].room], P = parts(n); if (R.inv) { WP.set(X, 0, -Y).applyMatrix4(R.inv); X = WP.x; Y = -WP.z; } const I = Math.floor((X - n.x0) / n.cell), J = Math.floor((Y - n.y0) / n.cell);
+  for (let r = 0; r < 14; r++) for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) { if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue; const i = I + a, j = J + b; if (i >= 0 && j >= 0 && i < n.nx && j < n.ny && P[i * n.ny + j]) return place + P[i * n.ny + j]; } return place; }
+const spot = (n, k) => [n.x0 + (Math.floor(k / n.ny) + .5) * n.cell, n.y0 + (k % n.ny + .5) * n.cell];
+function links() {
+  const key = Object.keys(ready).join(); if (WAY.key === key) return WAY.links; WAY.key = key; const L = WAY.links = {}, add = (a, b) => { (L[a] ??= new Set()).add(b); (L[b] ??= new Set()).add(a); };
+  for (const p of HALLS) { const n = navOf(p), P = parts(n); if (n.g) for (let k = 0; k < P.length; k++) if (n.g[k] && P[k]) add(p + P[k], area(WAY.to[n.g[k]], ...spot(n, k))); } return L;
+}
+// Walk all the way to a place, door by door
+const place = (p, x, y) => { const R = ready[PLACES[p].room]; if (!R?.site) return [x, y]; WP.set(x, 0, -y).applyMatrix4(R.site); return [WP.x, -WP.z]; };      // a spot of a room, in building metres
+function onward() {
+  const to = S.goal, v = (PLACES[to].views[S.goalView] || Object.values(PLACES[to].views)[0]).v, n = S.nav, site = siteOf(S.room), out = (x, y) => { WP.set(x, 0, -y).applyMatrix4(site); return [WP.x, -WP.z]; }, goal = area(to, ...place(to, v[0], v[1])); if (area(S.place, ...out(S.x, S.y)) === goal) { S.goal = S.goalView = null; return walkTo(v[0], v[1], v); }
+  const far = hops(links(), goal), at = nearest(S.x, S.y), Q = [idx(...at)], seen = new Uint8Array(n.b.length), exits = {}; seen[Q[0]] = 1;
+  for (let q = 0; q < Q.length; q++) { const k = Q[q], j = k % n.ny; if (n.g?.[k]) { exits[area(WAY.to[n.g[k]], ...out(...spot(n, k)))] ??= k; continue; } for (const m of [k - n.ny, k + n.ny, j ? k - 1 : -1, j < n.ny - 1 ? k + 1 : -1]) if (m >= 0 && m < seen.length && !seen[m] && !n.b[m] && Math.abs(n.h[m] - n.h[k]) <= 60) { seen[m] = 1; Q.push(m); } }      // the nearest way into each area, by walking distance
+  const best = Object.keys(exits).filter(a => a in far).sort((a, b) => far[a] - far[b])[0]; if (!best) return S.goal = null; const k = exits[best], [x, y] = spot(n, k); loadRoom(PLACES[WAY.to[n.g[k]]].room); walkTo(x, y); S.path.push([x, y]);
+}
+// Send a room's pictures and shaders to the graphics card a little at a time, so that it appears without a hitch
+async function primeRoom(R) {
+  if (R.warm) return; const T = new Set(); R.group.traverse(o => { for (const m of [o.material].flat()) if (m) for (const k in m) if (m[k]?.isTexture && m[k].image) T.add(m[k]); });
+  try { await renderer.compileAsync(R.group, cam, scene); } catch (e) { console.warn(e); } for (const t of T) { renderer.initTexture(t); await wait(12); } R.warm = true;
+}
+// Draw what can be seen through the doors nearby, and fetch rooms before you reach them
+let fetching = false;
+function near() {
+  if (S.over || !WAY) { if (S.place !== 'outside') for (const id in ready) ready[id].group.visible = ready[id] === S.room; return; }
+  WP.copy(cam.position).applyMatrix4(siteOf(S.room)); const show = new Set([S.room.id]), want = []; if (S.place !== 'outside' || S.y > -24) for (const d of WAY.doors) { const l = Math.hypot(WP.x - d.x, (WP.y - d.z - 1.4) * 2, WP.z + d.y); if (l > 17) continue; for (const p of [d.a, d.b]) { const id = PLACES[p].room; want.push([l, id]); if (l < 13 && (ready[id]?.warm || l < 1.5)) show.add(id); if (ready[id] && !ready[id].warm && !fetching && !busy) { fetching = true; primeRoom(ready[id]).finally(() => { fetching = false; }); } } }
+  for (const id in ready) ready[id].group.visible = show.has(id); if (!fetching && !busy) { const w = want.sort((a, b) => a[0] - b[0]).find(([, id]) => !ready[id]); if (w) { fetching = true; loadRoom(w[1]).then(primeRoom).catch(() => { cache[w[1]] = null; }).finally(() => setTimeout(() => { fetching = false; }, 400)); } }
+}
+// Outside it is day. Climbing the stairs, daylight fades and the lanterns take over; the rooms are always at night.
+function evening(dt) {
+  const quick = SKY.snap, e = k => quick ? 1 : 1 - Math.exp(-dt * k), z = S.nav.z + S.h, k = Math.max(0, Math.min(1, (z - .5) / 3)), day = S.place === 'outside' ? 1 : inHall() ? 1 - k * k * (3 - 2 * k) : 0; SKY.snap = false; SKY.day += (day - SKY.day) * e(4); if (SKY.day < .004) SKY.day = 0;
+  const view = S.place === 'outside' || inHall() && SKY.day > .5 ? 'AgX' : 'Neutral', L = S.room.meta.look, to = view === 'AgX' ? ready.out?.meta.look.exposure ?? L.exposure : S.room.id === 'out' ? -.35 : L.exposure;
+  if (view !== SKY.view) { SKY.dip = quick ? 1 : SKY.dip + dt / .16; if (SKY.dip >= 1) { SKY.view = view; SKY.ev = to; SKY.dip = quick ? 0 : 1; renderer.toneMapping = view === 'AgX' ? THREE.AgXToneMapping : THREE.NeutralToneMapping; } } else { SKY.dip = Math.max(0, SKY.dip - dt / .45); SKY.ev += (to - SKY.ev) * e(2.5); }
+  scene.background = SKY.day > .01 && ready.out ? ready.out.sky : DARK; scene.backgroundIntensity = SKY.day; SHELL.uDay.value = S.over && S.place === 'outside' ? 1 : SKY.day; SHELL.uMood.value = S.over ? 0 : (1 + 1.2 * SKY.day) * 3.2;
+  if (WAY?.lamps && !S.over) { WP.copy(cam.position).applyMatrix4(siteOf(S.room)); const a = WAY.lamps.map(([x, y, z]) => [x, z + .55, -y, Math.hypot(x - WP.x, (z + 1 - WP.y) * 2, y + WP.z)]).sort((p, q) => p[3] - q[3]); SHELL.uLamp.value.forEach((v, i) => a[i] ? v.set(a[i][0], a[i][1], a[i][2], 1) : v.set(0, -99, 0, 0)); for (const id in ready) if (id !== 'out') ready[id].cut.uLamp.value.forEach((v, i) => { const o = SHELL.uLamp.value[i]; WP.set(o.x, o.y, o.z).applyMatrix4(ready[id].inv); v.set(WP.x, WP.y, WP.z, o.w); }); }
+  for (const id in ready) if (id !== 'out') ready[id].cut.uMood.value = SHELL.uMood.value;
+  if (S.room.id === 'out') for (const m of skins) m.envMapIntensity = S.room.meta.probe.range * (.35 + 1.75 * SKY.day);
+}
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let busy = false;
 async function go(place, view, quiet) {
-  const to = PLACES[place].views[view]?.to; if (to) return go(to, view, quiet); const P = PLACES[place], v = view && P.views[view] ? view : Object.keys(P.views)[0], same = S.room && S.place && P.room !== 'out' && ready[P.room] === S.room;
-  if (busy) return; if (S.place === place) { S.view = v; if (S.over) { stand(P.views[v].v); return mode('eyes'); } walkTo(P.views[v].v[0], P.views[v].v[1], P.views[v].v); return; }
-  busy = true; keys.clear();
+  const to = PLACES[place].views[view]?.to; if (to) return go(to, view, quiet); const P = PLACES[place], v = view && P.views[view] ? view : Object.keys(P.views)[0], same = S.room && S.place && ready[P.room] === S.room && (P.room !== 'out' || !S.over && place !== 'outside' && S.place !== 'outside');
+  if (busy) return; if (S.place === place) { S.view = v; if (S.over) { stand(P.views[v].v); return mode('eyes'); } if (WAY && inHall()) { S.goal = place; S.goalView = v; onward(); } else walkTo(P.views[v].v[0], P.views[v].v[1], P.views[v].v); return; }
+  busy = true; keys.clear(); S.back = null;
   try {
-    if (S.arrange && place === 'outside') arrange(false);
+    if (S.arrange && P.room === 'out') arrange(false);
     if (!ready[P.room]) { $('#msg').textContent = place === 'outside' ? 'Walking up to the building' : 'Opening the ' + P.label; prog(0); $('#load').classList.remove('off'); } else if (S.place && !same) { $('#fade').classList.add('on'); await wait(360); }
     let R; try { R = await loadRoom(P.room); } catch (e) { console.error(e); cache[P.room] = null; $('#msg').textContent = 'The room did not load. Reload the page to try again.'; if (window.__ready) hud.toast(P.label + ' did not load. Try again.'); return; }
-    if (R.src) plans.enter(R); if (S.room !== R) { shut(); if (S.room) scene.remove(S.room.group); scene.add(R.group); S.room = R; const out = place === 'outside'; scene.background = R.sky || DARK; scene.backgroundIntensity = 1; cam.near = out ? .1 : .05; cam.far = out ? 400 : 110; cam.updateProjectionMatrix(); $('#dock [data-act=arrange]').disabled = out; const L = R.meta.look; renderer.toneMapping = L.view === 'AgX' ? THREE.AgXToneMapping : THREE.NeutralToneMapping; renderer.toneMappingExposure = 2 ** L.exposure; dress(R); }
-    if (same) glide(); S.place = place; S.level = P.level; S.nav = R.nav[P.level]; S.view = v; stand(P.views[v].v); if (S.over && place === 'outside') bringRooms(); shellBar(); if (S.arrange) plans.open(); await hud.enter(); if (!quiet) hud.toast(P.name || P.label); renderer.compile(scene, cam); window.__ready = true; nextDoor();
+    if (R.src) plans.enter(R); if (S.room !== R) { shut(); settleIn(R); }
+    if (same) glide(); S.place = place; S.level = P.level; S.nav = R.nav[P.level]; S.view = v; stand(P.views[v].v); SKY.snap = true; if (S.over && inHall()) mode('over'); else if (S.over && place === 'outside') bringRooms(); shellBar(); if (S.arrange) plans.open(); await hud.enter(); if (!quiet) hud.toast(P.name || P.label); renderer.compile(scene, cam); window.__ready = true; nextDoor();
   } finally { busy = false; $('#fade').classList.remove('on'); if (window.__ready) $('#load').classList.add('off'); }
 }
 // ---------------------------------------------------------------- the whole building, opened up
@@ -269,9 +343,9 @@ function comeClose(x, y, z, d) { glide(); O.t.set(x, z, -y); O.pol = Math.min(O.
 async function bringRooms() {            // also needed with the building whole, so flying in through a wall shows the finished rooms
   const need = Object.keys(SITE).filter(k => !ready[k]); if (need.length && S.doll) hud.toast('Bringing in the rooms');
   try { for (const k of Object.keys(SITE)) await loadRoom(k); } catch (e) { console.error(e); for (const k of need) if (!ready[k]) cache[k] = null; if (S.doll) hud.toast('The rooms did not load. Try again.'); S.doll = false; return shellBar(); }
-  if (S.place !== 'outside' || !S.over || inPlace()) return; for (const k in SITE) { const R = ready[k]; R.group.matrixAutoUpdate = false; R.group.matrix.copy(R.site); R.group.matrixWorldNeedsUpdate = true; R.group.visible = false; scene.add(R.group); const W = CUTS[SITE[k].cut].walls; R.cut.uOutN.value = W.length; R.cut.uBk.value.set(...(CUTS[SITE[k].cut].notch || [99, 99])); W.forEach(([a, b, d], i) => R.cut.uOut.value[i].set(a, -b, d, 1.4)); }   // the backs of these walls were baked dark, as nobody sees them from inside the room renderer.compile(scene, cam);
+  if (S.place !== 'outside' || !S.over) return; regroup();
 }
-function shut() { wipe = wall = SHELL.uOpen.value = SHELL.uWall.value = 0; for (const k in SITE) if (ready[k]) { const g = ready[k].group; scene.remove(g); g.matrix.identity(); g.matrixAutoUpdate = false; g.matrixWorldNeedsUpdate = true; g.visible = true; ready[k].cut.uOutN.value = 0; } }
+function shut() { wipe = wall = SHELL.uOpen.value = SHELL.uWall.value = 0; }
 function shellBar() {
   const on = S.over && S.doll; $('#shell').hidden = S.place !== 'outside'; $('#start').classList.toggle('up', S.place === 'outside'); $('#doll').setAttribute('aria-pressed', on); $('#floors').hidden = !on;
   for (const b of document.querySelectorAll('#floors button')) b.setAttribute('aria-pressed', +b.dataset.open === S.floor);
@@ -281,7 +355,7 @@ function setDoll(on) {
   if (on && (O.pol > 1.1 || gap(cam.position) === 0)) { if (fly.t >= 1) glide(); O.pol = Math.min(O.pol, .9); if (gap(cam.position) === 0) O.d = Math.max(O.d, 16); } shellBar();
 }
 function setFloor(n) { if (n === 2 && O.pol > .62) { glide(); O.pol = .62; } S.floor = n; shellBar(); }
-const inPlace = () => S.place === 'outside' && Object.keys(SITE).every(k => ready[k]?.group.parent);
+const inPlace = () => S.place === 'outside' && Object.keys(SITE).every(k => ready[k]);
 // ---------------------------------------------------------------- the guest
 const guest = new THREE.Group(), steps = {}, MAN = { stride: [1.24, 2.3], eye: 1.635 }; guest.visible = false; scene.add(guest); const GUEST = { uL: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uKz: { value: new THREE.Vector4(1, 1, 1, 1) }, uMix: { value: 0 } }; let skins = [], moves = null;
 const guestReady = gl.loadAsync('./assets/avatar.glb').then(g => {
@@ -300,12 +374,15 @@ function pose(dt) {
 }
 // ---------------------------------------------------------------- input
 const MOVE = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], KeyD: [1, 0] }, ACT = { KeyC: 'camera', KeyO: 'over', KeyL: 'arrange', KeyT: 'tour', KeyN: 'snap', KeyP: 'people', KeyB: 'guide', KeyG: 'lights', KeyJ: 'music', KeyM: 'plan', KeyK: 'color', KeyH: 'fold', KeyI: 'tags' };
-const modal = () => !!document.querySelector('dialog[open]'), take = () => { endTour(); $('#start').hidden = true; };
+const modal = () => !!document.querySelector('dialog[open]'), take = () => { S.goal = S.goalView = null; endTour(); $('#start').hidden = true; };
 function setEye(v) { S.eye = Math.max(1.067, Math.min(2.439, Math.round(v / .0254) * .0254)); $('#eye output').textContent = feet(S.eye); try { localStorage.setItem('velvet-lodge-eye', S.eye); } catch {} }
 function mode(m) {                       // eyes, follow or over
+  if (m === 'over' && inHall()) { S.back = { place: S.place, x: S.x, y: S.y, h: S.h, yaw: S.yaw, pitch: S.pitch, body: S.body }; S.doll = true; S.floor = S.place === 'upper' ? 3 : 2; become('outside'); O.t.set(S.x, S.h + .6, -S.y); O.az = .72; O.pol = .62; O.d = 24; }      // from a hallway: the whole building opened at this floor
+  else if (m !== 'over' && S.back) { const b = S.back; S.back = null; become(b.place); Object.assign(S, b); delete S.back; S.back = null; }
   if (S.place) { fly.p.copy(cam.position); fly.q.copy(cam.quaternion); fly.f = cam.fov; fly.t = matchMedia('(prefers-reduced-motion:reduce)').matches ? 1 : 0; }
-  S.over = m === 'over'; S.follow = m === 'follow'; S.pull = 0; keys.clear(); if (S.over) S.path = S.aim = null; for (const k of ['eyes', 'follow', 'over']) hud.press(k, k === m); $('#eye').hidden = S.over; $('#lift').hidden = false; S.rise = 0; if (S.place === 'outside' && S.over) bringRooms(); shellBar();
+  S.over = m === 'over'; S.follow = m === 'follow'; S.pull = 0; keys.clear(); if (S.over) S.path = S.aim = null; for (const k of ['eyes', 'follow', 'over']) hud.press(k, k === m); $('#eye').hidden = S.over; $('#lift').hidden = false; S.rise = 0; if (S.room) { regroup(); cam.near = S.room.id === 'out' && S.over ? .1 : .05; cam.updateProjectionMatrix(); } if (S.place === 'outside' && S.over) bringRooms(); shellBar();
 }
+function become(place) { S.path = S.aim = S.detour = null; S.place = place; S.level = PLACES[place].level; S.nav = S.room.nav[S.level]; S.view = Object.keys(PLACES[place].views)[0]; hud.enter(); }
 function arrange(on = !S.arrange) { S.arrange = on; if (on) { take(); if (!S.over) mode('over'); plans.open(); } else plans.close(); document.body.classList.toggle('arranging', on); $('#arrange').hidden = !on; hud.press('arrange', on); offset(); }
 // Keep the room centred in the space the panel leaves free
 function offset() { const w = innerWidth, h = innerHeight; if (!S.arrange) cam.clearViewOffset(); else if (phone.matches) cam.setViewOffset(w, h, 0, h * .16, w, h); else cam.setViewOffset(w, h, -164, 0, w, h); }
@@ -347,42 +424,44 @@ const lens = v => { S.fov = Math.max(38, Math.min(80, (S.fov || 66) + v)); };
 // Scrolling walks forward and back in the walking views; a pinch on a trackpad changes the lens. In Overview it zooms.
 canvas.addEventListener('wheel', e => { e.preventDefault(); if (!S.nav) return; const v = e.deltaY * (e.deltaMode ? 16 : 1); if (S.over) return zoom(Math.exp(Math.max(-60, Math.min(60, v)) * .0022), e.clientX, e.clientY); if (e.ctrlKey) return lens(v * .2); if (Math.abs(v) < Math.abs(e.deltaX)) return; take(); S.path = S.aim = S.face = null; S.steer = false; S.roll = Math.max(-2.5, Math.min(2.5, (S.roll * v > 0 ? 0 : S.roll) - Math.max(-120, Math.min(120, v)) * .006)); }, { passive: false });
 // Lift the camera off the floor while walking, up to just under the ceiling. Down to knee height; the eye height button puts you back.
-function rise(d) { if (!d) return; S.rise = Math.max(.4 - S.eye, Math.min(ROOMS[S.room.id].max[1] - .3 + (S.place === 'outside' ? 10 : 0) - eye(), S.rise + d)); }
+function rise(d) { if (!d) return; S.rise = Math.max(.4 - S.eye, Math.min(inHall() ? 2.75 - S.eye : ROOMS[S.room.id].max[1] - .3 + (S.place === 'outside' ? 10 : 0) - eye(), S.rise + d)); }
 // ---------------------------------------------------------------- frame
 function step(dt) {
   let fx = 0, fy = 0, turn = 0; for (const k of keys) { if (MOVE[k]) { fx += MOVE[k][0]; fy += MOVE[k][1]; } if (k === 'ArrowLeft' || k === 'KeyQ') turn++; if (k === 'ArrowRight' || k === 'KeyE') turn--; }
-  const overKeys = S.over && keys.size; if (!S.over) { const has = (...k) => k.some(c => keys.has(c)) ? 1 : 0; rise((has('PageUp', 'Up') - has('PageDown', 'Down')) * (S.place === 'outside' ? 5 : 1.6) * dt); } if (S.over) turn = 0; S.yaw += turn * 1.6 * dt; let vx = 0, vy = 0; const fast = keys.has('ShiftLeft') || keys.has('ShiftRight'), ox = S.x, oy = S.y;
+  const overKeys = S.over && keys.size; if (!S.over) { const has = (...k) => k.some(c => keys.has(c)) ? 1 : 0; rise((has('PageUp', 'Up') - has('PageDown', 'Down')) * (S.place === 'outside' ? 5 : 1.6) * dt); } if (S.over) turn = 0; S.yaw += turn * 1.6 * dt; let vx = 0, vy = 0; const fast = keys.has('ShiftLeft') || keys.has('ShiftRight'), ox = S.x, oy = S.y; let lx = 0, ly = 0; turned = 0;
   if (overKeys) { const on = (...k) => k.some(c => keys.has(c)) ? 1 : 0; fx = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'); const up = on('KeyE', 'PageUp', 'Up') - on('KeyQ', 'PageDown', 'Down'), v = Math.max(3, O.d * .4) * (fast ? 2.5 : 1) * dt, s = Math.sin(O.az), c = Math.cos(O.az);
     if (fx || fy || up) { O.t.x += (fx * c - fy * s) * v; O.t.z += (-fx * s - fy * c) * v; O.t.y += up * Math.max(2, Math.min(6, O.d * .12)) * (fast ? 2.5 : 1) * dt; hold(); } fx = fy = 0; }
+  const under = S.over ? null : cell(S.x, S.y), climb = under?.free ? Math.max(.12, Math.min(1, .12 / Math.abs(under.h - S.h || .01))) : 1;      // steep stairs are taken slowly
   if (fx || fy) { const l = Math.hypot(fx, fy), s = Math.sin(S.yaw), c = Math.cos(S.yaw), sp = (fast ? 3 : 1.5) * (S.place === 'outside' ? 1.7 : 1); vx = (fx * c - fy * s) / l * sp; vy = (fx * s + fy * c) / l * sp;
-    move(vx / sp, vy / sp, sp * dt);
-  } else if (S.path) { let go = (fast ? 3 : 1.7) * (S.place === 'outside' ? 2.4 : 1) * dt; while (go > 0 && S.path.length) { const [tx, ty] = S.path[0], d = Math.hypot(tx - S.x, ty - S.y); if (d <= go) { S.x = tx; S.y = ty; go -= d; S.path.shift(); } else { S.x += (tx - S.x) / d * go; S.y += (ty - S.y) / d * go; go = 0; } }
+    move(vx / sp, vy / sp, sp * dt * climb);
+  } else if (S.path) { let go = (fast ? 3 : 1.7) * (S.place === 'outside' ? 2.4 : 1) * dt * climb; while (go > 0 && S.path.length) { const [tx, ty] = S.path[0], d = Math.hypot(tx - S.x, ty - S.y); if (d <= go) { S.x = tx; S.y = ty; go -= d; S.path.shift(); } else { S.x += (tx - S.x) / d * go; S.y += (ty - S.y) / d * go; go = 0; } }
     if (!S.path.length) { S.path = null; if (S.face) S.aim = aimAt(S.face); S.face = null; } }
-  if (S.over || S.path) S.roll = 0; if (S.roll) { const g = Math.abs(S.roll) < .01 ? S.roll : S.roll * (1 - Math.exp(-dt * 8)), w = Math.sign(g); S.roll -= g; if (Math.abs(S.roll) < 1e-4) S.roll = 0; move(-Math.sin(S.yaw) * w, Math.cos(S.yaw) * w, Math.min(Math.abs(g) * (S.place === 'outside' ? 2 : 1), 7 * dt)); }
-  if (!fx && !fy && !P0 && !S.roll) S.detour = S.push = null; settle(dt);
-  const mx = S.x - ox, my = S.y - oy, m = Math.hypot(mx, my), ease = k => 1 - Math.exp(-dt * k); S.pace += (m / Math.max(dt, 1e-4) - S.pace) * ease(10);
+  if (S.over || S.path) S.roll = 0; if (S.roll) { const g = Math.abs(S.roll) < .01 ? S.roll : S.roll * (1 - Math.exp(-dt * 8)), w = Math.sign(g); S.roll -= g; if (Math.abs(S.roll) < 1e-4) S.roll = 0; move(-Math.sin(S.yaw) * w, Math.cos(S.yaw) * w, Math.min(Math.abs(g) * (S.place === 'outside' ? 2 : 1), 7 * dt * climb)); }
+  if (!fx && !fy && !P0 && !S.roll) S.detour = S.push = null; settle(dt); if (ox !== S.x || oy !== S.y) { lx = S.x - ox; ly = S.y - oy; const c = cell(S.x, S.y); if (c?.free) S.h += (c.h - S.h) * (1 - Math.exp(-dt * 10)); } threshold();
+  const spun = lx || ly ? turned : 0, mx = lx * Math.cos(spun) - ly * Math.sin(spun), my = lx * Math.sin(spun) + ly * Math.cos(spun), m = Math.hypot(mx, my), ease = k => 1 - Math.exp(-dt * k); S.pace += (m / Math.max(dt, 1e-4) - S.pace) * ease(10);
   if (m > 1e-4) { const h = Math.atan2(-mx, my); S.body += wrap(h - S.body) * ease(9); if (S.path && S.steer) { S.yaw += wrap(h - S.yaw) * ease(2.6); S.pitch += (-.04 - S.pitch) * ease(1.6); } }
   else if (S.aim) { const a = wrap(S.aim.yaw - S.yaw), b = S.aim.pitch - S.pitch; S.yaw += a * ease(3); S.pitch += b * ease(3); S.body += wrap(S.aim.yaw - S.body) * ease(4); if (Math.abs(a) + Math.abs(b) < .004) S.aim = null; }
-  const c = cell(S.x, S.y); if (c?.free) S.h += (c.h - S.h) * ease(10);
-  // Following: the camera stays at 5 ft, over the guest's shoulder, and never enters a wall.
-  let X = S.x, Y = S.y; if (S.follow) { const s = Math.sin(S.yaw), k = Math.cos(S.yaw), bx = s * 2.3 + k * .42, by = -k * 2.3 + s * .42; const f = room(); S.pull = f < S.pull ? f : S.pull + (f - S.pull) * ease(4); X += bx * S.pull; Y += by * S.pull; }
+  if (!m) { const c = cell(S.x, S.y); if (c?.free) S.h += (c.h - S.h) * ease(10); }
+  // Following: the camera stays at 5 ft, over the guest's shoulder, and closes in quickly where a wall is behind.
+  let X = S.x, Y = S.y; if (S.follow) { const s = Math.sin(S.yaw), k = Math.cos(S.yaw), bx = s * 2.3 + k * .42, by = -k * 2.3 + s * .42; const f = room(); S.pull += (f - S.pull) * ease(f < S.pull ? 14 : 3); X += bx * S.pull; Y += by * S.pull; }
   cam.position.set(X, eye() + S.rise, -Y); cam.rotation.set(S.pitch, S.yaw, 0); let fov = S.fov || 66;
   if (S.over) { const s = Math.sin(O.pol); cam.position.set(O.t.x + O.d * s * Math.sin(O.az), Math.max(.12, O.t.y + O.d * Math.cos(O.pol)), O.t.z + O.d * s * Math.cos(O.az)); cam.lookAt(O.t); if (O.pol < .03) cam.rotation.z = 0; fov = 42; }
   if (fly.t < 1) { fly.t = Math.min(1, fly.t + dt / .9); const e = fly.t * fly.t * (3 - 2 * fly.t); cam.position.lerpVectors(fly.p, cam.position, e); cam.quaternion.slerpQuaternions(fly.q, cam.quaternion, e); fov = fly.f + (fov - fly.f) * e; }
-  if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(); lift(dt); cutaway(); pose(dt); if (S.follow && S.pull < .5 || S.over && fly.t < .4) guest.visible = false;
+  if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(); near(); lift(dt); evening(dt); cutaway(); pose(dt); if (S.follow && S.pull < .5 || S.over && fly.t < .4) guest.visible = false;
 }
 function lift(dt) {
   const open = !!(S.over && S.doll && inPlace());
   const quick = matchMedia('(prefers-reduced-motion:reduce)').matches; wall = open ? Math.min(1, wall + dt / .9) : Math.max(0, wall - dt / .9); if (quick) wall = open ? 1 : 0; SHELL.uWall.value = wall * wall * (3 - 2 * wall);
   const to = open ? 1 : 0; wipe = to > wipe ? Math.min(1, wipe + dt / 1.5) : Math.max(0, wipe - dt / 1.1); if (quick) wipe = to; const e = wipe * wipe * (3 - 2 * wipe); SHELL.uOpen.value = e; const lt = S.floor === 2 ? 1 : 0; low = lt > low ? Math.min(1, low + dt / .8) : Math.max(0, low - dt / .8); SHELL.uLow.value = low;
-  if (S.place === 'outside') { SHELL.uIn.value = S.over && gap(cam.position) === 0 ? 1 : 0; for (const k in SITE) if (ready[k]) ready[k].group.visible = (wall > 0 || S.over && gap(cam.position) < 3) && !((k === 'sky' || k === 'rebekah') && low > .3 && wipe > .3); const p = cam.position; SHELL.uSide.value.set(p.x > 7.6 ? 1 : 0, p.x < -7.6 ? 1 : 0, p.z > 15 ? 1 : 0, p.z < -15 ? 1 : 0); }
+  if (S.place !== 'outside' || !S.over) SHELL.uIn.value = 0; else { SHELL.uIn.value = S.over && gap(cam.position) === 0 ? 1 : 0; for (const k in SITE) if (ready[k]) ready[k].group.visible = (wall > 0 || S.over && gap(cam.position) < 3) && !((k === 'sky' || k === 'rebekah') && low > .3 && wipe > .3); const p = cam.position; SHELL.uSide.value.set(p.x > 7.6 ? 1 : 0, p.x < -7.6 ? 1 : 0, p.z > 15 ? 1 : 0, p.z < -15 ? 1 : 0); }
 }
 const LP = new THREE.Vector3();
 function cutRoom(R, C, p, on) { const u = R.cut; u.uKeep.value = 0; u.uN.value = 0; u.uTop.value = 99; if (!on) return; if (p.y > C.top) u.uTop.value = C.top; for (const [a, b, d, h] of C.walls) if (p.x * a - p.z * b > d) u.uPl.value[u.uN.value++].set(a, -b, d, h); }
 function cutaway() {
-  const p = cam.position, far = S.over ? fly.t : 1 - fly.t, on = S.over || fly.t < 1, out = S.place === 'outside'; renderer.toneMappingExposure = 2 ** S.room.meta.look.exposure * (out ? 1 : S.lit) * (1 + (out ? 0 : S.place === 'sky' ? .7 : .2) * (on ? far : 0));
+  const p = cam.position, far = S.over ? fly.t : 1 - fly.t, on = S.over || fly.t < 1, out = S.place === 'outside'; renderer.toneMappingExposure = 2 ** SKY.ev * (1 - .94 * Math.min(1, SKY.dip)) * (SKY.view === 'AgX' ? 1 : S.lit) * (1 + (out ? 0 : S.place === 'sky' ? .7 : .2) * (on ? far : 0));
   S.room.cut.uCam.value.copy(cam.matrixWorld); cutRoom(S.room, CUTS[S.place], p, on);
-  if (out) for (const k in SITE) if (ready[k]) { ready[k].cut.uCam.value.multiplyMatrices(ready[k].inv, cam.matrixWorld); cutRoom(ready[k], CUTS[SITE[k].cut], LP.copy(p).applyMatrix4(ready[k].inv), wall > 0); for (let i = 0; i < ready[k].cut.uN.value; i++) ready[k].cut.uPl.value[i].w = Math.min(ready[k].cut.uPl.value[i].w, .03); ready[k].cut.uKeep.value = k === 'hall' ? 1 : 0; const top = CUTS[SITE[k].cut].top; ready[k].cut.uTop.value = wipe === 0 ? 99 : low > 0 && k === 'hall' ? Math.min(top, 6.7 + (2.15 - 6.7) * low) : top; }
+  for (const k in ready) if (ready[k] !== S.room) ready[k].cut.uCam.value.multiplyMatrices(ready[k].back, cam.matrixWorld); if (!S.over) { for (const k in ready) if (ready[k] !== S.room) { ready[k].cut.uN.value = 0; ready[k].cut.uTop.value = 99; ready[k].cut.uKeep.value = 0; } return; }
+  if (out) for (const k in SITE) if (ready[k]) { cutRoom(ready[k], CUTS[SITE[k].cut], LP.copy(p).applyMatrix4(ready[k].inv), wall > 0); for (let i = 0; i < ready[k].cut.uN.value; i++) ready[k].cut.uPl.value[i].w = Math.min(ready[k].cut.uPl.value[i].w, .03); ready[k].cut.uKeep.value = k === 'hall' ? 1 : 0; const top = CUTS[SITE[k].cut].top; ready[k].cut.uTop.value = wipe === 0 ? 99 : low > 0 && k === 'hall' ? Math.min(top, 6.7 + (2.15 - 6.7) * low) : top; }
 }
 // Floor plan drawn from the live room, so moved furniture shows on the map.
 function shoot(place) {
@@ -404,9 +483,9 @@ async function tour() {
 // Where the band plays, in each room's own metres. Elsewhere you hear the Ballroom through the walls.
 const music = band(), STAGE = { hall: [-6.4, 0], sky: [4.7, -5] };
 const light = lighting({ S, PLACES, music, toast: t => hud.toast(t), changed: ids => { clearTimeout(light.wait); light.wait = setTimeout(() => { for (const k in PLACES) if (ids.includes(PLACES[k].room) && !light.rooms[PLACES[k].room].prog) S.dirty.add(k); }, 900); } });
-function listen() { if (!music.on) return; const s = STAGE[S.room.id], c = cam.position; if (!s) return music.hear(S.place === 'outside' ? 14 : 9, 0, true); const dx = s[0] - c.x, dy = s[1] + c.z, d = Math.hypot(dx, dy), e = cam.matrixWorld.elements; music.hear(d, (dx * e[0] - dy * e[2]) / (d + 1.5), false); }
+function listen() { if (!music.on) return; const s = STAGE[S.room.id], c = cam.position; if (!s) return music.hear(S.place === 'outside' ? 14 : inHall() ? Math.max(4, Math.min(14, Math.hypot(c.x - .9, c.y - 5, c.z + 7) * .8)) : 9, 0, true); const dx = s[0] - c.x, dy = s[1] + c.z, d = Math.hypot(dx, dy), e = cam.matrixWorld.elements; music.hear(d, (dx * e[0] - dy * e[2]) / (d + 1.5), false); }
 function act(a) {
-  if (a === 'camera') mode(S.over ? 'eyes' : S.follow ? 'over' : 'follow'); if (a === 'eyes' || a === 'follow' || a === 'over') { if (a === 'over' && S.over) frameAll(); mode(a); } if (a === 'arrange') S.place === 'outside' ? hud.toast('Go inside to arrange furniture') : arrange();
+  if (a === 'camera') mode(S.over ? 'eyes' : S.follow ? 'over' : 'follow'); if (a === 'eyes' || a === 'follow' || a === 'over') { if (a === 'over' && S.over) frameAll(); mode(a); } if (a === 'arrange') S.room.id === 'out' ? hud.toast('Go into a room to arrange furniture') : arrange();
   if (a === 'tour') S.tour ? (endTour(), S.path = null) : tour();
   if (a === 'people') folk.toggle().then(on => { hud.press('people', on); hud.toast(['ballroom', 'mezzanine', 'sky', 'outside'].includes(S.place) ? on ? 'People shown' : 'People hidden' : 'Guests are in the Ballroom and Sky Lounge: ' + (on ? 'shown' : 'hidden')); });
   if (a === 'guide') { keys.clear(); $('#guide').showModal(); } if (a === 'plan') { keys.clear(); hud.plan(); }
@@ -455,7 +534,7 @@ const hud = (() => {
   pc.addEventListener('click', e => { const r = pc.getBoundingClientRect(), [x, y] = MAPS[S.place].from((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); $('#plan').close(); take(); walkTo(x, y); });
   async function enter() {
     const P = PLACES[S.place]; pics[S.place] = await img(S.place);
-    $('#rooms').replaceChildren(...Object.entries(PLACES).map(([k, p]) => { const b = btn(p.name || p.label, () => { if (k === S.place && $('#rooms').classList.contains('tucked')) return tuck('rooms', false); take(); if (k !== S.place) go(k); }); b.setAttribute('aria-pressed', k === S.place); return b; }), roomFold); light.sync(); { const row = $('#rooms'), b = row.querySelector('[aria-pressed=true]'); if (b) row.scrollLeft = b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2; }
+    $('#rooms').replaceChildren(...Object.entries(PLACES).map(([k, p]) => { const b = btn(p.name || p.label, () => { if (k === S.place && !S.over && $('#rooms').classList.contains('tucked')) return tuck('rooms', false); take(); if (k !== S.place) go(k); }); b.setAttribute('aria-pressed', k === S.place); return b; }), roomFold); light.sync(); { const row = $('#rooms'), b = row.querySelector('[aria-pressed=true]'); if (b) row.scrollLeft = b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2; }
     list = [...Object.entries(P.views).filter(([, o]) => o.sign).map(([t, o]) => ({ t, p: o.sign, f: () => go(S.place, t) })), ...DOORS[S.place].map(([k, p, t]) => ({ t: t || 'To the ' + PLACES[k].label, p, door: true, f: () => go(k) })), ...(S.place === 'outside' ? Object.entries(INSIDE).map(([k, p]) => ({ t: PLACES[k].label, p, door: true, open: true, fl: ({ ballroom: 0, pool: 2, closets: 2 })[k] ?? 3, f: () => { mode('follow'); go(k); } })) : []), ...(S.place === 'outside' ? Object.entries(SPOTS).flatMap(([fl, o]) => Object.entries(o).map(([t, p]) => ({ t: t.trim(), p, door: true, open: true, spot: true, fl: +fl, f: () => comeClose(p[0], p[1], p[2] - .8, 9) }))) : [])];
     for (const l of list) { l.b = btn(l.t, () => { take(); l.f(); }, l.door ? 'room off' : 'off'); } signs.replaceChildren(...list.map(l => l.b)); for (const l of list) { l.w = l.b.offsetWidth; l.hh = l.b.offsetHeight; }
   }
@@ -471,13 +550,13 @@ const hud = (() => {
 })();
 for (const bar of ['#dock', '#mood']) $(bar).addEventListener('click', e => { const b = e.target.closest('button'); if (b?.dataset.act) { if (b.dataset.act !== 'tour') $('#start').hidden = true; act(b.dataset.act); b.blur(); } });
 $('#eye').addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.dataset.tuck) { if (!b.dataset.d) S.rise = 0; setEye(b.dataset.d ? S.eye + +b.dataset.d : EYE); b.blur(); } }); $('#arrange [data-done]').onclick = () => arrange(false);
-$('#mini').onclick = () => act('plan'); $('#walkin').onclick = () => { take(); canvas.focus(); if (S.place === 'outside') go('ballroom'); }; $('#doll').onclick = e => { setDoll(!(S.over && S.doll)); e.currentTarget.blur(); }; $('#floors').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { b.blur(); setFloor(+b.dataset.open); } });
+$('#mini').onclick = () => act('plan'); $('#walkin').onclick = () => { take(); canvas.focus(); if (S.place !== 'outside') return; if (!WAY || S.over) return go('halls'); S.goal = 'ballroom'; onward(); }; $('#doll').onclick = e => { setDoll(!(S.over && S.doll)); e.currentTarget.blur(); }; $('#floors').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { b.blur(); setFloor(+b.dataset.open); } });
 for (const b of document.querySelectorAll('#lift button')) { const k = b.dataset.lift, end = () => keys.delete(k); b.addEventListener('pointerdown', e => { take(); keys.add(k); try { b.setPointerCapture(e.pointerId); } catch {} }); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, end); b.addEventListener('contextmenu', e => e.preventDefault()); b.addEventListener('click', e => { if (!e.detail) { const d = k === 'Up' ? .5 : -.5; if (S.over) { O.t.y += d; hold(); } else rise(d); } else b.blur(); }); }
 $('#tourin').onclick = () => tour();
 for (const d of document.querySelectorAll('dialog')) { d.querySelector('[data-close]').onclick = () => d.close(); d.addEventListener('click', e => e.target === d && d.close()); }
 function size() { const w = innerWidth, h = innerHeight; if (!w || !h) return; cam.aspect = w / h; offset(); cam.updateProjectionMatrix(); renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); comp.setPixelRatio(ratio); comp.setSize(w, h); }
 hud.press('people', folk.on); tags(kept('tags') !== '0'); { const t = kept('tab'), f = (kept('folded') || '').split(','); if (t === 'color' || t === 'scenes') tab(t); for (const k of FOLDS) if (f.includes(k)) tuck(k, true); } addEventListener('resize', size); size();
-let last = 0, acc = 0, n = 0; window.__lodge = { S, O, plans, mode, arrange, setEye, cam, go, act, walkTo, route, renderer, step, hud, PLACES, ready, light, tab, setDoll, setFloor, SHELL, folk, fps: 0 };
+let last = 0, acc = 0, n = 0; window.__lodge = { S, O, SKY, keys, plans, mode, pass, loadRoom, walkThere: p => { S.goal = p; onward(); }, near, regroup, WAY: () => WAY, arrange, setEye, cam, go, act, walkTo, route, renderer, step, hud, PLACES, ready, light, tab, setDoll, setFloor, SHELL, folk, fps: 0 };
 renderer.setAnimationLoop(t => { const dt = Math.min(.05, (t - last) / 1000 || 0); acc += t - last; last = t; light.tick(dt); sweep(dt); if (S.room) { const u = light.u(S.room.id); if (u) { for (let i = 0; i < 4; i++) GUEST.uL.value[i].copy(u.uL.value[i]); GUEST.uKz.value.copy(u.uKz.value); GUEST.uMix.value = u.uMix.value; } else GUEST.uMix.value = 0; } S.lit += (LEVELS[S.lights][1] - S.lit) * (1 - Math.exp(-dt * 3.2)); if (!S.nav || busy && !window.__ready) return; step(dt); if (S.dirty.size && !plans.dragging) { cam.updateMatrixWorld(); replan(); cutaway(); } comp.render(); hud.draw(); listen();
   if (++n === 60) { const ms = acc / 60; window.__lodge.fps = 1000 / ms; n = 0; acc = 0; if (ms > 30 && ratio > 1 && !document.hidden) { ratio = Math.max(1, ratio * .8); size(); } } });
 const seen = (() => { try { return +localStorage.getItem('velvet-lodge-eye'); } catch { return 0; } })(); setEye(seen > 1 ? seen : EYE); mode({ eyes: 'eyes', overview: 'over' }[q.get('camera')] || (q.get('view') === 'overview' ? 'over' : 'follow'));
