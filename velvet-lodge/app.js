@@ -189,7 +189,7 @@ async function loadRoom(id) {
 }
 const prog = v => $('#bar i').style.width = (v * 100).toFixed(0) + '%';
 // ---------------------------------------------------------------- walking
-const S = { place: null, view: null, room: null, nav: null, x: 0, y: 0, h: 0, yaw: 0, pitch: 0, path: null, face: null, aim: null, steer: false, follow: false, body: 0, pace: 0, phase: 0, pull: 0, tour: null, eye: EYE, over: false, lights: 0, lit: 1, arrange: false, doll: false, floor: 3, level: 'main', dirty: new Set() };
+const S = { rise: 0, stick: null, place: null, view: null, room: null, nav: null, x: 0, y: 0, h: 0, yaw: 0, pitch: 0, path: null, face: null, aim: null, steer: false, follow: false, body: 0, pace: 0, phase: 0, pull: 0, tour: null, eye: EYE, over: false, lights: 0, lit: 1, arrange: false, doll: false, floor: 3, level: 'main', dirty: new Set() };
 const O = { t: new THREE.Vector3(), az: 0, pol: 1, d: 10 }, fly = { t: 1, p: new THREE.Vector3(), q: new THREE.Quaternion(), f: 66 };
 const plans = layouts({ scene, cam, canvas, S, material, tex, toast: t => hud.toast(t), onChange: room => { for (const k in PLACES) if (PLACES[k].room === room.id) S.dirty.add(k); if (S.room === room && S.nav && !cell(S.x, S.y)?.free) [S.x, S.y] = nearest(S.x, S.y); } });
 const folk = crowd({ gl, sure, material, refresh: room => plans.refresh(room) });
@@ -212,7 +212,7 @@ function route(tx, ty) {
 }
 const eye = () => S.nav.z + S.h + S.eye, bearing = (x, y) => Math.atan2(-(x - S.x), y - S.y);
 function aimAt(v) { return { yaw: bearing(v[2], v[3]), pitch: Math.atan2(v[4] - eye(), Math.hypot(v[2] - S.x, v[3] - S.y)) }; }
-function stand(v) { [S.x, S.y] = nearest(v[0], v[1]); S.h = cell(S.x, S.y)?.h || 0; S.path = S.face = S.aim = null; const a = aimAt(v); S.yaw = S.body = a.yaw; S.pitch = a.pitch; S.pull = 0; if (S.follow) makeRoom(); frameAll(); }
+function stand(v) { [S.x, S.y] = nearest(v[0], v[1]); S.h = cell(S.x, S.y)?.h || 0; S.rise = 0; S.path = S.face = S.aim = null; const a = aimAt(v); S.yaw = S.body = a.yaw; S.pitch = a.pitch; S.pull = 0; if (S.follow) makeRoom(); frameAll(); }
 function frameAll() { const C = CUTS[S.place], v = Math.tan(21 * Math.PI / 180), h = v * cam.aspect; O.t.set(C.look[0], C.look[2], -C.look[1]); O.az = C.az; O.pol = C.pol; O.d = C.r * (S.place === 'outside' && cam.aspect < 1 ? .84 : 1) / Math.min(v, h * .92); }
 function makeRoom() { for (let i = 0; i < 40 && room() < .95; i++) { const X = S.x - Math.sin(S.yaw) * .05, Y = S.y + Math.cos(S.yaw) * .05; if (!can(X, Y)) break; S.x = X; S.y = Y; S.h = cell(X, Y).h; } S.pull = room(); }
 // How much of the 2.3 m follow distance is free of walls, 0..1
@@ -277,7 +277,7 @@ const modal = () => !!document.querySelector('dialog[open]'), take = () => { end
 function setEye(v) { S.eye = Math.max(1.067, Math.min(2.439, Math.round(v / .0254) * .0254)); $('#eye output').textContent = feet(S.eye); try { localStorage.setItem('velvet-lodge-eye', S.eye); } catch {} }
 function mode(m) {                       // eyes, follow or over
   if (S.place) { fly.p.copy(cam.position); fly.q.copy(cam.quaternion); fly.f = cam.fov; fly.t = matchMedia('(prefers-reduced-motion:reduce)').matches ? 1 : 0; }
-  S.over = m === 'over'; S.follow = m === 'follow'; S.pull = 0; keys.clear(); if (S.over) S.path = S.aim = null; for (const k of ['eyes', 'follow', 'over']) hud.press(k, k === m); $('#eye').hidden = S.over; $('#lift').hidden = !S.over; if (S.place === 'outside' && S.over) bringRooms(); shellBar();
+  S.over = m === 'over'; S.follow = m === 'follow'; S.pull = 0; keys.clear(); stick(); if (S.over) S.path = S.aim = null; for (const k of ['eyes', 'follow', 'over']) hud.press(k, k === m); $('#eye').hidden = S.over; $('#lift').hidden = false; S.rise = 0; if (S.place === 'outside' && S.over) bringRooms(); shellBar();
 }
 function arrange(on = !S.arrange) { S.arrange = on; if (on) { take(); if (!S.over) mode('over'); plans.open(); } else plans.close(); document.body.classList.toggle('arranging', on); $('#arrange').hidden = !on; hud.press('arrange', on); offset(); }
 // Keep the room centred in the space the panel leaves free
@@ -288,8 +288,8 @@ addEventListener('keydown', e => {
   if (S.arrange) { if (e.code === 'Escape') return plans.deselect() || arrange(false); if (plans.selected) { if (e.code === 'KeyR') return plans.turn(e.shiftKey ? -15 : 15); if (/^(Delete|Backspace)$/.test(e.code)) { e.preventDefault(); return plans.remove(); }
     if (/^Arrow/.test(e.code)) { e.preventDefault(); const a = S.over ? O.az + Math.PI / 2 : S.yaw + Math.PI / 2, q = Math.round((a + { ArrowUp: 0, ArrowLeft: Math.PI / 2, ArrowDown: Math.PI, ArrowRight: -Math.PI / 2 }[e.code]) / (Math.PI / 2)) * Math.PI / 2; return plans.nudge(.05 * Math.round(Math.cos(q)), .05 * Math.round(Math.sin(q))); } } }
   if (ACT[e.code] && !e.repeat) { e.preventDefault(); return act(ACT[e.code]); } if (e.code === 'BracketLeft' || e.code === 'BracketRight') return setEye(S.eye + (e.code === 'BracketLeft' ? -.0508 : .0508));
-  if (MOVE[e.code] || /^Arrow|^Key[QE]$/.test(e.code) || S.over && /^Page(Up|Down)$/.test(e.code)) { e.preventDefault(); keys.add(e.code); S.path = S.aim = null; take(); } else if (/^Shift/.test(e.code)) keys.add(e.code); });
-addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+  if (MOVE[e.code] || /^Arrow|^Key[QE]$/.test(e.code) || /^Page(Up|Down)$/.test(e.code)) { e.preventDefault(); keys.add(e.code); S.path = S.aim = null; take(); } else if (/^Shift/.test(e.code)) keys.add(e.code); });
+addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); stick(); });
 let P0 = null; const fingers = new Map(); let pinch = null;
 // Overview camera: O.t is the point it turns about. Slides keep the ground under the pointer; lifts move straight up and down.
 const LIMIT = { out: [45, .2, 24, 45] }, hold = () => { const B = ROOMS[S.room.id], L = LIMIT[S.room.id], t = O.t; if (L) { t.x = Math.max(-L[0], Math.min(L[0], t.x)); t.y = Math.max(L[1], Math.min(L[2], t.y)); t.z = Math.max(-L[3], Math.min(L[3], t.z)); } else { t.x = Math.max(B.min[0] - 4, Math.min(B.max[0] + 4, t.x)); t.y = Math.max(0, Math.min(B.max[1] + 4, t.y)); t.z = Math.max(B.min[2] - 4, Math.min(B.max[2] + 4, t.z)); } };
@@ -302,26 +302,36 @@ const zoom = (f, x = innerWidth / 2, y = innerHeight / 2) => {
   RAY.setFromCamera(W0.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2, 0), cam); const o = RAY.ray.origin, d = RAY.ray.direction, n = cam.getWorldDirection(W0), D = Math.min(S.place === 'outside' ? 90 : 60, O.d * f), along = O.t.clone().sub(o).dot(n) / Math.max(.2, d.dot(n));
   if (D >= NEAREST) { if (along > 0) O.t.lerp(o.clone().addScaledVector(d, along), 1 - D / O.d); O.d = D; } else { O.t.addScaledVector(d, Math.max(O.d, 4) * (1 - f)); O.d = NEAREST; } hold();
 };
+// Hold the right button (or Control-drag) and pull: you walk that way, faster the further you pull.
+const ring = document.createElement('div'); ring.id = 'stick'; ring.hidden = true; ring.append(document.createElement('i')); document.body.append(ring);
+function stick(e) {
+  if (!e) { S.stick = null; ring.hidden = true; if (P0) P0.from = null; return; }
+  P0.from ??= [e.clientX, e.clientY]; const x = e.clientX - P0.from[0], y = P0.from[1] - e.clientY, d = Math.hypot(x, y), m = Math.max(0, Math.min(1, (d - 8) / 100)), q = Math.min(1, 34 / (d || 1));
+  S.stick = m ? [x / d * m, e.shiftKey ? 0 : y / d * m, e.shiftKey ? y / d * m : 0] : null; if (m) { S.path = S.aim = S.face = null; S.steer = false; } ring.hidden = false; ring.style.transform = `translate(${P0.from[0]}px,${P0.from[1]}px)`; ring.firstChild.style.transform = `translate(${x * q}px,${-y * q}px)`;
+}
 canvas.addEventListener('contextmenu', e => e.preventDefault()); canvas.addEventListener('mousedown', e => e.button === 1 && e.preventDefault()); canvas.addEventListener('auxclick', e => e.preventDefault());   // no browser autoscroll
-canvas.addEventListener('pointerdown', e => { if (!S.nav) return; fingers.set(e.pointerId, [e.clientX, e.clientY]); try { canvas.setPointerCapture(e.pointerId); } catch {} if (fingers.size === 2) { plans.up(); P0 = null; pinch = null; return; } if (fingers.size > 2) return;
-  P0 = { x: e.clientX, y: e.clientY, id: e.pointerId, d: 0, b: e.button, pan: e.button === 2 || e.shiftKey, lift: e.button === 1 || e.altKey, piece: S.arrange && e.button === 0 && !e.shiftKey && !e.altKey && plans.down(e) }; canvas.classList.add('drag'); });
+canvas.addEventListener('pointerdown', e => { if (!S.nav) return; fingers.set(e.pointerId, [e.clientX, e.clientY]); try { canvas.setPointerCapture(e.pointerId); } catch {} if (fingers.size === 2) { plans.up(); stick(); P0 = null; pinch = null; return; } if (fingers.size > 2) return;
+  stick(); P0 = { x: e.clientX, y: e.clientY, id: e.pointerId, d: 0, b: e.ctrlKey ? 2 : e.button, ctrl: e.ctrlKey, from: e.button === 2 || e.ctrlKey ? [e.clientX, e.clientY] : null, pan: e.button === 1 || e.shiftKey, lift: e.button === 2 || e.ctrlKey || e.altKey, piece: S.arrange && e.button === 0 && !e.shiftKey && !e.altKey && !e.ctrlKey && plans.down(e) }; canvas.classList.add('drag'); });
 canvas.addEventListener('pointermove', e => {
   if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [e.clientX, e.clientY]);
   if (fingers.size === 2) { const [a, b] = [...fingers.values()], n = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; if (pinch) { if (S.over) { zoom(pinch.d / n.d); pan(n.x - pinch.x, n.y - pinch.y); } else lens((pinch.d - n.d) * .1); } pinch = n; return; }
   if (!P0 || e.pointerId !== P0.id) return; const dx = e.clientX - P0.x, dy = e.clientY - P0.y, k = cam.fov * Math.PI / 180 / innerHeight; P0.d += Math.abs(dx) + Math.abs(dy); P0.x = e.clientX; P0.y = e.clientY; if (P0.d < 6) return; if (P0.piece) return plans.move(e); take();
-  if (S.over) { if (P0.lift) raise(dx, dy); else if (P0.pan) pan(dx, dy); else { O.az -= dx * .0055; O.pol = Math.max(.02, Math.min(2.3, O.pol - dy * .0045)); } return; }
+  if (S.over) { if (P0.lift || e.buttons & 2) raise(dx, dy); else if (P0.pan) pan(dx, dy); else { O.az -= dx * .0055; O.pol = Math.max(.02, Math.min(2.3, O.pol - dy * .0045)); } return; }
+  if (e.buttons & 2 || P0.ctrl) return stick(e); if (P0.from) stick();
   S.steer = false; S.aim = null; S.yaw += dx * k; S.pitch = Math.max(-1.35, Math.min(1.35, S.pitch + dy * k)); });
-const up = e => { fingers.delete(e.pointerId); pinch = null; canvas.classList.remove('drag'); if (P0?.piece) plans.up(); else if (P0 && P0.b === 0 && P0.d < 6 && e.type === 'pointerup' && S.nav) { if (S.arrange && plans.deselect()) { P0 = null; return; } const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam); const o = r.ray.origin, d = r.ray.direction, t = (S.nav.z + S.h - o.y) / d.y; if (!S.arrange && t > 0 && t < (S.over || S.place === 'outside' ? 90 : 18)) { take(); walkTo(o.x + d.x * t, -(o.z + d.z * t), null, false); } } P0 = null; };
+const up = e => { fingers.delete(e.pointerId); pinch = null; stick(); canvas.classList.remove('drag'); if (P0?.piece) plans.up(); else if (P0 && P0.b === 0 && P0.d < 6 && e.type === 'pointerup' && S.nav) { if (S.arrange && plans.deselect()) { P0 = null; return; } const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam); const o = r.ray.origin, d = r.ray.direction, t = (S.nav.z + S.h - o.y) / d.y; if (!S.arrange && t > 0 && t < (S.over || S.place === 'outside' ? 90 : 18)) { take(); walkTo(o.x + d.x * t, -(o.z + d.z * t), null, false); } } P0 = null; };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
 const lens = v => { S.fov = Math.max(38, Math.min(80, (S.fov || 66) + v)); };
 canvas.addEventListener('wheel', e => { e.preventDefault(); const v = e.deltaY * (e.deltaMode ? 16 : 1); S.over ? zoom(Math.exp(Math.max(-60, Math.min(60, v)) * .0022), e.clientX, e.clientY) : lens(v * .02); }, { passive: false });
+// Lift the camera off the floor while walking, up to just under the ceiling. The floor is as low as it goes.
+function rise(d) { if (!d) return; S.rise = Math.max(0, Math.min(ROOMS[S.room.id].max[1] - .3 + (S.place === 'outside' ? 10 : 0) - eye(), S.rise + d)); }
 // ---------------------------------------------------------------- frame
 function step(dt) {
   let fx = 0, fy = 0, turn = 0; for (const k of keys) { if (MOVE[k]) { fx += MOVE[k][0]; fy += MOVE[k][1]; } if (k === 'ArrowLeft' || k === 'KeyQ') turn++; if (k === 'ArrowRight' || k === 'KeyE') turn--; }
-  const overKeys = S.over && keys.size; if (S.over) turn = 0; S.yaw += turn * 1.6 * dt; let vx = 0, vy = 0; const fast = keys.has('ShiftLeft') || keys.has('ShiftRight'), ox = S.x, oy = S.y;
+  const pull = !S.over && S.stick; if (pull) { fx += pull[0]; fy += pull[1]; } const overKeys = S.over && keys.size; if (!S.over) { const has = (...k) => k.some(c => keys.has(c)) ? 1 : 0; rise((has('PageUp', 'Up') - has('PageDown', 'Down') + (pull ? pull[2] : 0)) * (S.place === 'outside' ? 5 : 1.6) * dt); } if (S.over) turn = 0; S.yaw += turn * 1.6 * dt; let vx = 0, vy = 0; const fast = keys.has('ShiftLeft') || keys.has('ShiftRight'), ox = S.x, oy = S.y;
   if (overKeys) { const on = (...k) => k.some(c => keys.has(c)) ? 1 : 0; fx = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'); const up = on('KeyE', 'PageUp', 'Up') - on('KeyQ', 'PageDown', 'Down'), v = Math.max(3, O.d * .4) * (fast ? 2.5 : 1) * dt, s = Math.sin(O.az), c = Math.cos(O.az);
     if (fx || fy || up) { O.t.x += (fx * c - fy * s) * v; O.t.z += (-fx * s - fy * c) * v; O.t.y += up * Math.max(2, Math.min(6, O.d * .12)) * (fast ? 2.5 : 1) * dt; hold(); } fx = fy = 0; }
-  if (fx || fy) { const l = Math.hypot(fx, fy), s = Math.sin(S.yaw), c = Math.cos(S.yaw), sp = (fast ? 3 : 1.5) * (S.place === 'outside' ? 1.7 : 1); vx = (fx * c - fy * s) / l * sp; vy = (fx * s + fy * c) / l * sp;
+  if (fx || fy) { const l = Math.hypot(fx, fy), s = Math.sin(S.yaw), c = Math.cos(S.yaw), sp = (pull ? Math.min(1, l) * (fast ? 4.5 : 3) : fast ? 3 : 1.5) * (S.place === 'outside' ? 1.7 : 1); vx = (fx * c - fy * s) / l * sp; vy = (fx * s + fy * c) / l * sp;
     if (can(S.x + vx * dt, S.y + vy * dt)) { S.x += vx * dt; S.y += vy * dt; } else for (const r of [.4, -.4, .8, -.8, 1.2, -1.2, 1.45, -1.45]) { const k = (Math.cos(r) + .1) * dt, X = S.x + (vx * Math.cos(r) - vy * Math.sin(r)) * k, Y = S.y + (vx * Math.sin(r) + vy * Math.cos(r)) * k; if (can(X, Y)) { S.x = X; S.y = Y; break; } }
   } else if (S.path) { let go = (fast ? 3 : 1.7) * (S.place === 'outside' ? 2.4 : 1) * dt; while (go > 0 && S.path.length) { const [tx, ty] = S.path[0], d = Math.hypot(tx - S.x, ty - S.y); if (d <= go) { S.x = tx; S.y = ty; go -= d; S.path.shift(); } else { S.x += (tx - S.x) / d * go; S.y += (ty - S.y) / d * go; go = 0; } }
     if (!S.path.length) { S.path = null; if (S.face) S.aim = aimAt(S.face); S.face = null; } }
@@ -331,7 +341,7 @@ function step(dt) {
   const c = cell(S.x, S.y); if (c) S.h += (c.h - S.h) * ease(10);
   // Following: the camera stays at 5 ft, over the guest's shoulder, and never enters a wall.
   let X = S.x, Y = S.y; if (S.follow) { const s = Math.sin(S.yaw), k = Math.cos(S.yaw), bx = s * 2.3 + k * .42, by = -k * 2.3 + s * .42; const f = room(); S.pull = f < S.pull ? f : S.pull + (f - S.pull) * ease(4); X += bx * S.pull; Y += by * S.pull; }
-  cam.position.set(X, eye(), -Y); cam.rotation.set(S.pitch, S.yaw, 0); let fov = S.fov || 66;
+  cam.position.set(X, eye() + S.rise, -Y); cam.rotation.set(S.pitch, S.yaw, 0); let fov = S.fov || 66;
   if (S.over) { const s = Math.sin(O.pol); cam.position.set(O.t.x + O.d * s * Math.sin(O.az), Math.max(.12, O.t.y + O.d * Math.cos(O.pol)), O.t.z + O.d * s * Math.cos(O.az)); cam.lookAt(O.t); if (O.pol < .03) cam.rotation.z = 0; fov = 42; }
   if (fly.t < 1) { fly.t = Math.min(1, fly.t + dt / .9); const e = fly.t * fly.t * (3 - 2 * fly.t); cam.position.lerpVectors(fly.p, cam.position, e); cam.quaternion.slerpQuaternions(fly.q, cam.quaternion, e); fov = fly.f + (fov - fly.f) * e; }
   if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(); lift(dt); cutaway(); pose(dt); if (S.follow && S.pull < .5 || S.over && fly.t < .4) guest.visible = false;
@@ -437,7 +447,7 @@ const hud = (() => {
 for (const bar of ['#dock', '#mood']) $(bar).addEventListener('click', e => { const b = e.target.closest('button'); if (b?.dataset.act) { if (b.dataset.act !== 'tour') $('#start').hidden = true; act(b.dataset.act); b.blur(); } });
 $('#eye').addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.dataset.tuck) { setEye(b.dataset.d ? S.eye + +b.dataset.d : EYE); b.blur(); } }); $('#arrange [data-done]').onclick = () => arrange(false);
 $('#mini').onclick = () => act('plan'); $('#walkin').onclick = () => { take(); canvas.focus(); if (S.place === 'outside') go('ballroom'); }; $('#doll').onclick = e => { setDoll(!(S.over && S.doll)); e.currentTarget.blur(); }; $('#floors').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { b.blur(); setFloor(+b.dataset.open); } });
-for (const b of document.querySelectorAll('#lift button')) { const k = b.dataset.lift, end = () => keys.delete(k); b.addEventListener('pointerdown', e => { take(); keys.add(k); try { b.setPointerCapture(e.pointerId); } catch {} }); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, end); b.addEventListener('contextmenu', e => e.preventDefault()); b.addEventListener('click', e => { if (!e.detail) { O.t.y += k === 'Up' ? .5 : -.5; hold(); } else b.blur(); }); }
+for (const b of document.querySelectorAll('#lift button')) { const k = b.dataset.lift, end = () => keys.delete(k); b.addEventListener('pointerdown', e => { take(); keys.add(k); try { b.setPointerCapture(e.pointerId); } catch {} }); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, end); b.addEventListener('contextmenu', e => e.preventDefault()); b.addEventListener('click', e => { if (!e.detail) { const d = k === 'Up' ? .5 : -.5; if (S.over) { O.t.y += d; hold(); } else rise(d); } else b.blur(); }); }
 $('#tourin').onclick = () => tour();
 for (const d of document.querySelectorAll('dialog')) { d.querySelector('[data-close]').onclick = () => d.close(); d.addEventListener('click', e => e.target === d && d.close()); }
 function size() { const w = innerWidth, h = innerHeight; if (!w || !h) return; cam.aspect = w / h; offset(); cam.updateProjectionMatrix(); renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); comp.setPixelRatio(ratio); comp.setSize(w, h); }

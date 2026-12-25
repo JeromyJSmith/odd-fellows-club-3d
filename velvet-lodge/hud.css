@@ -80,3 +80,7 @@ dt{max-width:150px}
 .notags #signs{visibility:hidden}
 @media(max-height:900px){#mood{display:flex;flex-direction:row;align-items:stretch}#mood .tuck{min-width:34px;display:grid;place-content:center}}
 @media(max-width:1400px){#compass{width:262px;height:44px}}
+#stick{position:fixed;left:-42px;top:-42px;width:84px;height:84px;border-radius:50%;border:1.5px solid rgba(255,226,168,.55);background:rgba(24,6,8,.28);pointer-events:none}#stick[hidden]{display:none}#stick i{position:absolute;left:31px;top:31px;width:22px;height:22px;border-radius:50%;background:#ffd896}
+#eye:not([hidden])+#lift{bottom:calc(max(18px,env(safe-area-inset-bottom)) + 92px)}#eye.tucked:not([hidden])+#lift{display:none}
+@media(max-width:860px){#eye:not([hidden])+#lift{bottom:calc(172px + env(safe-area-inset-bottom))}#start:not([hidden])~#eye:not([hidden])+#lift{display:none}}
+@media(max-width:860px){#shell:not([hidden])~#eye:not([hidden])+#lift{bottom:calc(258px + env(safe-area-inset-bottom))}}
