@@ -101,6 +101,7 @@ async function material(name, group, meta, env, id, room) {
   const lit = group !== 'V'; if (lit) { jobs.push(tex(`./assets/${meta.room}_lm_${group}.jpg`, true, 1, 1).then(t => m.lightMap = t)); m.lightMapIntensity = meta.lm[group] * Math.PI; } else m.vertexColors = true;
   if (s.trans) { m.transparent = true; m.depthWrite = false; m.opacity = s.alpha ? Math.min(.8, s.alpha + .25) : name === 'glass_clear' ? .34 : name.startsWith('glass') ? .24 : .82; if (!name.startsWith('glass')) m.color.multiplyScalar(.6); m.roughness = .05; }
   if (/leaf|rose|petal|glass_(panel|lun)|rug_runner|screen/.test(name)) m.side = THREE.DoubleSide;
+  if (id === 'out' && Math.abs(s.rough - .92) < .005) m.side = THREE.DoubleSide;      // the chipped stone is a thin skin
   m.envMap = env; m.envMapIntensity = meta.probe.range * (s.metal ? 1 : .85);
   const B = ROOMS[id], p = meta.probe.pos, sheen = new THREE.Color(...(s.sheen_t || [1, 1, 1])).multiplyScalar((s.sheen || 0) * .5);
   const glowBar = id === 'hall' && name === 'brass_flute';
@@ -189,7 +190,7 @@ async function loadRoom(id) {
 }
 const prog = v => $('#bar i').style.width = (v * 100).toFixed(0) + '%';
 // ---------------------------------------------------------------- walking
-const S = { rise: 0, detour: null, side: 0, balk: 0, jam: 0, push: null, place: null, view: null, room: null, nav: null, x: 0, y: 0, h: 0, yaw: 0, pitch: 0, path: null, face: null, aim: null, steer: false, follow: false, body: 0, pace: 0, phase: 0, pull: 0, tour: null, eye: EYE, over: false, lights: 0, lit: 1, arrange: false, doll: false, floor: 3, level: 'main', dirty: new Set() };
+const S = { roll: 0, rise: 0, detour: null, side: 0, balk: 0, jam: 0, push: null, place: null, view: null, room: null, nav: null, x: 0, y: 0, h: 0, yaw: 0, pitch: 0, path: null, face: null, aim: null, steer: false, follow: false, body: 0, pace: 0, phase: 0, pull: 0, tour: null, eye: EYE, over: false, lights: 0, lit: 1, arrange: false, doll: false, floor: 3, level: 'main', dirty: new Set() };
 const O = { t: new THREE.Vector3(), az: 0, pol: 1, d: 10 }, fly = { t: 1, p: new THREE.Vector3(), q: new THREE.Quaternion(), f: 66 };
 const plans = layouts({ scene, cam, canvas, S, material, tex, toast: t => hud.toast(t), onChange: room => { for (const k in PLACES) if (PLACES[k].room === room.id) S.dirty.add(k); if (S.room === room && S.nav && !cell(S.x, S.y)?.free) [S.x, S.y] = nearest(S.x, S.y); } });
 const folk = crowd({ gl, sure, material, refresh: room => plans.refresh(room) });
@@ -343,7 +344,8 @@ canvas.addEventListener('pointermove', e => {
 const up = e => { fingers.delete(e.pointerId); pinch = null; canvas.classList.remove('drag'); if (P0?.piece) plans.up(); else if (P0 && P0.b === 0 && P0.d < 6 && e.type === 'pointerup' && S.nav) { if (S.arrange && plans.deselect()) { P0 = null; return; } const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam); const o = r.ray.origin, d = r.ray.direction, t = (S.nav.z + S.h - o.y) / d.y; if (!S.arrange && t > 0 && t < (S.over || S.place === 'outside' ? 90 : 18)) { take(); walkTo(o.x + d.x * t, -(o.z + d.z * t), null, false); } } P0 = null; };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
 const lens = v => { S.fov = Math.max(38, Math.min(80, (S.fov || 66) + v)); };
-canvas.addEventListener('wheel', e => { e.preventDefault(); const v = e.deltaY * (e.deltaMode ? 16 : 1); S.over ? zoom(Math.exp(Math.max(-60, Math.min(60, v)) * .0022), e.clientX, e.clientY) : lens(v * .02); }, { passive: false });
+// Scrolling walks forward and back in the walking views; a pinch on a trackpad changes the lens. In Overview it zooms.
+canvas.addEventListener('wheel', e => { e.preventDefault(); if (!S.nav) return; const v = e.deltaY * (e.deltaMode ? 16 : 1); if (S.over) return zoom(Math.exp(Math.max(-60, Math.min(60, v)) * .0022), e.clientX, e.clientY); if (e.ctrlKey) return lens(v * .2); if (Math.abs(v) < Math.abs(e.deltaX)) return; take(); S.path = S.aim = S.face = null; S.steer = false; S.roll = Math.max(-2.5, Math.min(2.5, (S.roll * v > 0 ? 0 : S.roll) - Math.max(-120, Math.min(120, v)) * .006)); }, { passive: false });
 // Lift the camera off the floor while walking, up to just under the ceiling. Down to knee height; the eye height button puts you back.
 function rise(d) { if (!d) return; S.rise = Math.max(.4 - S.eye, Math.min(ROOMS[S.room.id].max[1] - .3 + (S.place === 'outside' ? 10 : 0) - eye(), S.rise + d)); }
 // ---------------------------------------------------------------- frame
@@ -356,7 +358,8 @@ function step(dt) {
     move(vx / sp, vy / sp, sp * dt);
   } else if (S.path) { let go = (fast ? 3 : 1.7) * (S.place === 'outside' ? 2.4 : 1) * dt; while (go > 0 && S.path.length) { const [tx, ty] = S.path[0], d = Math.hypot(tx - S.x, ty - S.y); if (d <= go) { S.x = tx; S.y = ty; go -= d; S.path.shift(); } else { S.x += (tx - S.x) / d * go; S.y += (ty - S.y) / d * go; go = 0; } }
     if (!S.path.length) { S.path = null; if (S.face) S.aim = aimAt(S.face); S.face = null; } }
-  if (!fx && !fy && !P0) S.detour = S.push = null; settle(dt);
+  if (S.over || S.path) S.roll = 0; if (S.roll) { const g = Math.abs(S.roll) < .01 ? S.roll : S.roll * (1 - Math.exp(-dt * 8)), w = Math.sign(g); S.roll -= g; if (Math.abs(S.roll) < 1e-4) S.roll = 0; move(-Math.sin(S.yaw) * w, Math.cos(S.yaw) * w, Math.min(Math.abs(g) * (S.place === 'outside' ? 2 : 1), 7 * dt)); }
+  if (!fx && !fy && !P0 && !S.roll) S.detour = S.push = null; settle(dt);
   const mx = S.x - ox, my = S.y - oy, m = Math.hypot(mx, my), ease = k => 1 - Math.exp(-dt * k); S.pace += (m / Math.max(dt, 1e-4) - S.pace) * ease(10);
   if (m > 1e-4) { const h = Math.atan2(-mx, my); S.body += wrap(h - S.body) * ease(9); if (S.path && S.steer) { S.yaw += wrap(h - S.yaw) * ease(2.6); S.pitch += (-.04 - S.pitch) * ease(1.6); } }
   else if (S.aim) { const a = wrap(S.aim.yaw - S.yaw), b = S.aim.pitch - S.pitch; S.yaw += a * ease(3); S.pitch += b * ease(3); S.body += wrap(S.aim.yaw - S.body) * ease(4); if (Math.abs(a) + Math.abs(b) < .004) S.aim = null; }
