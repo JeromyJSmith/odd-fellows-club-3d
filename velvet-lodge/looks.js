@@ -15,7 +15,7 @@ const THIN = [[/^leaf|^stem/, [.62, 1, .16, .42]], [/^(rose|petal)/, [1, .34, .3
 const pick = (L, n) => L.find(([r]) => r.test(n))?.[1], FLOOR = /^(floor|oak_floor|honey_floor|checker)$/;
 function grain(name, s, id) {
   if (s.es || s.trans || /^(mirror|night|screen|glass|lens)/.test(name)) return [1, 0, 0, 0];
-  if (id === 'out' && name.startsWith('own')) return s.metal ? [40, .04, 0, .10] : s.rough > .7 ? [13, .035, .0009, .06] : [30, .05, .0004, .10];      // stone and paint of the outside, kept to its own colour
+  if (id === 'out' && name.startsWith('own')) return s.metal ? [40, .04, 0, .10] : s.color && !s.tex && s.rough > .8 && s.color[0] > s.color[2] * 1.7 ? [13, .24, .0016, .06] : s.rough > .7 ? [13, .035, .0009, .06] : [30, .05, .0004, .10];      // rough sandstone: pale and dark patches; then plaster, and paint
   return pick(KIND, name) || [30, .04, .0002, .08];
 }
 const HEAD = `uniform vec4 uGrain, uThin; uniform float uRim, dGrain, dThin, dRim; varying vec3 vObj;
