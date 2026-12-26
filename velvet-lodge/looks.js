@@ -117,5 +117,5 @@ export function looks({ renderer, scene, cam, comp, still }) {
       if (!indoors || over) dull(); else if (turn || !on.mirror) mirror(cuts, id); if (!turn || !casters.length || !on.shadow) shadows(casters);
     },
     ease() { for (const k of ['mirror', 'air', 'shadow']) if (on[k]) { on[k] = false; return true; } return false; },      // too slow: drop the dearest thing first
-    pause(f) { const a = air.enabled; air.enabled = false; dull(); f(); air.enabled = a; } };
+    pause(f) { const a = air.enabled, s = SH.uShOn.value; air.enabled = false; SH.uShOn.value = 0; dull(); f(); air.enabled = a; SH.uShOn.value = s; } };
 }

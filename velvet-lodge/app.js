@@ -474,13 +474,13 @@ function cutaway() {
   for (const k in ready) if (ready[k] !== S.room) ready[k].cut.uCam.value.multiplyMatrices(ready[k].back, cam.matrixWorld); if (!S.over) { for (const k in ready) if (ready[k] !== S.room) { ready[k].cut.uN.value = 0; ready[k].cut.uTop.value = 99; ready[k].cut.uKeep.value = 0; } return; }
   if (out) for (const k in SITE) if (ready[k]) { cutRoom(ready[k], CUTS[SITE[k].cut], LP.copy(p).applyMatrix4(ready[k].inv), wall > 0); for (let i = 0; i < ready[k].cut.uN.value; i++) ready[k].cut.uPl.value[i].w = Math.min(ready[k].cut.uPl.value[i].w, .03); ready[k].cut.uKeep.value = k === 'hall' ? 1 : 0; const top = CUTS[SITE[k].cut].top; ready[k].cut.uTop.value = wipe === 0 ? 99 : low > 0 && k === 'hall' ? Math.min(top, 6.7 + (2.15 - 6.7) * low) : top; }
 }
-// Floor plan drawn from the live room, so moved furniture shows on the map.
+// Floor plan drawn from the live room, so moved furniture shows on the map: only this room, without the building around it or the light beams.
 function shoot(place) {
   const M = MAPS[place], A = innerWidth / innerHeight, vh = Math.max(M.h, M.w / A), o = new THREE.OrthographicCamera(-vh * A / 2, vh * A / 2, vh / 2, -vh / 2, .01, 30), hall = PLACES[place].room === 'hall', CUT = S.room.cut, top = CUTS[place].plan, V3 = THREE.Vector3;
   o.matrixAutoUpdate = false; o.matrix.makeBasis(hall ? new V3(0, 0, -1) : new V3(1, 0, 0), hall ? new V3(-1, 0, 0) : new V3(0, 0, -1), new V3(0, 1, 0)).setPosition(M.c[0], top + 6, -M.c[1]); o.updateMatrixWorld(true);
-  const pass = comp.passes[0], g = guest.visible, x = renderer.toneMappingExposure; pass.camera = o; CUT.uCam.value.copy(o.matrixWorld); CUT.uN.value = 0; CUT.uTop.value = top; guest.visible = false; renderer.toneMappingExposure = x * 1.6; fx.pause(() => folk.without(() => comp.render()));
+  const pass = comp.passes[0], g = guest.visible, x = renderer.toneMappingExposure, hid = [...Object.values(ready).filter(R => R !== S.room).map(R => R.group), ...beams].filter(q => q.visible); for (const q of hid) q.visible = false; pass.camera = o; CUT.uCam.value.copy(o.matrixWorld); CUT.uN.value = 0; CUT.uTop.value = top; guest.visible = false; renderer.toneMappingExposure = x * 2; fx.pause(() => folk.without(() => comp.render()));
   const c = document.createElement('canvas'); c.height = Math.min(1200, canvas.height); c.width = Math.round(c.height * M.w / M.h); const w = canvas.width * M.w / (vh * A), h = canvas.height * M.h / vh; c.getContext('2d').drawImage(canvas, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h, 0, 0, c.width, c.height);
-  pass.camera = cam; CUT.uCam.value.copy(cam.matrixWorld); guest.visible = g; renderer.toneMappingExposure = x; return c;
+  pass.camera = cam; CUT.uCam.value.copy(cam.matrixWorld); guest.visible = g; for (const q of hid) q.visible = true; renderer.toneMappingExposure = x; return c;
 }
 function replan() { for (const k of [...S.dirty]) if (PLACES[k].room === S.room?.id) { S.dirty.delete(k); hud.setPlan(k, plans.pristine() && !light.custom(S.room.id) ? null : shoot(k)); } }
 // ---------------------------------------------------------------- tour
