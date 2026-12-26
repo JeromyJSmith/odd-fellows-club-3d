@@ -1,0 +1,34 @@
+{
+  "schema": 2,
+  "package": "velvet_lodge",
+  "bundleName": "materials",
+  "shaderBundleFileName": "material.materials.9c896356.shaderbundle",
+  "sidecarFileName": "material.materials.9c896356.fmat.json",
+  "defines": [],
+  "materials": {
+    "AirBeam": {
+      "entryName": "AirBeam",
+      "source": "assets/materials/air_beam.fmat"
+    },
+    "AirDust": {
+      "entryName": "AirDust",
+      "source": "assets/materials/air_dust.fmat"
+    },
+    "AirShaft": {
+      "entryName": "AirShaft",
+      "source": "assets/materials/air_shaft.fmat"
+    },
+    "RoomFloor": {
+      "entryName": "RoomFloor",
+      "source": "assets/materials/room_floor.fmat"
+    },
+    "RoomGlass": {
+      "entryName": "RoomGlass",
+      "source": "assets/materials/room_glass.fmat"
+    },
+    "RoomSurface": {
+      "entryName": "RoomSurface",
+      "source": "assets/materials/room_surface.fmat"
+    }
+  }
+}

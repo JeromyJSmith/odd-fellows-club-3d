@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<base href="/odd-fellows-club-3d/ballroom/">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A new-look preview of the Ballroom at the Odd Fellows Hall, Boulder: velvet, brass, leather and flickering candles.">
+<meta name="mobile-web-app-capable" content="yes">
+<title>The Ballroom, new look preview</title>
+<link rel="icon" type="image/png" href="../velvet-lodge/icon-64.png">
+<style>
+html,body{margin:0;height:100%;background:#120a0c;color:#f1e3d3;font:16px/1.5 -apple-system,system-ui,sans-serif}
+#wait{position:fixed;inset:0;display:grid;place-content:center;gap:10px;text-align:center;padding:24px;background:#120a0c;transition:opacity .6s;z-index:5}
+#wait h1{font:500 30px/1.2 Georgia,serif;margin:0}#wait p{margin:0;color:#cbb6a2}
+#wait.gone{opacity:0;pointer-events:none}
+#bar{position:fixed;left:16px;bottom:16px;z-index:6;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;max-width:calc(100vw - 32px);box-sizing:border-box;padding:9px 14px;border-radius:10px;background:#1a0f12e6;font-size:14px}
+#bar a{color:#f3c27a}
+</style>
+</head>
+<body>
+<div id="wait" role="status"><h1>Opening the Ballroom</h1><p>This is a large download, about 55 MB. A computer works best.</p></div>
+<div id="bar"><span>Drag to look. W A S D or arrow keys to walk. Q and E for down and up.</span><a href="../velvet-lodge/">Walk the whole building</a></div>
+<script>
+const wait=document.getElementById('wait');
+addEventListener('flutter-first-frame',()=>wait.classList.add('gone'));
+</script>
+<script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

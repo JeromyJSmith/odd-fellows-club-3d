@@ -1,0 +1,575 @@
+{
+ "room": "closets",
+ "lm": {
+  "A": 1.5271797180175781,
+  "B": 6.725187301635742
+ },
+ "vrange": 4.0,
+ "probe": {
+  "range": 12.0,
+  "pos": [
+   0.1,
+   0,
+   1.55
+  ]
+ },
+ "look": {
+  "view": "Khronos PBR Neutral",
+  "exposure": -1.0
+ },
+ "specs": {
+  "walnut": {
+   "color": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "tex": "walnut_albedo.webp",
+   "tint": [
+    0.78,
+    0.66,
+    0.58
+   ],
+   "rough": 0.44,
+   "ntex": "walnut_normal.webp",
+   "ns": 0.18,
+   "metal": 0,
+   "scale": 0.9,
+   "sheen": 0,
+   "sheen_t": [
+    1,
+    1,
+    1
+   ],
+   "es": 0,
+   "trans": 0,
+   "spec": 0.5,
+   "coat": 0.15
+  },
+  "drape": {
+   "color": [
+    0.27,
+    0.004,
+    0.008
+   ],
+   "rough": 0.8,
+   "ntex": "velvet_normal.webp",
+   "ns": 0.25,
+   "metal": 0,
+   "scale": 0.8,
+   "sheen": 0.5,
+   "sheen_t": [
+    1,
+    0.1,
+    0.1
+   ],
+   "es": 0,
+   "trans": 0,
+   "spec": 0.5,
+   "coat": 0
+  },
+  "hall_white": {
+   "color": [
+    0.84,
+    0.82,
+    0.77
+   ],
+   "rough": 0.82,
+   "ntex": "plaster_normal.webp",
+   "ns": 0.45,
+   "metal": 0,
+   "scale": 1.4,
+   "sheen": 0,
+   "sheen_t": [
+    1,
+    1,
+    1
+   ],
+   "es": 0,
+   "trans": 0,
+   "spec": 0.5,
+   "coat": 0
+  },
+  "hall_ceiling": {
+   "color": [
+    0.86,
+    0.84,
+    0.8
+   ],
+   "rough": 0.85,
+   "ntex": "plaster_normal.webp",
+   "ns": 0.35,
+   "metal": 0,
+   "scale": 1.6,
+   "sheen": 0,
+   "sheen_t": [
+    1,
+    1,
+    1
+   ],
+   "es": 0,
+   "trans": 0,
+   "spec": 0.5,
+   "coat": 0
+  },
+  "brass": {
+   "color": [
+    0.88,
+    0.62,
+    0.27
+   ],
+   "rough": 0.5,
+   "rtex": "brass_rough.webp",
+   "ns": 1.0,
+   "metal": 1,
+   "scale": 0.6,
+   "sheen": 0,
+   "sheen_t": [
+    1,
+    1,
+    1
+   ],
+   "es": 0,
+   "trans": 0,
+   "spec": 0.5,
+   "coat": 0
+  },
+  "brass_aged": {
+   "color": [
+    0.4,
+    0.26,
+    0.11
+   ],
+   "rough": 0.36,
+   "ns": 1.0,
+   "metal": 1,
+   "scale": 1.0,
+   "sheen": 0,
+   "sheen_t": [
+    1,
+    1,
+    1
+   ],
+   "es": 0,
+   "trans": 0,
+   "spec": 0.5,
+   "coat": 0
+  },
+  "rug_runner": {
+   "color": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "tex": "rug_runner.jpg",
+   "tint": [
+    0.92,
+    0.86,
+    0.84
+   ],
+   "rough": 0.96,
+   "ns": 1.0,
+   "metal": 0,
+   "scale": 1.0,
+   "sheen": 0.18,
+   "sheen_t": [
+    1,
+    0.6,
+    0.45
+   ],
+   "es": 0,
+   "trans": 0,
+   "spec": 0.15,
+   "coat": 0
+  },
+  "leaf": {
+   "color": [
+    0.03,
+    0.105,
+    0.018
+   ],
+   "rough": 0.42,
+   "ns": 1.0,
+   "metal": 0,
+   "scale": 1.0,
+   "sheen": 0.1,
+   "sheen_t": [
+    1,
+    1,
+    1
+   ],
+   "es": 0,
+   "trans": 0,
+   "spec": 0.5,
+   "coat": 0
+  },
+  "soil": {
+   "color": [
+    0.02,
+    0.012,
+    0.008
+   ],
+   "rough": 1,
+   "ns": 1.0,
+   "metal": 0,
+   "scale": 1.0,
+   "sheen": 0,
+   "sheen_t": [
+    1,
+    1,
+    1
+   ],
+   "es": 0,
+   "trans": 0,
+   "spec": 0.5,
+   "coat": 0
+  },
+  "rose": {
+   "color": [
+    0.5,
+    0.006,
+    0.012
+   ],
+   "rough": 0.55,
+   "ns": 1.0,
+   "metal": 0,
+   "scale": 1.0,
+   "sheen": 0.45,
+   "sheen_t": [
+    1,
+    0.25,
+    0.25
+   ],
+   "es": 0,
+   "trans": 0,
+   "spec": 0.5,
+   "coat": 0
+  },
+  "wax_glow": {
+   "color": [
+    0.42,
+    0.2,
+    0.09
+   ],
+   "rough": 0.5,
+   "ns": 1.0,
+   "metal": 0,
+   "scale": 1.0,
+   "sheen": 0,
+   "sheen_t": [
+    1,
+    1,
+    1
+   ],
+   "emit": [
+    1,
+    0.32,
+    0.06
+   ],
+   "es": 0.55,
+   "trans": 0,
+   "spec": 0.5,
+   "coat": 0
+  },
+  "flame": {
+   "color": [
+    1,
+    0.7,
+    0.3
+   ],
+   "rough": 0.5,
+   "ns": 1.0,
+   "metal": 0,
+   "scale": 1.0,
+   "sheen": 0,
+   "sheen_t": [
+    1,
+    1,
+    1
+   ],
+   "emit": [
+    1,
+    0.6,
+    0.2
+   ],
+   "es": 45,
+   "trans": 0,
+   "spec": 0.5,
+   "coat": 0
+  },
+  "bulb": {
+   "color": [
+    0.4,
+    0.15,
+    0.04
+   ],
+   "rough": 0.5,
+   "ns": 1.0,
+   "metal": 0,
+   "scale": 1.0,
+   "sheen": 0,
+   "sheen_t": [
+    1,
+    1,
+    1
+   ],
+   "emit": [
+    1,
+    0.36,
+    0.08
+   ],
+   "es": 3.0,
+   "trans": 0,
+   "spec": 0.5,
+   "coat": 0
+  },
+  "ember_core": {
+   "color": [
+    0.6,
+    0.25,
+    0.05
+   ],
+   "rough": 0.9,
+   "ns": 1.0,
+   "metal": 0,
+   "scale": 1.0,
+   "sheen": 0,
+   "sheen_t": [
+    1,
+    1,
+    1
+   ],
+   "emit": [
+    1,
+    0.4,
+    0.09
+   ],
+   "es": 0.3,
+   "trans": 0,
+   "spec": 0.5,
+   "coat": 0
+  },
+  "glass_amber": {
+   "color": [
+    1,
+    0.62,
+    0.26
+   ],
+   "rough": 0.04,
+   "ns": 1.0,
+   "metal": 0,
+   "scale": 1.0,
+   "sheen": 0,
+   "sheen_t": [
+    1,
+    1,
+    1
+   ],
+   "es": 0,
+   "trans": 0.92,
+   "spec": 0.5,
+   "coat": 0
+  },
+  "closet_walnut": {
+   "color": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "tex": "walnut_albedo.webp",
+   "tint": [
+    1.0,
+    0.6,
+    0.4
+   ],
+   "rough": 0.3,
+   "ntex": "walnut_normal.webp",
+   "ns": 0.2,
+   "metal": 0,
+   "scale": 0.8,
+   "sheen": 0,
+   "sheen_t": [
+    1,
+    1,
+    1
+   ],
+   "es": 0,
+   "trans": 0,
+   "spec": 0.5,
+   "coat": 0.35
+  },
+  "honey_floor": {
+   "color": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "tex": "floor_albedo.webp",
+   "tint": [
+    1.0,
+    0.7,
+    0.42
+   ],
+   "rough": 0.5,
+   "rtex": "floor_rough.webp",
+   "ntex": "floor_normal.webp",
+   "ns": 0.5,
+   "metal": 0,
+   "scale": 2.4,
+   "sheen": 0,
+   "sheen_t": [
+    1,
+    1,
+    1
+   ],
+   "es": 0,
+   "trans": 0,
+   "spec": 0.5,
+   "coat": 0.35
+  },
+  "iron_black": {
+   "color": [
+    0.014,
+    0.013,
+    0.012
+   ],
+   "rough": 0.42,
+   "ns": 1.0,
+   "metal": 0,
+   "scale": 1.0,
+   "sheen": 0,
+   "sheen_t": [
+    1,
+    1,
+    1
+   ],
+   "es": 0,
+   "trans": 0,
+   "spec": 0.5,
+   "coat": 0
+  },
+  "prints": {
+   "color": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "tex": "pool_prints.webp",
+   "rough": 0.55,
+   "ns": 1.0,
+   "metal": 0,
+   "scale": 1.0,
+   "sheen": 0,
+   "sheen_t": [
+    1,
+    1,
+    1
+   ],
+   "es": 0,
+   "trans": 0,
+   "spec": 0.5,
+   "coat": 0
+  },
+  "mission_oak": {
+   "color": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "tex": "walnut_albedo.webp",
+   "tint": [
+    0.6,
+    0.36,
+    0.26
+   ],
+   "rough": 0.36,
+   "ns": 1.0,
+   "metal": 0,
+   "scale": 0.7,
+   "sheen": 0,
+   "sheen_t": [
+    1,
+    1,
+    1
+   ],
+   "es": 0,
+   "trans": 0,
+   "spec": 0.5,
+   "coat": 0
+  },
+  "numbers": {
+   "color": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "tex": "closet_numbers.png",
+   "tint": [
+    0.8,
+    0.8,
+    0.8
+   ],
+   "rough": 0.35,
+   "ns": 1.0,
+   "metal": 0,
+   "scale": 1.0,
+   "sheen": 0,
+   "sheen_t": [
+    1,
+    1,
+    1
+   ],
+   "es": 0,
+   "trans": 0,
+   "spec": 0.5,
+   "coat": 0
+  },
+  "glaze_brown": {
+   "color": [
+    0.03,
+    0.012,
+    0.008
+   ],
+   "rough": 0.16,
+   "ns": 1.0,
+   "metal": 0,
+   "scale": 1.0,
+   "sheen": 0,
+   "sheen_t": [
+    1,
+    1,
+    1
+   ],
+   "es": 0,
+   "trans": 0,
+   "spec": 0.5,
+   "coat": 0.5
+  },
+  "lamp_amber": {
+   "color": [
+    0.055,
+    0.011,
+    0.003
+   ],
+   "rough": 0.7,
+   "ns": 1.0,
+   "metal": 0,
+   "scale": 1.0,
+   "sheen": 0,
+   "sheen_t": [
+    1,
+    1,
+    1
+   ],
+   "emit": [
+    1,
+    0.1,
+    0.009
+   ],
+   "es": 0.26,
+   "trans": 0,
+   "spec": 0.02,
+   "coat": 0
+  }
+ }
+}

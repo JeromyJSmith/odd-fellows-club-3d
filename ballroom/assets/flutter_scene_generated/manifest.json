@@ -1,0 +1,90 @@
+{
+  "schema": 3,
+  "package": "velvet_lodge",
+  "entries": [
+    {
+      "family": "scene",
+      "id": "assets/rooms/closets",
+      "file": "scene.closets.80f2eb55.fsceneb",
+      "stamp": "d8168d916dde92d8",
+      "source": "assets/rooms/closets.glb"
+    },
+    {
+      "family": "scene",
+      "id": "assets/rooms/corner_kit",
+      "file": "scene.corner_kit.fab39d23.fsceneb",
+      "stamp": "0fcb2be06c6f93ed",
+      "source": "assets/rooms/corner_kit.glb"
+    },
+    {
+      "family": "scene",
+      "id": "assets/rooms/hall",
+      "file": "scene.hall.a9ec5ef8.fsceneb",
+      "stamp": "cc199dad13e8a218",
+      "source": "assets/rooms/hall.glb"
+    },
+    {
+      "family": "scene",
+      "id": "assets/rooms/pillow_kit",
+      "file": "scene.pillow_kit.c86d621e.fsceneb",
+      "stamp": "bb3e9fd7eeb8d7d4",
+      "source": "assets/rooms/pillow_kit.glb"
+    },
+    {
+      "family": "scene",
+      "id": "assets/rooms/room_kit",
+      "file": "scene.room_kit.ee8ffe6b.fsceneb",
+      "stamp": "ac5e3eca7b082a2f",
+      "source": "assets/rooms/room_kit.glb"
+    },
+    {
+      "family": "scene",
+      "id": "assets/rooms/soft_kit",
+      "file": "scene.soft_kit.96b96d0f.fsceneb",
+      "stamp": "dc22959d3bf89ced",
+      "source": "assets/rooms/soft_kit.glb"
+    },
+    {
+      "family": "material",
+      "id": "materials",
+      "file": "metal_desktop/material.materials.e35d71ec.index.json",
+      "stamp": "b264ffab2bb126b0",
+      "target": "metalDesktop"
+    },
+    {
+      "family": "material",
+      "id": "materials",
+      "file": "opengl_es/material.materials.9c896356.index.json",
+      "stamp": "7aa2b261c3367002",
+      "target": "openglEs"
+    },
+    {
+      "family": "material",
+      "id": "materials#shaderbundle",
+      "file": "metal_desktop/material.materials.e35d71ec.shaderbundle",
+      "stamp": "b264ffab2bb126b0",
+      "target": "metalDesktop"
+    },
+    {
+      "family": "material",
+      "id": "materials#shaderbundle",
+      "file": "opengl_es/material.materials.9c896356.shaderbundle",
+      "stamp": "7aa2b261c3367002",
+      "target": "openglEs"
+    },
+    {
+      "family": "material",
+      "id": "materials#sidecar",
+      "file": "metal_desktop/material.materials.e35d71ec.fmat.json",
+      "stamp": "b264ffab2bb126b0",
+      "target": "metalDesktop"
+    },
+    {
+      "family": "material",
+      "id": "materials#sidecar",
+      "file": "opengl_es/material.materials.9c896356.fmat.json",
+      "stamp": "7aa2b261c3367002",
+      "target": "openglEs"
+    }
+  ]
+}

@@ -35,7 +35,7 @@ h1 em {font-weight:400;color:var(--gold)}
 .intro p {font-size:clamp(16px,1.3vw,19px);line-height:1.55;color:#d2dcd7;max-width:24em;text-wrap:pretty}
 .prop-library {color:#f3d5a1;text-decoration:underline;text-underline-offset:4px;white-space:nowrap}
 .prop-library:hover {color:white}
-.actions {margin-top:28px;gap:15px}
+.actions {margin-top:28px;gap:15px;flex-wrap:wrap}
 .button {min-height:46px;padding:10px 21px;font-size:14px;font-weight:600;border-radius:7px;transition:background .18s,transform .18s;gap:11px;white-space:nowrap}
 .gold {background:var(--gold);color:var(--ink)}
 .gold:hover {background:#ffdda5}
