@@ -105,6 +105,11 @@ async function probe(url) {              // Blender panoramas face -Z; three's e
   const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
   const rt = pmrem.fromEquirectangular(t); t.dispose(); return rt.texture;
 }
+// Low amber lamps that rake along the Ballroom's wall seating from one side, so the channels, the leather and the pillows stand out.
+const RAKE = `{ vec3 lp = ( uCam * vec4( - vViewPosition, 1. ) ).xyz; if ( abs( lp.z ) > 5.2 && lp.y < 1.5 && lp.y > .5 ) { vec3 ln = normalize( ( uCam * vec4( normal, 0. ) ).xyz ), le = normalize( uCam[3].xyz - lp ), ls = vec3( 0. ); float ld = 0.;
+	for ( int i = 0; i < 4; i ++ ) { float sx = i < 2 ? -1. : 1., x = sx * ( i == 0 || i == 2 ? 1.95 : 4.35 ), sz = sign( lp.z ); vec3 a = vec3( x + sx * .9, 1.9, sz * 4.85 ), d = a - lp; float q = dot( d, d ); if ( q > 6. ) continue; vec3 l = d / sqrt( q );
+		float f = smoothstep( .78, .97, dot( - l, normalize( vec3( - sx, -1.04, sz * 1.05 ) ) ) ) * max( 0., dot( ln, l ) ) / q; ld += f; ls += f * pow( max( 0., dot( ln, normalize( l + le ) ) ), mix( 60., 8., roughnessFactor ) ); }
+	vec3 lc = relight( vec3( 1., .46, .19 ) ); outgoingLight += lc * ( diffuseColor.rgb * ld * RAKE_D + ls * RAKE_S ); } }\n`;
 async function material(name, group, meta, env, id, room) {
   const s = meta.specs[name] || { color: [.4, .3, .2], rough: .6 }, m = new THREE.MeshStandardMaterial({ name }), T = f => file('tex/' + f), r = 1 / (s.scale || 1);
   m.color.setRGB(...(s.tex ? (s.tint || [1, 1, 1]) : s.color)); m.roughness = s.rtex ? 1 : Math.max(s.rough, s.metal ? .3 : 0); m.metalness = s.metal || 0;
@@ -121,6 +126,7 @@ async function material(name, group, meta, env, id, room) {
   const B = ROOMS[id], p = meta.probe.pos, sheen = new THREE.Color(...(s.sheen_t || [1, 1, 1])).multiplyScalar((s.sheen || 0) * .5);
   const glowBar = id === 'hall' && name === 'brass_flute', golden = !!s.metal && !!s.color && !s.tex && s.color[0] > s.color[2] * 1.5;      // brass, gilt and bronze reflect warm; chrome, steel and mirrors keep the colour of the light
   const strip = id !== 'out' && name === 'led_amber', lampish = id !== 'out' && /^(shade_glow|alabaster_glow|opal_glow|bulb|amber_bulb|rshade|lamp_amber|lens_core|lens_glow)$/.test(name);
+  const seat = id === 'hall' && group === 'V' && /^(leather_black|pillow|velvet_(rust|red|green))$/.test(name);
   const wick = /^(flame|wax_glow)$/.test(name) && !matchMedia('(prefers-reduced-motion:reduce)').matches;
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, GLOW, id === 'out' ? {} : light.u(id), room.cut, id === 'out' ? SHELL : {}, group === 'A' ? { uLM0: room.uLM0, uHas0: room.uHas0, uMask: room.uMask, uBox: room.uBox } : {}, { uMin: { value: new THREE.Vector3(...(B.box?.[0] || B.min)) }, uMax: { value: new THREE.Vector3(...(B.box?.[1] || B.max)) }, uProbe: { value: new THREE.Vector3(p[0], p[2], -p[1]) }, uSheen: { value: sheen } });
@@ -150,9 +156,9 @@ async function material(name, group, meta, env, id, room) {
         float px = .0095, spot = ( 1. - smoothstep( px, px * 1.9, length( q ) ) ) * step( .42, h ) * max( 0., - dot( bd, bm ) );
         if ( bl > .5 ) irradiance += relight( mix( vec3( 1., .10, .34 ), vec3( 1., .50, .30 ), step( .8, h ) ) ) * spot * uBall * 9. / ( 3. + bl * bl * .10 );
       }`) + '\nvec3 gIrr = irradiance;')
-      .replace('#include <opaque_fragment>', 'outgoingLight += uSheen * gIrr * pow( 1. - saturate( dot( normal, normalize( vViewPosition ) ) ), 3. ) * .16;\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'outgoingLight += uSheen * gIrr * pow( 1. - saturate( dot( normal, normalize( vViewPosition ) ) ), 3. ) * .16;\n' + (seat ? RAKE.replace('RAKE_D', name === 'leather_black' ? '9.' : name === 'pillow' ? '1.8' : '4.2').replace('RAKE_S', name === 'leather_black' ? '.55' : '.02') : '') + '#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => [id, group, s.metal ? golden ? 2 : 1 : 0, wick ? 1 : 0, glowBar ? 1 : 0, lampish ? 1 : strip ? 2 : 0, /leaf|fern|frond|palm/.test(name) ? 1 : 0].join();
+  m.customProgramCacheKey = () => [id, group, s.metal ? golden ? 2 : 1 : 0, wick ? 1 : 0, glowBar ? 1 : 0, lampish ? 1 : strip ? 2 : 0, /leaf|fern|frond|palm/.test(name) ? 1 : 0, seat ? name === 'leather_black' ? 3 : name === 'pillow' ? 2 : 1 : 0].join();
   surface(m, name, s, id, group); await Promise.all(jobs); return m;
 }
 // Seam vertices share a position but were lit separately; keep the darker reading so caps never flare.
@@ -186,14 +192,15 @@ function sweep(dt) {                       // still when the visitor asks for le
 // Everything a room needs is asked for at once, so textures do not wait for the model. `ahead` also brings the model, for rooms next door.
 const warmed = new Set(), warm = (meta, ahead) => { for (const f of meta.needs ?? []) { if (warmed.has(f)) continue; warmed.add(f); const i = new Image(); i.crossOrigin = 'anonymous'; if (ahead) i.fetchPriority = 'low'; i.src = file(f); } };
 let nextUp = 0; function nextDoor() { clearTimeout(nextUp); if (LITE || phone.matches || navigator.connection?.saveData) return; const from = S.place; nextUp = setTimeout(async () => { for (const [k] of DOORS[from] ?? []) { const id = PLACES[k].room; if (S.place !== from) return; if (cache[id] || id === 'out' || warmed.has(id)) continue; warmed.add(id);
-  try { const j = await (await fetch(`./assets/${id}.json`, { priority: 'low' })).json(); warm(j, true); await (await fetch(file(`${id}.glb`), { priority: 'low' })).arrayBuffer(); await (await fetch(file(`${id}_probe.jpg`), { priority: 'low' })).blob(); } catch { } } }, 6000); }
+  try { const j = await (await fetch(`./assets/${id}.json`, { priority: 'low' })).json(); warm(j, true); for (const f of [`${id}.glb`, SOFT[id]]) if (f) await (await fetch(file(f), { priority: 'low' })).arrayBuffer(); await (await fetch(file(`${id}_probe.jpg`), { priority: 'low' })).blob(); } catch { } } }, 6000); }
 let FIRST = [];                          // what the first room still brings in after it shows: people, the guest. Other rooms wait for it.
 let WAY = null;                            // the doorways between places, once loaded
+const SOFT = { hall: 'hall_soft.glb' };      // the Ballroom's curtains, wall seating and pillows (soft_web.py)
 async function loadRoom(id) {
   if (cache[id]) return cache[id];
   return cache[id] = (async () => {   // ready[id] is set once everything has arrived
     const meta = await sure(async () => { const a = await fetch(`./assets/${id}.json`); if (!a.ok) throw new Error(a.status); return a.json(); }); warm(meta);
-    const [g, env, B] = await Promise.all([sure(() => gl.loadAsync(file(`${id}.glb`), e => e.total && prog(.75 * e.loaded / e.total))), probe(file(`${id}_probe.jpg`)), building(sure)]); WAY = B;
+    const [g, env, B, soft] = await Promise.all([sure(() => gl.loadAsync(file(`${id}.glb`), e => e.total && prog(.75 * e.loaded / e.total))), probe(file(`${id}_probe.jpg`)), building(sure), SOFT[id] && sure(() => gl.loadAsync(file(SOFT[id])))]); WAY = B; if (soft) g.scene.add(...soft.scene.children);
     const mats = {}, jobs = [], room = { id, meta, env, mats, group: g.scene, cut: cutter(), uLM0: { value: null }, uHas0: { value: 0 }, uMask: { value: null }, uBox: { value: new THREE.Vector4(0, 0, 1, 1) } };
     g.scene.traverse(o => { if (!o.isMesh) return; const gr = (o.name + ' ' + o.parent.name).match(/_(A|B|V)(?=_|\s|\d|$)/)[1], n = o.material.name.replace(/\.\d+$/, ''), k = gr + n;
       if (id !== 'out' && gr === 'V' && /pouf|velvet|pillow|leather|walnut/.test(n)) calm(o.geometry);
