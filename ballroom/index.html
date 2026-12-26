@@ -6,6 +6,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="A new-look preview of the Ballroom at the Odd Fellows Hall, Boulder: velvet, brass, leather and flickering candles.">
 <meta name="mobile-web-app-capable" content="yes">
+<meta property="og:type" content="website"><meta property="og:url" content="https://jeromyjsmith.github.io/odd-fellows-club-3d/ballroom/">
+<meta property="og:title" content="The Ballroom, new look preview"><meta property="og:description" content="Look around the Odd Fellows Hall ballroom: stained glass, velvet, brass, leather and flickering candles.">
+<meta property="og:image" content="https://jeromyjsmith.github.io/odd-fellows-club-3d/ballroom/share.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Stained glass windows over leather wall seating, brass tables and candles in the Ballroom">
+<meta name="twitter:card" content="summary_large_image">
 <title>The Ballroom, new look preview</title>
 <link rel="icon" type="image/png" href="../velvet-lodge/icon-64.png">
 <style>
@@ -21,6 +25,10 @@ html,body{margin:0;height:100%;background:#120a0c;color:#f1e3d3;font:16px/1.5 -a
 <div id="wait" role="status"><h1>Opening the Ballroom</h1><p>This is a large download, about 55 MB. A computer works best.</p></div>
 <div id="bar"><span>Drag to look. W A S D or arrow keys to walk. Q and E for down and up.</span><a href="../velvet-lodge/">Walk the whole building</a></div>
 <script>
+// Stop drawing while this page is in a tab nobody can see, so it does not slow down everything else.
+const draw=requestAnimationFrame.bind(window),held=[];
+window.requestAnimationFrame=f=>document.hidden?-held.push(f):draw(f);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)held.splice(0).forEach(f=>draw(f))});
 const wait=document.getElementById('wait');
 addEventListener('flutter-first-frame',()=>wait.classList.add('gone'));
 </script>
